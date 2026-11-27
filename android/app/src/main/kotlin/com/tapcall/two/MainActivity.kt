@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
 
     private val lookup = Executors.newSingleThreadExecutor()
     private var permissionReply: MethodChannel.Result? = null
+    private var smsPermissionReply: MethodChannel.Result? = null
     private val clients = listOf("com.whatsapp", "com.whatsapp.w4b")
     private val videoType = "vnd.android.cursor.item/vnd.com.whatsapp.video.call"
 
@@ -46,7 +47,23 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
-            if (call.method == "weatherLocation") weatherLocation.request(reply) else tools.handle(call, reply)
+            when (call.method) {
+                "weatherLocation" -> weatherLocation.request(reply)
+                "allowSms" -> {
+                    if (SosSms.permitted(this)) reply.success(true)
+                    else if (smsPermissionReply != null) reply.success(false)
+                    else {
+                        smsPermissionReply = reply
+                        requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 102)
+                    }
+                }
+                "smsStatus" -> reply.success(SosSms.status(this))
+                "sendSosSms" -> {
+                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty())
+                    reply.success(null)
+                }
+                else -> tools.handle(call, reply)
+            }
         }
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/whatsapp").setMethodCallHandler { call, reply ->
             when (call.method) {
@@ -75,6 +92,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 102) {
+            smsPermissionReply?.success(SosSms.permitted(this))
+            smsPermissionReply = null
+        }
         if (code == 101) weatherLocation.locate()
         if (code == 100) {
             permissionReply?.success(canReadContacts())
@@ -153,6 +174,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         weatherLocation.finish(null)
+        smsPermissionReply?.success(false)
+        smsPermissionReply = null
         tools.close()
         lookup.shutdown()
         permissionReply?.success(false)

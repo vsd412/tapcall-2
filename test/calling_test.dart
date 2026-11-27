@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:tapcall_two/caregiver.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tapcall_two/calling.dart';
@@ -55,6 +57,45 @@ void main() {
     await t.pumpAndSettle();
     return calls;
   }
+
+  testWidgets(
+    'SOS starts calling while SMS is pending and suppresses duplicate texts even after a failed call',
+    (t) async {
+      final calls = await start(t);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('sos', '85223456789');
+      await prefs.setString('smsMessage', '請致電給我');
+      await prefs.setBool('smsEnabled', true);
+      final pending = Completer<void>();
+      final messages = <Object?>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'sendSosSms') {
+          messages.add(call.arguments);
+          await pending.future;
+          throw PlatformException(code: 'unavailable');
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      calls.outcome = CallOutcome.missing;
+      await t.tap(find.text('Family'));
+      await t.pump();
+      expect(messages, isEmpty);
+      await t.tap(find.text('SOS'));
+      await t.pump();
+      expect(calls.videoRequests, hasLength(2));
+      await t.tap(find.text('SOS'));
+      await t.pump();
+      pending.complete();
+      await t.pumpAndSettle();
+      expect(messages, [
+        {'number': '85223456789', 'message': '請致電給我'},
+      ]);
+      expect(calls.videoRequests, hasLength(3));
+    },
+  );
 
   testWidgets(
     'caregiver saves language, theme, contact order and SOS across restart',

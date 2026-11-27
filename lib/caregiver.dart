@@ -124,10 +124,91 @@ class CaregiverOptions extends StatefulWidget {
 
 class _Options extends State<CaregiverOptions> {
   Map<String, String> voices = {};
+  String smsStatus = '';
+  bool requestingSms = false;
+
+  Future<void> refreshSmsStatus() async {
+    try {
+      final value = await deviceTools.invokeMethod<String>('smsStatus');
+      if (mounted) setState(() => smsStatus = value ?? '');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      if (mounted) widget.onError(Words(context).error);
+    }
+  }
+
+  Future<void> editSms() async {
+    final w = Words(context);
+    var draft =
+        preferences.value?.getString('smsMessage') ??
+        w.pick('I need help. Please call me.', '我需要幫助，請致電給我。', '我需要帮助，请给我打电话。');
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, change) => AlertDialog(
+          scrollable: true,
+          title: Text(w.pick('SOS text message', '緊急短訊', '紧急短信')),
+          content: TextFormField(
+            initialValue: draft,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 250,
+            onChanged: (v) => change(() => draft = v),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(w.cancel),
+            ),
+            FilledButton(
+              onPressed: draft.trim().isEmpty || draft.trim().length > 500
+                  ? null
+                  : () => Navigator.pop(ctx, draft.trim()),
+              child: Text(w.save),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != null) await savePreference('smsMessage', saved);
+  }
+
+  Future<void> enableSms(bool enabled) async {
+    if (!enabled) {
+      await savePreference('smsEnabled', false);
+      return;
+    }
+    setState(() => requestingSms = true);
+    try {
+      if ((preferences.value?.getString('smsMessage') ?? '').isEmpty)
+        await editSms();
+      if (!mounted ||
+          (preferences.value?.getString('smsMessage') ?? '').isEmpty)
+        return;
+      if (await deviceTools.invokeMethod<bool>('allowSms') == true) {
+        await savePreference('smsEnabled', true);
+      } else if (mounted) {
+        widget.onError(
+          Words(context).pick(
+            'SMS permission is off. SOS calling is available.',
+            '未授予短訊權限，仍可撥打緊急通話。',
+            '未授予短信权限，仍可拨打紧急通话。',
+          ),
+        );
+      }
+    } on PlatformException {
+      if (mounted) widget.onError(Words(context).error);
+    } finally {
+      if (mounted) setState(() => requestingSms = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     loadVoices();
+    refreshSmsStatus();
   }
 
   Future<void> loadVoices() async {
@@ -252,6 +333,49 @@ class _Options extends State<CaregiverOptions> {
           '': pick('Choose a person', '選擇聯絡人', '选择联系人'),
           ...widget.people,
         }),
+        SwitchListTile(
+          title: Text(
+            pick('Also send an SOS text message', '同時傳送緊急短訊', '同时发送紧急短信'),
+          ),
+          subtitle: Text(
+            pick(
+              'Send by SMS to the SOS contact. Carrier charges may apply.',
+              '傳送至緊急聯絡人，電訊商可能收費。',
+              '发送至紧急联系人，运营商可能收费。',
+            ),
+          ),
+          value: p.getBool('smsEnabled') ?? false,
+          onChanged: requestingSms ? null : enableSms,
+        ),
+        ListTile(
+          title: Text(pick('Edit SOS message', '編輯緊急短訊', '编辑紧急短信')),
+          subtitle: Text(p.getString('smsMessage') ?? '—'),
+          onTap: editSms,
+        ),
+        if (smsStatus.isNotEmpty)
+          ListTile(
+            title: Text(pick('Last SOS text message', '上次緊急短訊', '上次紧急短信')),
+            subtitle: Text(switch (smsStatus) {
+              'submitted' => pick(
+                'Sent to carrier. Delivery unconfirmed.',
+                '已交予電訊商，尚未確認送達。',
+                '已提交运营商，尚未确认送达。',
+              ),
+              'failed' => pick(
+                'Send failed. Check SMS permission, SIM and mobile service.',
+                '傳送失敗，請檢查短訊權限、SIM 卡及網絡。',
+                '发送失败，请检查短信权限、SIM 卡及网络。',
+              ),
+              _ => pick('Waiting for send result.', '等待傳送結果。', '等待发送结果。'),
+            }),
+            trailing: IconButton(
+              tooltip: MaterialLocalizations.of(
+                context,
+              ).refreshIndicatorSemanticLabel,
+              icon: const Icon(Icons.refresh),
+              onPressed: refreshSmsStatus,
+            ),
+          ),
         SwitchListTile(
           title: Text(
             pick('Use phone location for weather', '使用手機位置取得天氣', '使用手机位置获取天气'),

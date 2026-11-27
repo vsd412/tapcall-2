@@ -342,6 +342,33 @@ class _HomeState extends State<Home> {
   final launchClock = Stopwatch()..start();
   int? acceptedAt;
 
+  int? lastSmsAt;
+  String? lastSmsNumber;
+
+  Future<void> sendSosMessage(String number) async {
+    final p = preferences.value;
+    final text = p?.getString('smsMessage')?.trim() ?? '';
+    if (p?.getBool('smsEnabled') != true || text.isEmpty) return;
+    final now = launchClock.elapsedMilliseconds;
+    if (lastSmsNumber == number &&
+        lastSmsAt != null &&
+        now - lastSmsAt! < 30000)
+      return;
+    lastSmsNumber = number;
+    lastSmsAt = now;
+    try {
+      await deviceTools.invokeMethod('sendSosSms', {
+        'number': number,
+        'message': text,
+      });
+    } on PlatformException {
+      if (mounted)
+        message(Words(context).pick('SMS unavailable.', '無法傳送短訊。', '无法发送短信。'));
+    } on MissingPluginException {
+      return;
+    }
+  }
+
   Future<void> call(Person person, {bool emergency = false}) async {
     final last = acceptedAt;
     if (working ||
@@ -357,6 +384,7 @@ class _HomeState extends State<Home> {
         '${emergency ? "紧急通话。" : ""}正在呼叫 ${person.name}',
       );
       speak(announce(w), translate: announce);
+      if (emergency) unawaited(sendSosMessage(person.number));
       var outcome = await widget.provider.video(person.number);
       while (mounted &&
           (outcome == CallOutcome.manual ||
