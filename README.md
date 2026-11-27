@@ -1,6 +1,6 @@
 # TapCall 2
 
-Tap a familiar name or photo to start a WhatsApp video call on Android. A caregiver can add, change, or remove people through **Manage contacts**. Names, numbers, and optional photo thumbnails stay in the app's local storage. The interface follows the phone's language (English, Traditional Chinese, or Simplified Chinese) and text size.
+Tap a familiar name or photo to start a WhatsApp video call on Android. Hold the gear for two seconds to open caregiver settings. Add, edit, remove or long-press and drag contacts into calling order. Names, numbers, and optional photo thumbnails stay in the app's local storage. Theme and language follow the phone until a caregiver chooses an override. Caregivers can disable the settings lock or choose a hold of one to five seconds.
 
 ## Open the editable project
 
@@ -23,13 +23,13 @@ Open the repository root to run Flutter. For PlatformIO, open the **firmware** f
 
 ## Test the physical buttons
 
-Power the board and enable Bluetooth on the phone. Open **Manage contacts → Connect TapCall board**, allow the Android permission prompt, then close settings. If there are multiple boards in range, choose the device identifier for yours. The three contact buttons select the first, second and third person on the displayed page. The previous and next buttons switch pages. Reconnect through settings after restarting the app or losing the connection.
+Power the board and enable Bluetooth on the phone. Open **Manage contacts → Connect TapCall board**, allow the Android permission prompt, then close settings. If there are multiple boards in range, choose the device identifier for yours. The three contact buttons select the first, second and third person on the displayed page. The previous and next buttons switch pages. TapCall remembers the selected board and retries after a disconnect or app restart. Disconnect in settings to forget the board.
 
 The original harness assigns Next to GPIO19, which also carries native USB D−. Use the board’s USB-to-UART connector for flashing and testing with that harness. Check the module marking before using the end-call input on GPIO36. Some DevKitC-1 modules reserve this pin for octal flash or PSRAM. On those variants, move the wire and update the pin assignment in `firmware/src/main.cpp` before flashing. [ESP32-S3 USB pinout](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/usb-serial-jtag-console.html) · [DevKitC-1 hardware guide](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp-dev-kits-en-master-esp32s3.pdf)
 
 For a hardware check, add four contacts with consent to test. Verify GPIO 6, 8 and 13 select the correct visible people, GPIO 19 advances to the fourth person, GPIO 14 goes back, and unused slots on the last page do nothing. Try two rapid presses, unplug the board, check that touch still works and reconnect. Verify real call outcomes on a signed-in WhatsApp phone.
 
-The firmware also reports accept, end, SOS, volume and motion using the original board protocol. This Android version only acts on the three contact keys and two page keys while the contact screen is in the foreground. Use WhatsApp's on-screen controls to answer or hang up.
+Select a saved person as the SOS contact. SOS calls that person on WhatsApp. The board can adjust media or communication volume and request a brief screen wake. Enable **TapCall board answer and end buttons** in Android Accessibility to use Answer and End/Reject on recognizable WhatsApp call controls. This permission is separate from automatic return. Time and weather are available on the contact screen. With the board connected, press Next after the final contact page. On the tools page, the first key reads the time and the second reads the weather. The dedicated SOS key calls the saved person on any home page. Weather defaults to Hong Kong Observatory observations. If the caregiver enables local weather, the Weather button asks Android for an approximate location and sends rounded coordinates to Open-Meteo. Both providers require internet access. Choose an installed offline speech voice in settings and use Preview to hear it.
 
 ### Repeat the firmware stress test
 
@@ -48,11 +48,11 @@ The test drives all eight key positions with simulated bounce, overlapping press
 2. When asked, allow contact lookup for one-tap video. TapCall searches for one WhatsApp video action with the exact international number and opens that action in its owning WhatsApp client. Contact access is optional.
 3. WhatsApp's Android contact actions depend on its version and sync settings. If an action is absent or ambiguous, TapCall offers **Open chat**. The caller can then use WhatsApp's video button. WhatsApp controls the call screen and may ask for confirmation.
 
-No accessibility service, screen scraping, coordinate taps, or background monitoring is used. TapCall 2 installs alongside the original app under its own Android application ID and has a separate contact list.
+Dialing uses Android contact shortcuts. Two optional accessibility services handle return and physical call controls. TapCall 2 installs alongside the original app under its own Android application ID and has a separate contact list.
 
 ## Development
 
-Use Flutter 3.35.4 or compatible (Dart 3.9+), Java 17 and an Android SDK. From the repository root:
+Use Flutter 3.50.1, JDK 21 and an Android SDK. Gradle uses JDK 21 for Android release lint and targets Java 17 bytecode. From the repository root:
 
 ```sh
 flutter pub get
@@ -80,6 +80,6 @@ On a real Android phone, confirm that one tap reaches the intended person, that 
 
 On the calling phone, open Android **Settings → Apps → Default apps → Home app** and choose **TapCall 2**. The exact menu name varies by manufacturer. The Home button or Home gesture now opens TapCall. A caregiver can restore the original launcher in the same setting. This is optional and is not kiosk lockdown.
 
-A failure to launch leaves the caller in TapCall. After Android hands off to WhatsApp, WhatsApp owns ringing, connection, errors, and hang-up. If its activity closes back to TapCall, the contact buttons are ready again. If WhatsApp keeps its chat or error screen open, use Home. TapCall does not use a timer to interrupt a call.
+A failure to launch leaves the caller in TapCall. After Android hands off to WhatsApp, WhatsApp owns ringing, connection, errors, and hang-up. If its activity closes back to TapCall, the contact buttons are ready again. For automatic return, enable **Return to TapCall after a call** in Android Accessibility. The service recognizes call and post-call controls for the WhatsApp client launched by TapCall. Where detection is unavailable, use Home. TapCall does not use a timer to interrupt a call.
 
 To check a new WhatsApp or device version, try back-to-back calls to two consenting contacts, repeated taps on both buttons, a declined call, an unanswered call, loss of network during ringing, and hang-up from each end. Verify the recipient, the number of outgoing attempts, which screen remains, and that Home returns to the contact list.

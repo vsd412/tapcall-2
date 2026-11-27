@@ -8,6 +8,7 @@ import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/home.dart';
 
 class FakeBoard extends TapBoard {
+  final connectedIds = <String>[];
   late void Function(int) press;
   late void Function() loseConnection;
 
@@ -22,6 +23,7 @@ class FakeBoard extends TapBoard {
     void Function(int) onButton,
     void Function() onLost,
   ) async {
+    connectedIds.add(device.remoteId.str);
     press = onButton;
     loseConnection = onLost;
   }
@@ -43,7 +45,7 @@ class RecordingCalls implements CallProvider {
 
 void main() {
   test('only complete supported button presses trigger an action', () {
-    for (final slot in [1, 2, 3, 254, 255]) {
+    for (final slot in [1, 2, 3, 251, 252, 253, 254, 255]) {
       expect(boardButton('BTN:$slot\n'.codeUnits), slot);
     }
     for (final text in [
@@ -51,7 +53,7 @@ void main() {
       'REL:1\n',
       'VOL:50\n',
       'PIR:1\n',
-      'BTN:253\n',
+      'BTN:250\n',
       'BTN:1\nBTN:2\n',
     ]) {
       expect(boardButton(text.codeUnits), isNull);
@@ -61,7 +63,7 @@ void main() {
   testWidgets(
     'board keys follow the visible page and ignore unavailable slots and rapid taps',
     (t) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'lock': false});
       final book = ContactBook();
       await book.write([
         for (var i = 1; i <= 4; i++) Person('Person $i', '8522345678$i'),
@@ -96,10 +98,31 @@ void main() {
       board.press(254);
       await t.pump();
       expect(find.text('Person 1'), findsOneWidget);
+      board.press(255);
+      board.press(255);
+      await t.pump();
+      expect(find.text('Time'), findsOneWidget);
+      board.press(1);
+      board.press(3);
+      await t.pump();
+      expect(calls.numbers, hasLength(1));
       board.loseConnection();
       await t.pump();
       board.press(2);
       expect(calls.numbers, hasLength(1));
+      await t.pump(const Duration(seconds: 5));
+      await t.pump();
+      expect(board.connectedIds, ['test', 'test']);
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+      final restartedBoard = FakeBoard();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(book: book, provider: calls, board: restartedBoard),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(restartedBoard.connectedIds, ['test']);
     },
   );
 }

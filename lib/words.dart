@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 /// Use the phone's language, including regional Chinese variants.
 class Words {
   Words(BuildContext context) : locale = Localizations.localeOf(context);
+  const Words.forLocale(this.locale);
   final Locale locale;
 
   String pick(String en, String traditional, String simplified) {

@@ -15,6 +15,8 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val weatherLocation by lazy { WeatherLocation(this) }
+    private val tools by lazy { DeviceTools(this) }
     private data class Shortcut(val uri: Uri, val client: String)
 
     private val lookup = Executors.newSingleThreadExecutor()
@@ -30,6 +32,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        ReturnService.arm(null)
         resumed = true
         blockedUntil = 0
     }
@@ -42,6 +45,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
+            if (call.method == "weatherLocation") weatherLocation.request(reply) else tools.handle(call, reply)
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/whatsapp").setMethodCallHandler { call, reply ->
             when (call.method) {
                 "allowLookup" -> {
@@ -69,6 +75,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 101) weatherLocation.locate()
         if (code == 100) {
             permissionReply?.success(canReadContacts())
             permissionReply = null
@@ -136,6 +143,7 @@ class MainActivity : FlutterActivity() {
     private fun launch(intent: Intent): Boolean {
         return try {
             startActivity(intent)
+            ReturnService.arm(intent.`package`)
             blockedUntil = now + 1500
             true
         }
@@ -144,6 +152,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        weatherLocation.finish(null)
+        tools.close()
         lookup.shutdown()
         permissionReply?.success(false)
         permissionReply = null

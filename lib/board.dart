@@ -5,7 +5,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 /// The firmware sends one ASCII line per GATT notification.
 int? boardButton(List<int> bytes) {
   final match = RegExp(
-    r'^BTN:(1|2|3|254|255)\n$',
+    r'^BTN:(1|2|3|251|252|253|254|255)\n$',
   ).firstMatch(String.fromCharCodes(bytes));
   return match == null ? null : int.parse(match[1]!);
 }
@@ -14,6 +14,8 @@ class TapBoard {
   static final serviceId = Guid('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
   static final outputId = Guid('beb5483e-36e1-4688-b7f5-ea07361b26a8');
 
+  void Function(int)? onVolume;
+  void Function()? onMotion;
   BluetoothDevice? _device;
   StreamSubscription<List<int>>? _values;
   StreamSubscription<BluetoothConnectionState>? _state;
@@ -43,7 +45,17 @@ class TapBoard {
       );
       _values = output.onValueReceived.listen((bytes) {
         final slot = boardButton(bytes);
-        if (slot != null) onButton(slot);
+        if (slot != null) {
+          onButton(slot);
+          return;
+        }
+        final line = String.fromCharCodes(bytes);
+        if (line == 'PIR:1\n') onMotion?.call();
+        final match = RegExp(r'^VOL:(\d{1,3})\n$').firstMatch(line);
+        if (match != null) {
+          final value = int.parse(match[1]!);
+          if (value <= 100) onVolume?.call(value);
+        }
       });
       await output.setNotifyValue(true);
       _state = device.connectionState.listen((state) {

@@ -42,7 +42,7 @@ void main() {
     bool empty = false,
     bool two = false,
   }) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(empty ? {} : {'lock': false});
     final book = ContactBook();
     if (!empty) {
       await book.write([
@@ -56,10 +56,62 @@ void main() {
     return calls;
   }
 
+  testWidgets(
+    'caregiver saves language, theme, contact order and SOS across restart',
+    (t) async {
+      final calls = await start(t, two: true);
+      await t.tap(find.byTooltip('Manage contacts'));
+      await t.pumpAndSettle();
+      final list = t.widget<ReorderableListView>(
+        find.byType(ReorderableListView),
+      );
+      list.onReorderItem!(0, 1);
+      await t.pumpAndSettle();
+      expect((await ContactBook().read()).first.name, 'Friend');
+      final appearance = t
+          .widgetList<DropdownButton<int>>(find.byType(DropdownButton<int>))
+          .toList();
+      appearance[0].onChanged!(2);
+      await t.pumpAndSettle();
+      final languages = t
+          .widgetList<DropdownButton<int>>(find.byType(DropdownButton<int>))
+          .last;
+      languages.onChanged!(2);
+      await t.pumpAndSettle();
+      final sos = t
+          .widgetList<DropdownButton<String>>(
+            find.byType(DropdownButton<String>),
+          )
+          .last;
+      sos.onChanged!('85234567890');
+      await t.pumpAndSettle();
+      await t.pumpWidget(const SizedBox());
+      await t.pumpAndSettle();
+      await t.pumpWidget(TapCall(book: ContactBook(), provider: calls));
+      await t.pumpAndSettle();
+      final app = t.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.locale!.scriptCode, 'Hant');
+      expect(app.themeMode, ThemeMode.dark);
+      await t.tap(find.text('SOS'));
+      await t.pumpAndSettle();
+      expect(calls.videoRequests, ['85234567890']);
+    },
+  );
+
   testWidgets('adding a person persists name and international number', (
     t,
   ) async {
     await start(t, empty: true);
+    expect(find.text('Add a person'), findsNothing);
+    final gear = find.byTooltip('Manage contacts');
+    await t.tap(gear);
+    await t.pump();
+    expect(find.text('Add a person'), findsNothing);
+    final hold = await t.startGesture(t.getCenter(gear));
+    await t.pump(const Duration(milliseconds: 150));
+    await t.pump(const Duration(seconds: 2));
+    await hold.up();
+    await t.pumpAndSettle();
     await t.tap(find.text('Add a person'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'Family');

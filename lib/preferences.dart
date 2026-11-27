@@ -1,0 +1,23 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final preferences = ValueNotifier<SharedPreferences?>(null);
+const locales = [
+  Locale('en'),
+  Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'HK'),
+  Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans', countryCode: 'CN'),
+];
+
+Future<void> savePreference(String key, Object value) async {
+  final prefs = preferences.value!;
+  final ok = switch (value) {
+    bool v => await prefs.setBool(key, v),
+    int v => await prefs.setInt(key, v),
+    String v => await prefs.setString(key, v),
+    _ => false,
+  };
+  if (!ok) throw StateError('Preference write failed');
+  appearance.value++;
+}
+
+final appearance = ValueNotifier<int>(0);
