@@ -3,6 +3,8 @@ package com.tapcall.two
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -15,6 +17,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class DeviceTools(private val activity: MainActivity) {
+    private val main = Handler(Looper.getMainLooper())
     private var ready = false
     private var closed = false
     private var engine: TextToSpeech? = null
@@ -24,6 +27,7 @@ class DeviceTools(private val activity: MainActivity) {
     fun close() {
         closed = true
         waiting.clear()
+        main.removeCallbacksAndMessages(null)
         engine?.shutdown()
     }
 
@@ -82,8 +86,9 @@ class DeviceTools(private val activity: MainActivity) {
         waiting.add(action)
         if (engine != null) return
         engine = TextToSpeech(activity.applicationContext) { status ->
-            activity.runOnUiThread {
-                if (closed) return@runOnUiThread
+            // On a phone without a speech engine, Android may call back inside the constructor.
+            main.post {
+                if (closed) return@post
                 ready = status == TextToSpeech.SUCCESS
                 val pending = waiting.toList()
                 waiting.clear()
