@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tapcall_two/board.dart';
+import 'package:tapcall_two/caregiver.dart';
 import 'package:tapcall_two/calling.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/home.dart';
@@ -67,8 +68,20 @@ void main() {
       final book = ContactBook();
       await book.write([
         for (var i = 1; i <= 4; i++) Person('Person $i', '8522345678$i'),
+        const UtilityItem(Utility.time),
       ]);
       final board = FakeBoard();
+      final commands = <Object?>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'control') commands.add(call.arguments);
+        if (call.method == 'speak' && call.arguments['clock'] == true) {
+          commands.add('clock');
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final calls = RecordingCalls();
       await t.pumpWidget(
@@ -77,19 +90,27 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('Manage contacts'));
+      await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Connect TapCall board'));
+      await t.tap(find.text('Call Stand & Call Controls'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Connect Call Stand'));
       await t.pumpAndSettle();
       board.press(1);
+      board.press(251);
+      board.press(252);
+      await t.pump();
+      expect(commands, [251, 252]);
       expect(calls.numbers, isEmpty);
-      await t.tap(find.byTooltip('Close'));
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(BackButton));
       await t.pumpAndSettle();
       board.press(255);
       await t.pump();
       expect(find.text('Person 4'), findsOneWidget);
       expect(find.text('Person 1'), findsNothing);
-      board.press(2);
+      board.press(3);
       expect(calls.numbers, isEmpty);
       board.press(1);
       board.press(1);
@@ -102,10 +123,11 @@ void main() {
       board.press(255);
       await t.pump();
       expect(find.text('Time'), findsOneWidget);
-      board.press(1);
+      board.press(2);
       board.press(3);
       await t.pump();
       expect(calls.numbers, hasLength(1));
+      expect(commands.last, 'clock');
       board.loseConnection();
       await t.pump();
       board.press(2);

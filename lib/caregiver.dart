@@ -1,8 +1,11 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'preferences.dart';
 import 'words.dart';
+import 'permissions.dart';
+import 'settings_hub.dart';
+import 'sos_log_view.dart';
 
 const deviceTools = MethodChannel('tapcall/device');
 
@@ -100,7 +103,17 @@ class _SettingsButtonState extends State<SettingsButton>
                 animation: progress,
                 builder: (_, child) => progress.value == 0
                     ? const SizedBox.shrink()
-                    : CircularProgressIndicator(value: progress.value),
+                    : SizedBox.square(
+                        dimension: 42,
+                        child: CircularProgressIndicator(
+                          value: progress.value,
+                          strokeWidth: 3,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.outlineVariant,
+                        ),
+                      ),
               ),
             ],
           ),
@@ -114,8 +127,12 @@ class CaregiverOptions extends StatefulWidget {
   const CaregiverOptions({
     super.key,
     required this.people,
+    required this.section,
+    required this.boardControl,
     required this.onError,
   });
+  final SettingsSection section;
+  final Widget boardControl;
   final Map<String, String> people;
   final void Function(String) onError;
   @override
@@ -124,25 +141,12 @@ class CaregiverOptions extends StatefulWidget {
 
 class _Options extends State<CaregiverOptions> {
   Map<String, String> voices = {};
-  String smsStatus = '';
   bool requestingSms = false;
-
-  Future<void> refreshSmsStatus() async {
-    try {
-      final value = await deviceTools.invokeMethod<String>('smsStatus');
-      if (mounted) setState(() => smsStatus = value ?? '');
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      if (mounted) widget.onError(Words(context).error);
-    }
-  }
 
   Future<void> editSms() async {
     final w = Words(context);
     var draft =
-        preferences.value?.getString('smsMessage') ??
-        w.pick('I need help. Please call me.', '我需要幫助，請致電給我。', '我需要帮助，请给我打电话。');
+        preferences.value?.getString('smsMessage') ?? w.defaultSosMessage;
     final saved = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -181,11 +185,13 @@ class _Options extends State<CaregiverOptions> {
     }
     setState(() => requestingSms = true);
     try {
-      if ((preferences.value?.getString('smsMessage') ?? '').isEmpty)
+      if ((preferences.value?.getString('smsMessage') ?? '').isEmpty) {
         await editSms();
+      }
       if (!mounted ||
-          (preferences.value?.getString('smsMessage') ?? '').isEmpty)
+          (preferences.value?.getString('smsMessage') ?? '').isEmpty) {
         return;
+      }
       if (await deviceTools.invokeMethod<bool>('allowSms') == true) {
         await savePreference('smsEnabled', true);
       } else if (mounted) {
@@ -207,8 +213,7 @@ class _Options extends State<CaregiverOptions> {
   @override
   void initState() {
     super.initState();
-    loadVoices();
-    refreshSmsStatus();
+    if (widget.section == SettingsSection.speech) loadVoices();
   }
 
   Future<void> loadVoices() async {
@@ -260,152 +265,223 @@ class _Options extends State<CaregiverOptions> {
         );
     final system = pick('Follow system', '跟隨系統', '跟随系统');
     final lock = p.getBool('lock') ?? true, seconds = p.getInt('hold') ?? 2;
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        SwitchListTile(
-          title: Text(pick('Elderly Lock', '長者鎖', '长者锁')),
-          value: lock,
-          onChanged: (v) => savePreference('lock', v),
-        ),
-        ListTile(
-          title: Text(
-            pick('Hold for $seconds seconds', '按住 $seconds 秒', '按住 $seconds 秒'),
-          ),
-          subtitle: Slider(
-            min: 1,
-            max: 5,
-            divisions: 4,
-            value: seconds.toDouble(),
-            onChanged: lock ? (v) => savePreference('hold', v.round()) : null,
-          ),
-        ),
-        choice(pick('Appearance', '外觀', '外观'), 'theme', [
-          system,
-          pick('Light', '淺色', '浅色'),
-          pick('Dark / Night', '深色／夜間', '深色／夜间'),
-        ]),
-        choice(pick('Language', '語言', '语言'), 'language', [
-          system,
-          'English',
-          '繁體中文',
-          '简体中文',
-        ]),
-        SwitchListTile(
-          title: Text(pick('Spoken feedback', '語音提示', '语音提示')),
-          value: p.getBool('speech') ?? true,
-          onChanged: (v) async {
-            await savePreference('speech', v);
-            if (!v) await deviceTools.invokeMethod('stop');
-          },
-        ),
-        strings(pick('Offline voice', '離線語音', '离线语音'), 'voice', {
-          '': pick('System default', '系統預設', '系统默认'),
-          if ((p.getString('voice') ?? '').isNotEmpty &&
-              !voices.containsKey(p.getString('voice')))
-            p.getString('voice')!: pick(
-              'Selected voice unavailable',
-              '所選語音無法使用',
-              '所选语音无法使用',
-            ),
-          ...voices,
-        }),
-        TextButton(
-          onPressed: () async {
-            try {
-              await deviceTools.invokeMethod('preview', {
-                'voice': p.getString('voice') ?? '',
-              });
-            } on PlatformException {
-              if (context.mounted) {
-                widget.onError(
-                  pick(
-                    'Install an offline voice in Android settings.',
-                    '請在 Android 設定安裝離線語音。',
-                    '请在 Android 设置安装离线语音。',
+        Card(
+          child: Column(
+            children: [
+              if (widget.section == SettingsSection.lock) ...[
+                SwitchListTile(
+                  title: Text(
+                    w.pick(
+                      'Require a hold to open Settings',
+                      '按住以開啟設定',
+                      '按住以打开设置',
+                    ),
                   ),
-                );
-              }
-            }
-          },
-          child: Text(pick('Preview voice', '試聽', '试听')),
-        ),
-        strings(pick('SOS contact', '緊急聯絡人', '紧急联系人'), 'sos', {
-          '': pick('Choose a person', '選擇聯絡人', '选择联系人'),
-          ...widget.people,
-        }),
-        SwitchListTile(
-          title: Text(
-            pick('Also send an SOS text message', '同時傳送緊急短訊', '同时发送紧急短信'),
+                  value: lock,
+                  onChanged: (v) => savePreference('lock', v),
+                ),
+                ListTile(
+                  title: Text(
+                    pick(
+                      'Hold for $seconds seconds',
+                      '按住 $seconds 秒',
+                      '按住 $seconds 秒',
+                    ),
+                  ),
+                  subtitle: Slider(
+                    min: 1,
+                    max: 5,
+                    divisions: 4,
+                    value: seconds.toDouble(),
+                    onChanged: lock
+                        ? (v) => savePreference('hold', v.round())
+                        : null,
+                  ),
+                ),
+              ],
+              if (widget.section == SettingsSection.appearance) ...[
+                choice(pick('Appearance', '外觀', '外观'), 'theme', [
+                  system,
+                  pick('Light', '淺色', '浅色'),
+                  pick('Dark / Night', '深色／夜間', '深色／夜间'),
+                ]),
+                choice(pick('Language', '語言', '语言'), 'language', [
+                  system,
+                  'English',
+                  '繁體中文',
+                  '简体中文',
+                ]),
+              ],
+              if (widget.section == SettingsSection.speech) ...[
+                SwitchListTile(
+                  title: Text(pick('Spoken feedback', '語音提示', '语音提示')),
+                  value: p.getBool('speech') ?? true,
+                  onChanged: (v) async {
+                    await savePreference('speech', v);
+                    if (!v) await deviceTools.invokeMethod('stop');
+                  },
+                ),
+                strings(pick('Offline voice', '離線語音', '离线语音'), 'voice', {
+                  '': pick('System default', '系統預設', '系统默认'),
+                  if ((p.getString('voice') ?? '').isNotEmpty &&
+                      !voices.containsKey(p.getString('voice')))
+                    p.getString('voice')!: pick(
+                      'Selected voice unavailable',
+                      '所選語音無法使用',
+                      '所选语音无法使用',
+                    ),
+                  ...voices,
+                }),
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      await deviceTools.invokeMethod('preview', {
+                        'voice': p.getString('voice') ?? '',
+                      });
+                    } on PlatformException {
+                      if (context.mounted) {
+                        widget.onError(
+                          pick(
+                            'Install an offline voice in Android settings.',
+                            '請在 Android 設定安裝離線語音。',
+                            '请在 Android 设置安装离线语音。',
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: Text(pick('Preview voice', '試聽', '试听')),
+                ),
+              ],
+              if (widget.section == SettingsSection.sos) ...[
+                strings(pick('SOS contact', '緊急聯絡人', '紧急联系人'), 'sos', {
+                  '': pick('Choose a person', '選擇聯絡人', '选择联系人'),
+                  ...widget.people,
+                }),
+                CheckboxListTile(
+                  title: Text(pick('SMS', '簡訊', '短信')),
+                  subtitle: Text(
+                    pick(
+                      'Send by SMS to the SOS contact. Carrier charges may apply.',
+                      '傳送至緊急聯絡人，電訊商可能收費。',
+                      '发送至紧急联系人，运营商可能收费。',
+                    ),
+                  ),
+                  value: p.getBool('smsEnabled') ?? false,
+                  onChanged: requestingSms ? null : (v) => enableSms(v == true),
+                ),
+                ListTile(
+                  title: Text(pick('Edit SOS message', '編輯緊急訊息', '编辑紧急消息')),
+                  subtitle: Text(
+                    p.getString('smsMessage') ?? w.defaultSosMessage,
+                  ),
+                  onTap: editSms,
+                ),
+                CheckboxListTile(
+                  title: Text(
+                    pick('WhatsApp message', 'WhatsApp 訊息', 'WhatsApp 消息'),
+                  ),
+                  subtitle: Text(
+                    pick(
+                      'Save a draft in SOS history. After the call, open it and tap Send in WhatsApp.',
+                      '將草稿儲存在 SOS 紀錄。通話後開啟草稿，再於 WhatsApp 按傳送。',
+                      '将草稿保存在 SOS 记录。通话后打开草稿，再在 WhatsApp 中点发送。',
+                    ),
+                  ),
+                  value: p.getBool('whatsappSos') ?? false,
+                  onChanged: (v) => savePreference('whatsappSos', v == true),
+                ),
+                CheckboxListTile(
+                  title: Text(
+                    pick(
+                      'Include phone location coordinates',
+                      '附帶手機位置座標',
+                      '附带手机位置坐标',
+                    ),
+                  ),
+                  subtitle: Text(
+                    pick(
+                      'Add available coordinates to messages and SOS history.',
+                      '在訊息及 SOS 紀錄附上可用座標。',
+                      '在消息和 SOS 记录中附上可用坐标。',
+                    ),
+                  ),
+                  value: p.getBool('sosLocation') ?? false,
+                  onChanged: (v) async {
+                    if (v == true) {
+                      try {
+                        if (await deviceTools.invokeMethod<bool>(
+                              'allowLocation',
+                            ) !=
+                            true) {
+                          if (mounted) {
+                            widget.onError(
+                              pick(
+                                'Enable Location in Permissions.',
+                                '請在權限管理啟用位置。',
+                                '请在权限管理中启用位置。',
+                              ),
+                            );
+                          }
+                          return;
+                        }
+                      } on PlatformException {
+                        if (mounted) widget.onError(w.error);
+                        return;
+                      }
+                    }
+                    await savePreference('sosLocation', v == true);
+                  },
+                ),
+                const SosLogView(),
+              ],
+              if (widget.section == SettingsSection.weather) ...[
+                SwitchListTile(
+                  title: Text(
+                    pick(
+                      'Use phone location for weather',
+                      '使用手機位置取得天氣',
+                      '使用手机位置获取天气',
+                    ),
+                  ),
+                  subtitle: Text(
+                    pick(
+                      'Share an approximate location with Open-Meteo when Weather is pressed. Otherwise use Hong Kong Observatory.',
+                      '按天氣時向 Open-Meteo 提供大約位置。關閉時使用香港天文台。',
+                      '按天气时向 Open-Meteo 提供大致位置。关闭时使用香港天文台。',
+                    ),
+                  ),
+                  value: p.getBool('localWeather') ?? false,
+                  onChanged: (v) => savePreference('localWeather', v),
+                ),
+              ],
+              if (widget.section == SettingsSection.board) ...[
+                widget.boardControl,
+                ListTile(
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: Text(
+                    pick('Permissions', '權限管理', '权限管理'),
+                  ),
+                  subtitle: Text(
+                    pick(
+                      'Manage Bluetooth and optional call-control accessibility permissions',
+                      '管理藍牙與可選通話控制無障礙權限',
+                      '管理蓝牙与可选通话控制无障碍权限',
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PermissionsPage(),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-          subtitle: Text(
-            pick(
-              'Send by SMS to the SOS contact. Carrier charges may apply.',
-              '傳送至緊急聯絡人，電訊商可能收費。',
-              '发送至紧急联系人，运营商可能收费。',
-            ),
-          ),
-          value: p.getBool('smsEnabled') ?? false,
-          onChanged: requestingSms ? null : enableSms,
-        ),
-        ListTile(
-          title: Text(pick('Edit SOS message', '編輯緊急短訊', '编辑紧急短信')),
-          subtitle: Text(p.getString('smsMessage') ?? '—'),
-          onTap: editSms,
-        ),
-        if (smsStatus.isNotEmpty)
-          ListTile(
-            title: Text(pick('Last SOS text message', '上次緊急短訊', '上次紧急短信')),
-            subtitle: Text(switch (smsStatus) {
-              'submitted' => pick(
-                'Sent to carrier. Delivery unconfirmed.',
-                '已交予電訊商，尚未確認送達。',
-                '已提交运营商，尚未确认送达。',
-              ),
-              'failed' => pick(
-                'Send failed. Check SMS permission, SIM and mobile service.',
-                '傳送失敗，請檢查短訊權限、SIM 卡及網絡。',
-                '发送失败，请检查短信权限、SIM 卡及网络。',
-              ),
-              _ => pick('Waiting for send result.', '等待傳送結果。', '等待发送结果。'),
-            }),
-            trailing: IconButton(
-              tooltip: MaterialLocalizations.of(
-                context,
-              ).refreshIndicatorSemanticLabel,
-              icon: const Icon(Icons.refresh),
-              onPressed: refreshSmsStatus,
-            ),
-          ),
-        SwitchListTile(
-          title: Text(
-            pick('Use phone location for weather', '使用手機位置取得天氣', '使用手机位置获取天气'),
-          ),
-          subtitle: Text(
-            pick(
-              'Share an approximate location with Open-Meteo when Weather is pressed. Otherwise use Hong Kong Observatory.',
-              '按天氣時向 Open-Meteo 提供大約位置。關閉時使用香港天文台。',
-              '按天气时向 Open-Meteo 提供大致位置。关闭时使用香港天文台。',
-            ),
-          ),
-          value: p.getBool('localWeather') ?? false,
-          onChanged: (v) => savePreference('localWeather', v),
-        ),
-        ListTile(
-          title: Text(
-            pick(
-              'Automatic return and board call buttons',
-              '通話後返回及控制板通話按鈕',
-              '通话后返回及控制板通话按钮',
-            ),
-          ),
-          subtitle: Text(
-            pick(
-              'Enable each service separately in Android Accessibility settings.',
-              '請在 Android 無障礙設定分別啟用服務。',
-              '请在 Android 无障碍设置分别启用服务。',
-            ),
-          ),
-          onTap: () => deviceTools.invokeMethod('accessibility'),
         ),
       ],
     );

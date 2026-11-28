@@ -1,0 +1,117 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tapcall_two/caregiver.dart';
+import 'package:tapcall_two/permissions.dart';
+import 'package:tapcall_two/preferences.dart';
+import 'package:tapcall_two/sos_history.dart';
+import 'package:tapcall_two/sos_log_view.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('SOS coordinates produce a tappable maps link only for a valid fix', () {
+    final coordinates = formatCoordinates([22.123456, -0.5]);
+    expect(
+      sosMessage('Help', coordinates),
+      'Help\n22.12346,-0.50000\nhttps://maps.google.com/?q=22.12346,-0.50000',
+    );
+    for (final invalid in [
+      null,
+      <num>[],
+      [91, 0],
+      [0, double.nan],
+    ]) {
+      expect(sosMessage('Help', formatCoordinates(invalid)), 'Help');
+    }
+  });
+  test(
+    'history prunes on save and load, honors Never, and stays cleared after a late fix',
+    () async {
+      SharedPreferences.setMockInitialValues({'sosRetention': 0});
+      final prefs = await SharedPreferences.getInstance(),
+          history = SosHistory(prefs);
+      final old = SosEntry(DateTime.now().subtract(const Duration(days: 180)));
+      final recent = SosEntry(DateTime.now());
+      await history.add(old);
+      await history.prune();
+      expect(history.entries().length, 1);
+      await prefs.setInt('sosRetention', 7);
+      await history.add(recent);
+      expect(prefs.getStringList('sosHistory'), hasLength(1));
+      await prefs.setStringList('sosHistory', [recent.encode(), old.encode()]);
+      await history.prune();
+      expect(prefs.getStringList('sosHistory'), [recent.encode()]);
+      await history.clear();
+      await history.locate(recent, '1,2');
+      expect(history.entries(), isEmpty);
+    },
+  );
+  testWidgets('clear now allows cancellation and requires confirmation', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    preferences.value = prefs;
+    final history = SosHistory(prefs);
+    await history.add(SosEntry(DateTime.now()));
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: SosLogView())));
+    await t.tap(find.text('Clear now'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(history.entries(), hasLength(1));
+    await t.tap(find.text('Clear now'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Clear now'));
+    await t.pumpAndSettle();
+    expect(find.text('No SOS history'), findsOneWidget);
+  });
+  testWidgets('permissions display Android grants and refresh after settings', (
+    t,
+  ) async {
+    bool allowed = false;
+    final actions = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (MethodCall call) async {
+      actions.add(call.method);
+      if (call.method == 'permissionStatus') {
+        return {
+          for (final key in [
+            'contacts',
+            'phone',
+            'sms',
+            'location',
+            'nearby',
+            'buttons',
+            'return',
+          ])
+            key: allowed,
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+    await t.pumpWidget(
+      const MaterialApp(home: Scaffold(body: PermissionsPage())),
+    );
+    await t.pumpAndSettle();
+    expect(find.textContaining('Not granted · Find saved'), findsOneWidget);
+    await t.tap(find.byTooltip('Open Android settings').first);
+    expect(actions.last, 'appSettings');
+    allowed = true;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Granted · Find saved'), findsOneWidget);
+    await t.ensureVisible(find.text('Return after calls'));
+    await t.tap(
+      find.descendant(
+        of: find.widgetWithText(ListTile, 'Return after calls'),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(actions.last, 'accessibility');
+  });
+}

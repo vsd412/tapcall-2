@@ -1,8 +1,10 @@
 package com.tapcall.two
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.media.AudioManager
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,17 +14,41 @@ import java.util.ArrayDeque
 
 private val clients = setOf("com.whatsapp", "com.whatsapp.w4b")
 
+// Compare complete international identities, never a local-number suffix.
+internal fun internationalDigits(value: String): String? {
+    val digits = StringBuilder()
+    for ((index, c) in value.trim().withIndex()) {
+        val digit = c.digitToIntOrNull()
+        when {
+            digit != null -> digits.append(digit)
+            c == '+' && index == 0 -> Unit
+            c.isWhitespace() || c in "().-\u200e\u200f" -> Unit
+            else -> return null
+        }
+    }
+    return digits.toString().removePrefix("00").takeIf { it.isNotEmpty() }
+}
+
 // Prefer call-specific resource IDs. A chat message containing "end call"
 // must never count as a control or cause its parent row to be activated.
-private class Control(val ids: Set<String>, val labels: Set<String>) {
+private class Control(val ids: Set<String>, val labels: Set<String>, val allowImageLabel: Boolean = false) {
     fun matches(node: AccessibilityNodeInfo): Boolean {
         if (node.viewIdResourceName?.substringAfterLast('/') in ids) return true
         val description = node.contentDescription?.toString()?.trim()?.lowercase()
-        if (description in labels && (node.isClickable || node.className?.endsWith("Button") == true)) return true
-        return node.className?.endsWith("Button") == true && node.text?.toString()?.trim()?.lowercase() in labels
+        val button = node.className?.endsWith("Button") == true
+        if (description in labels && (node.isClickable || button ||
+                (allowImageLabel && node.className == "android.widget.ImageView"))) return true
+        return button && node.text?.toString()?.trim()?.lowercase() in labels
     }
 }
 
+private val videoButton = Control(
+    setOf("video_call", "menuitem_videocall", "video_call_button", "videocall", "menuitem_video_call", "action_video_call"),
+    setOf("video call", "start video call", "video", "視像通話", "視訊通話", "视频通话", "视频", "发起视频通话", "開始視像通話", "開始視訊通話", "开始视频通话"),
+    allowImageLabel = true
+)
+private val callButton = Control(setOf("menuitem_call", "call_button", "menuitem_audio_call"),
+    setOf("call", "call options", "通话", "通話", "致电", "致電", "拨打电话", "撥打電話"))
 private val hangup = Control(setOf("end_call_btn", "end_call_button", "end_call"),
     setOf("end call", "leave call", "離開通話", "离开通话", "hang up", "結束通話", "结束通话", "掛斷", "挂断"))
 private val answer = Control(setOf("accept_call", "accept_call_button", "accept_call_btn"),
@@ -46,18 +72,139 @@ private fun find(root: AccessibilityNodeInfo, vararg controls: Control): Accessi
 
 class ReturnService : AccessibilityService() {
     companion object {
+        var instance: ReturnService? = null
+            private set
         private var client: String? = null
         private var seenCall = false
+        private var seenWindow = false
         private var armedAt = 0L
 
-        fun arm(target: String?) {
+        private var directVideoLaunch = false
+
+        // The shortcut trampoline can briefly reveal TapCall before the call UI exists.
+        fun awaitingCallScreen() = directVideoLaunch && client != null && !seenCall &&
+            SystemClock.elapsedRealtime() - armedAt < 2500
+
+        fun arm(target: String?, directVideo: Boolean = false) {
+            directVideoLaunch = directVideo
             client = target
             seenCall = false
+            seenWindow = false
             armedAt = SystemClock.elapsedRealtime()
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private data class VideoRequest(
+        val target: String,
+        val number: String,
+        val names: Set<String>,
+        val readyAt: Long,
+        val deadline: Long,
+        val complete: (Boolean) -> Unit
+    )
+
+    private var pendingVideo: VideoRequest? = null
+    private val timeout = Runnable { finishVideo(false, showPrompt = true) }
+    private var lastStage = ""
+    private fun stage(value: String) {
+        if (value != lastStage) Log.d("TapCallCall", "accessibility stage=$value")
+        lastStage = value
+    }
+
+    private val retryVideo = object : Runnable {
+        override fun run() {
+            val request = pendingVideo ?: return
+            val root = currentWindow()
+            if (root == null) stage("waiting_for_window") else tryVideo(root, request)
+            if (pendingVideo === request) handler.postDelayed(this, 350)
+        }
+    }
+
+    override fun onServiceConnected() {
+        instance = this
+        serviceInfo = serviceInfo.apply {
+            eventTypes = eventTypes or AccessibilityEvent.TYPE_VIEW_CLICKED
+            flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+        }
+    }
+
+    fun awaitVideo(target: String, number: String, names: Set<String>, complete: (Boolean) -> Unit) {
+        cancelVideo()
+        val start = SystemClock.elapsedRealtime()
+        lastStage = ""
+        stage("waiting_for_window")
+        pendingVideo = VideoRequest(target, number, names, start + 450, start + 6000, complete)
+        handler.postDelayed(retryVideo, 500)
+        handler.postDelayed(timeout, 6000)
+    }
+
+    fun cancelVideo() = finishVideo(false, showPrompt = false)
+
+    private fun finishVideo(clicked: Boolean, showPrompt: Boolean) {
+        val request = pendingVideo ?: return
+        Log.d("TapCallCall", "accessibility finished opened=$clicked lastStage=$lastStage")
+        pendingVideo = null
+        handler.removeCallbacks(timeout)
+        handler.removeCallbacks(retryVideo)
+        if (!clicked && showPrompt && currentWindow()?.packageName?.toString() == request.target) {
+            try {
+                startActivity(Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            } catch (_: SecurityException) {
+                Log.d("TapCallCall", "manual prompt return blocked")
+            }
+        }
+        request.complete(clicked)
+    }
+
+    private fun tryVideo(root: AccessibilityNodeInfo, request: VideoRequest) {
+        val now = SystemClock.elapsedRealtime()
+        if (now >= request.deadline) {
+            finishVideo(false, showPrompt = true)
+            return
+        }
+        val prefix = "${request.target}:id/"
+        fun visible(ids: List<String>, scope: AccessibilityNodeInfo) = ids.asSequence()
+            .flatMap { scope.findAccessibilityNodeInfosByViewId(prefix + it).asSequence() }
+            .filter { it.isVisibleToUser }
+
+        val toolbar = visible(listOf("conversation_toolbar", "toolbar", "action_bar"), root)
+            .firstOrNull() ?: return stage("waiting_for_toolbar")
+        val title = visible(listOf("conversation_contact_name", "conversation_title"), toolbar).firstOrNull()
+            ?: run {
+                // Generic toolbar titles are also used outside individual chats.
+                if (visible(listOf("entry", "conversation_entry"), root).none()) return stage("waiting_for_chat")
+                visible(listOf("toolbar_title", "action_bar_title"), toolbar).firstOrNull()
+            } ?: return stage("waiting_for_title")
+
+        fun recipientMatches(): Boolean {
+            val values = listOfNotNull(title.text, title.contentDescription).map { it.toString().trim() }
+            val numbers = values.mapNotNull(::internationalDigits)
+            if (numbers.isNotEmpty()) return numbers.all { it == request.number }
+            return now >= request.readyAt && values.any { it in request.names }
+        }
+        if (!recipientMatches()) return stage("waiting_for_recipient")
+        val icon = find(toolbar, videoButton) ?: return stage(
+            if (find(toolbar, callButton) != null) "call_control_without_video" else "waiting_for_video_button"
+        )
+        if (icon == title || icon == toolbar) return stage("waiting_for_video_button")
+        var action = icon
+        while (!action.isClickable) {
+            action = action.parent ?: return stage("no_clickable_video_control")
+            if (action == toolbar || action == title || action.packageName?.toString() != request.target) {
+                return stage("no_clickable_video_control")
+            }
+        }
+        if (currentWindow()?.windowId != root.windowId || !title.refresh() || !recipientMatches() ||
+            !icon.refresh() || !icon.isVisibleToUser || !icon.isEnabled || !videoButton.matches(icon) || !action.refresh() ||
+            !action.isVisibleToUser || !action.isEnabled || !action.isClickable ||
+            action.packageName?.toString() != request.target || SystemClock.elapsedRealtime() >= request.deadline
+        ) return stage("control_changed")
+        stage("click_video")
+        finishVideo(action.performAction(AccessibilityNodeInfo.ACTION_CLICK), showPrompt = true)
+    }
+
     private var confirming = false
     private var checksLeft = 0
     private val confirm: Runnable = object : Runnable {
@@ -85,15 +232,28 @@ class ReturnService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (client == null || event.packageName?.toString() != client) return
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (pendingVideo != null) stage("user_clicked")
+            cancelVideo()
+            return
+        }
         if (!seenCall && SystemClock.elapsedRealtime() - armedAt > 60000) {
             arm(null)
             return
         }
         val root = currentWindow() ?: return
+        if (!seenWindow) {
+            seenWindow = true
+            Log.d("TapCallCall", "target window observed")
+        }
         if (find(root, hangup) != null) {
+            if (!seenCall) Log.d("TapCallCall", "call screen observed")
+            finishVideo(true, showPrompt = false)
             handler.removeCallbacks(confirm)
             confirming = false
             seenCall = true
+        } else if (pendingVideo != null) {
+            if (event.windowId == root.windowId) pendingVideo?.let { tryVideo(root, it) }
         } else if (seenCall && !confirming && find(root, postCall) != null) {
             // Android may release call audio after the last WhatsApp window event.
             // Each check re-reads the active window and the current audio mode.
@@ -104,12 +264,14 @@ class ReturnService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        cancelVideo()
         confirming = false
         handler.removeCallbacks(confirm)
         arm(null)
     }
 
     override fun onDestroy() {
+        instance = null
         onInterrupt()
         super.onDestroy()
     }

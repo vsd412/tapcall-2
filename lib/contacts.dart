@@ -3,7 +3,18 @@ import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-class Person {
+sealed class HomeItem {
+  const HomeItem();
+}
+
+enum Utility { time, weather, sos }
+
+final class UtilityItem extends HomeItem {
+  const UtilityItem(this.action);
+  final Utility action;
+}
+
+final class Person extends HomeItem {
   const Person(this.name, this.number, [this.photo]);
 
   final Uint8List? photo;
@@ -24,12 +35,16 @@ class Person {
 }
 
 class ContactBook {
-  static const _key = 'people.v1';
+  static const _key = 'homeTiles.v1';
 
-  Future<List<Person>> read() async {
+  Future<List<HomeItem>> read() async {
     final prefs = await SharedPreferences.getInstance();
-    return (prefs.getStringList(_key) ?? []).map((row) {
+    final rows = prefs.getStringList(_key);
+    final legacy = rows == null ? prefs.getStringList('people.v1') : null;
+    final items = (rows ?? legacy ?? <String>[]).map<HomeItem>((row) {
       final data = jsonDecode(row) as Map<String, dynamic>;
+      final action = data['utility'] as String?;
+      if (action != null) return UtilityItem(Utility.values.byName(action));
       final image = data['photo'] as String?;
       return Person(
         data['name'] as String,
@@ -37,18 +52,23 @@ class ContactBook {
         image == null ? null : base64Decode(image),
       );
     }).toList();
+    if (legacy != null) await write(items);
+    return items;
   }
 
-  Future<void> write(List<Person> people) async {
+  Future<void> write(List<HomeItem> items) async {
     final prefs = await SharedPreferences.getInstance();
     final saved = await prefs.setStringList(_key, [
-      for (final p in people)
-        jsonEncode({
-          'name': p.name,
-          'number': p.number,
-          if (p.photo != null) 'photo': base64Encode(p.photo!),
+      for (final item in items)
+        jsonEncode(switch (item) {
+          Person() => {
+            'name': item.name,
+            'number': item.number,
+            if (item.photo != null) 'photo': base64Encode(item.photo!),
+          },
+          UtilityItem() => {'utility': item.action.name},
         }),
     ]);
-    if (!saved) throw StateError('Contact write failed');
+    if (!saved) throw StateError('Home tile write failed');
   }
 }

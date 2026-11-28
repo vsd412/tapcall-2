@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:tapcall_two/caregiver.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tapcall_two/calling.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/main.dart';
+import 'package:tapcall_two/sos_history.dart';
 
 class TestCalls implements CallProvider {
   final videoRequests = <String>[];
@@ -25,8 +26,9 @@ class TestCalls implements CallProvider {
     return CallOutcome.opened;
   }
 
+  bool lookupAllowed = false;
   @override
-  Future<bool> allowLookup() async => false;
+  Future<bool> allowLookup() async => lookupAllowed;
 }
 
 void main() {
@@ -43,6 +45,7 @@ void main() {
     WidgetTester t, {
     bool empty = false,
     bool two = false,
+    bool sos = false,
   }) async {
     SharedPreferences.setMockInitialValues(empty ? {} : {'lock': false});
     final book = ContactBook();
@@ -50,6 +53,7 @@ void main() {
       await book.write([
         const Person('Family', '85223456789'),
         if (two) const Person('Friend', '85234567890'),
+        if (sos) const UtilityItem(Utility.sos),
       ]);
     }
     final calls = TestCalls();
@@ -61,7 +65,7 @@ void main() {
   testWidgets(
     'SOS starts calling while SMS is pending and suppresses duplicate texts even after a failed call',
     (t) async {
-      final calls = await start(t);
+      final calls = await start(t, sos: true);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('sos', '85223456789');
       await prefs.setString('smsMessage', '請致電給我');
@@ -98,17 +102,68 @@ void main() {
   );
 
   testWidgets(
+    'SOS starts video before location resolves and saves a WhatsApp draft without opening chat',
+    (t) async {
+      final calls = await start(t, sos: true);
+      calls.outcome = CallOutcome.opened;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('sos', '85223456789');
+      await prefs.setString('smsMessage', 'Help');
+      for (final key in ['smsEnabled', 'sosLocation', 'whatsappSos']) {
+        await prefs.setBool(key, true);
+      }
+      final fix = Completer<List<double>>();
+      final commands = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        commands.add(call);
+        if (call.method == 'sosLocation') return fix.future;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      await t.tap(find.text('SOS'));
+      await t.pump();
+      expect(calls.videoRequests, ['85223456789']);
+      expect(find.text('Connecting…'), findsOneWidget);
+      expect(commands.where((c) => c.method == 'sendSosSms'), isEmpty);
+      fix.complete([22.5, 114]);
+      await t.pumpAndSettle();
+      final entry = SosHistory(prefs).entries().single;
+      expect(entry.coordinates, '22.50000,114.00000');
+      expect(entry.draft, 'Help');
+      expect(
+        commands
+            .singleWhere((c) => c.method == 'sendSosSms')
+            .arguments['message'],
+        sosMessage('Help', entry.coordinates),
+      );
+      expect(commands.where((c) => c.method == 'openSosDraft'), isEmpty);
+      expect(calls.chats, isEmpty);
+    },
+  );
+
+  testWidgets(
     'caregiver saves language, theme, contact order and SOS across restart',
     (t) async {
-      final calls = await start(t, two: true);
-      await t.tap(find.byTooltip('Manage contacts'));
+      final calls = await start(t, two: true, sos: true);
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Contacts & Home Buttons'));
       await t.pumpAndSettle();
       final list = t.widget<ReorderableListView>(
         find.byType(ReorderableListView),
       );
       list.onReorderItem!(0, 1);
       await t.pumpAndSettle();
-      expect((await ContactBook().read()).first.name, 'Friend');
+      expect(
+        (await ContactBook().read()).whereType<Person>().first.name,
+        'Friend',
+      );
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Appearance & Language'));
+      await t.pumpAndSettle();
       final appearance = t
           .widgetList<DropdownButton<int>>(find.byType(DropdownButton<int>))
           .toList();
@@ -118,6 +173,11 @@ void main() {
           .widgetList<DropdownButton<int>>(find.byType(DropdownButton<int>))
           .last;
       languages.onChanged!(2);
+      await t.pumpAndSettle();
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('SOS 緊急呼叫'));
+      await t.tap(find.text('SOS 緊急呼叫'));
       await t.pumpAndSettle();
       final sos = t
           .widgetList<DropdownButton<String>>(
@@ -144,7 +204,7 @@ void main() {
   ) async {
     await start(t, empty: true);
     expect(find.text('Add a person'), findsNothing);
-    final gear = find.byTooltip('Manage contacts');
+    final gear = find.byTooltip('Settings');
     await t.tap(gear);
     await t.pump();
     expect(find.text('Add a person'), findsNothing);
@@ -153,6 +213,8 @@ void main() {
     await t.pump(const Duration(seconds: 2));
     await hold.up();
     await t.pumpAndSettle();
+    await t.tap(find.text('Contacts & Home Buttons'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Add a person'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).first, 'Family');
@@ -160,7 +222,10 @@ void main() {
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     expect(find.text('Family'), findsOneWidget);
-    expect((await ContactBook().read()).single.number, '85223456789');
+    expect(
+      (await ContactBook().read()).whereType<Person>().single.number,
+      '85223456789',
+    );
   });
 
   testWidgets(
@@ -181,13 +246,31 @@ void main() {
     },
   );
 
-  testWidgets('declining contact access still offers a chat', (t) async {
+  testWidgets('granting video call permissions retries the same contact once', (
+    t,
+  ) async {
     final calls = await start(t);
     calls.outcome = CallOutcome.permission;
     await t.tap(find.text('Family'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Allow contact lookup'));
+    calls.lookupAllowed = true;
+    calls.outcome = CallOutcome.opened;
+    await t.tap(find.text('Allow access'));
     await t.pumpAndSettle();
+    expect(calls.videoRequests, ['85223456789', '85223456789']);
+    expect(calls.chats, isEmpty);
+  });
+
+  testWidgets('declining video call permissions still offers a chat', (
+    t,
+  ) async {
+    final calls = await start(t);
+    calls.outcome = CallOutcome.permission;
+    await t.tap(find.text('Family'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Allow access'));
+    await t.pumpAndSettle();
+    expect(calls.videoRequests, hasLength(1));
     expect(find.text('Open chat'), findsOneWidget);
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
@@ -197,19 +280,27 @@ void main() {
     'caregiver edits persist and cancelling removal keeps the person',
     (t) async {
       await start(t);
-      await t.tap(find.byTooltip('Manage contacts'));
+      await t.tap(find.byTooltip('Settings'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Contacts & Home Buttons'));
       await t.pumpAndSettle();
       await t.tap(find.text('Family'));
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextField).first, 'Anna');
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
-      expect((await ContactBook().read()).single.name, 'Anna');
+      expect(
+        (await ContactBook().read()).whereType<Person>().single.name,
+        'Anna',
+      );
       await t.tap(find.byTooltip('Remove contact'));
       await t.pumpAndSettle();
       await t.tap(find.text('Cancel'));
       await t.pumpAndSettle();
-      expect((await ContactBook().read()).single.name, 'Anna');
+      expect(
+        (await ContactBook().read()).whereType<Person>().single.name,
+        'Anna',
+      );
       await t.tap(find.byTooltip('Remove contact'));
       await t.pumpAndSettle();
       await t.tap(find.widgetWithText(FilledButton, 'Remove contact'));

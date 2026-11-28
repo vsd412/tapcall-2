@@ -1,0 +1,110 @@
+import 'package:material_ui/material_ui.dart';
+import 'contact_tile.dart';
+import 'preferences.dart';
+import 'words.dart';
+
+enum SettingsSection {
+  tiles(Icons.dashboard_customize_outlined, 0xff12796e),
+  lock(Icons.lock_outline, 0xff93621b),
+  appearance(Icons.contrast_rounded, 0xff74609a),
+  speech(Icons.record_voice_over_outlined, 0xff41729a),
+  board(Icons.bluetooth, 0xff327b93),
+  sos(Icons.health_and_safety_outlined, 0xffbd4242),
+  permissions(Icons.verified_user_outlined, 0xff376985),
+  weather(Icons.wb_sunny_outlined, 0xff96721c);
+
+  const SettingsSection(this.icon, this.tint);
+  final IconData icon;
+  final int tint;
+  String title(Words w) => switch (this) {
+    tiles => w.pick('Contacts & Home Buttons', '聯絡人與主畫面按鍵', '联系人与主屏按键'),
+    lock => w.pick('Elderly Lock', '長輩防誤觸鎖', '老人防误触锁'),
+    appearance => w.pick('Appearance & Language', '外觀與語言', '外观与语言'),
+    speech => w.pick('Spoken Feedback', '語音播報', '语音播报'),
+    board => w.pick('Call Stand & Call Controls', '通話底座與通話控制', '通话底座与通话控制'),
+    sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
+    permissions => w.pick('Permissions', '權限管理', '权限管理'),
+    weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
+  };
+}
+
+String connectionLabel(Words w, bool connected) => connected
+    ? w.pick('Stand connected', '底座已連線', '底座已连接')
+    : w.pick('Stand offline', '底座未連線', '底座未连接');
+
+class SettingsHub extends StatelessWidget {
+  const SettingsHub({
+    super.key,
+    required this.count,
+    required this.connected,
+    required this.sosName,
+    required this.open,
+  });
+  final int count;
+  final bool connected;
+  final String? sosName;
+  final ValueChanged<SettingsSection> open;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = Words(context), p = preferences.value!;
+    final on = w.pick('On', '已開啟', '已开启'), off = w.pick('Off', '已關閉', '已关闭');
+    final seconds = p.getInt('hold') ?? 2;
+    String status(SettingsSection section) => switch (section) {
+      SettingsSection.tiles => w.pick(
+        count == 1 ? '1 button' : '$count buttons',
+        '$count 個按鍵',
+        '$count 个按键',
+      ),
+      SettingsSection.lock =>
+        p.getBool('lock') == false
+            ? off
+            : w.pick(
+                '$on · ${seconds}s',
+                '$on · $seconds 秒',
+                '$on · $seconds 秒',
+              ),
+      SettingsSection.appearance => [
+        w.pick('Follow system', '跟隨系統', '跟随系统'),
+        w.pick('Light', '淺色', '浅色'),
+        w.pick('Dark', '深色', '深色'),
+      ][p.getInt('theme') ?? 0],
+      SettingsSection.speech => p.getBool('speech') == false ? off : on,
+      SettingsSection.board => connectionLabel(w, connected),
+      SettingsSection.sos =>
+        sosName ?? w.pick('No contact selected', '未選擇聯絡人', '未选择联系人'),
+      SettingsSection.permissions => w.pick(
+        'Manage Android access',
+        '管理 Android 權限',
+        '管理 Android 权限',
+      ),
+      SettingsSection.weather =>
+        p.getBool('localWeather') == true
+            ? w.pick('Approximate location', '大約位置', '大致位置')
+            : w.pick('Hong Kong Observatory', '香港天文台', '香港天文台'),
+    };
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        for (final section in SettingsSection.values)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                minVerticalPadding: 12,
+                leading: IconBadge(section.icon, Color(section.tint)),
+                title: Text(
+                  section.title(w),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(status(section)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => open(section),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

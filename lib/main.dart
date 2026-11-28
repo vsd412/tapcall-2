@@ -1,17 +1,25 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'calling.dart';
 import 'contacts.dart';
 import 'home.dart';
 import 'preferences.dart';
+import 'splash.dart';
 
-void main() => runApp(TapCall(book: ContactBook(), provider: WhatsApp()));
+void main() => runApp(
+  TapCall(book: ContactBook(), provider: WhatsApp(), showSplash: true),
+);
 
 class TapCall extends StatelessWidget {
-  const TapCall({super.key, required this.book, required this.provider});
+  const TapCall({
+    super.key,
+    required this.book,
+    required this.provider,
+    this.showSplash = false,
+  });
   final ContactBook book;
   final CallProvider provider;
+  final bool showSplash;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
@@ -22,8 +30,8 @@ class TapCall extends StatelessWidget {
       return MaterialApp(
         locale: language == 0 ? null : locales[language - 1],
         themeMode: ThemeMode.values[prefs?.getInt('theme') ?? 0],
-        darkTheme: ThemeData.dark(useMaterial3: true),
-        title: 'TapCall 2',
+        darkTheme: _theme(true),
+        title: 'TapCall',
         debugShowCheckedModeBanner: false,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [
@@ -44,13 +52,47 @@ class TapCall extends StatelessWidget {
             countryCode: 'CN',
           ),
         ],
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff125b54)),
-          scaffoldBackgroundColor: Colors.white,
-          useMaterial3: true,
+        theme: _theme(false),
+        home: SplashOverlay(
+          enabled: showSplash,
+          child: Home(book: book, provider: provider),
         ),
-        home: Home(book: book, provider: provider),
       );
     },
+  );
+}
+
+ThemeData _theme(bool dark) {
+  final canvas = Color(dark ? 0xff0f1216 : 0xfff5f6f8);
+  final surface = Color(dark ? 0xff1a1f27 : 0xffffffff);
+  final edge = Color(dark ? 0xff2a313d : 0xffe5e7eb);
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xff176c60),
+        brightness: dark ? Brightness.dark : Brightness.light,
+      ).copyWith(
+        surface: surface,
+        outlineVariant: edge,
+        onSurface: Color(dark ? 0xfff3f5f7 : 0xff1c2929),
+      );
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: canvas,
+    appBarTheme: AppBarTheme(
+      backgroundColor: canvas,
+      centerTitle: false,
+      scrolledUnderElevation: 0,
+    ),
+    cardTheme: CardThemeData(
+      color: surface,
+      margin: EdgeInsets.zero,
+      elevation: 1,
+      shadowColor: Colors.black.withValues(alpha: .14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: edge),
+      ),
+    ),
   );
 }

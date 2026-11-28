@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart' show BluetoothDevice;
 
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
+import 'sos_history.dart';
+import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
 import 'board.dart';
@@ -13,6 +15,8 @@ import 'contact_tile.dart';
 import 'contacts.dart';
 import 'editor.dart';
 import 'words.dart';
+import 'settings_hub.dart';
+import 'tile_manager.dart';
 
 class Home extends StatefulWidget {
   const Home({
@@ -30,14 +34,19 @@ class Home extends StatefulWidget {
 
 enum _Choice { lookup, chat }
 
-class _HomeState extends State<Home> {
-  List<Person>? people;
+class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
+  late final handoff =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1200),
+      )..addStatusListener((_) {
+        if (mounted) setState(() {});
+      });
+  bool launchingVideo = false;
+  List<HomeItem>? items;
+  Iterable<Person> get people => items?.whereType<Person>() ?? const [];
   bool managing = false, working = false, loadFailed = false;
-  static const colors = [
-    Color(0xff16584f),
-    Color(0xff244d73),
-    Color(0xff72482f),
-  ];
+  SettingsSection? section;
 
   @override
   void initState() {
@@ -53,6 +62,7 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    handoff.dispose();
     retry?.cancel();
     board.close();
     super.dispose();
@@ -65,14 +75,20 @@ class _HomeState extends State<Home> {
       final result = await deviceTools.invokeMethod(method, args);
       if (mounted && method == 'control' && result == false) {
         String unavailable(Words w) => w.pick(
-          'Call control unavailable. Check the board service or use WhatsApp.',
-          '通話按鈕無法使用，請檢查控制板服務或使用 WhatsApp。',
-          '通话按钮无法使用，请检查控制板服务或使用 WhatsApp。',
+          'Call control unavailable. Check the Call Stand service or use WhatsApp.',
+          '通話按鈕無法使用，請檢查底座服務或使用 WhatsApp。',
+          '通话按钮无法使用，请检查底座服务或使用 WhatsApp。',
         );
         message(unavailable(Words(context)), translate: unavailable);
       }
     } on PlatformException {
-      if (mounted) message(Words(context).error, translate: (v) => v.error);
+      if (!mounted) return;
+      final w = Words(context);
+      if (method == 'control') {
+        message(w.error, translate: (v) => v.error);
+      } else {
+        notice(w.error);
+      }
     } on MissingPluginException {
       return;
     }
@@ -116,7 +132,7 @@ class _HomeState extends State<Home> {
     if (!mounted || connected || reconnecting || id == null || id.isEmpty) {
       return;
     }
-    reconnecting = true;
+    setState(() => reconnecting = true);
     try {
       await board.connect(BluetoothDevice.fromId(id), handleButton, lost);
       if (mounted) setState(() => connected = true);
@@ -148,7 +164,7 @@ class _HomeState extends State<Home> {
       final devices = await board.scan();
       if (!mounted) return;
       if (devices.isEmpty) {
-        message(w.noBoard, translate: (v) => v.noBoard);
+        notice(w.noBoard);
         return;
       }
       final device = devices.length == 1
@@ -175,7 +191,7 @@ class _HomeState extends State<Home> {
       }
       setState(() => connected = true);
     } catch (_) {
-      if (mounted) message(w.boardError, translate: (v) => v.boardError);
+      if (mounted) notice(w.boardError);
     } finally {
       if (mounted) setState(() => working = false);
     }
@@ -198,33 +214,48 @@ class _HomeState extends State<Home> {
       sos();
       return;
     }
-    final count = people?.length ?? 0;
     if (slot == 254 || slot == 255) {
-      final last = (count + 2) ~/ 3;
-      setState(() => page = (page + (slot == 254 ? -1 : 1)).clamp(0, last));
-      String announce(Words v) => page == last
-          ? v.pick('Time and weather', '時間及天氣', '时间和天气')
-          : v.pick('Page ${page + 1}', '第 ${page + 1} 頁', '第 ${page + 1} 页');
-      speak(announce(Words(context)), translate: announce);
-    } else {
-      if (page == (count + 2) ~/ 3) {
-        if (slot == 1) showTime();
-        if (slot == 2) weather();
-        return;
-      }
-      final index = page * 3 + slot - 1;
-      if (index >= 0 && index < count) call(people![index]);
+      changePage(slot == 254 ? -1 : 1);
+    } else if (slot >= 1 && slot <= 3) {
+      activateTile(page * 3 + slot - 1);
+    }
+  }
+
+  int get pages => ((items?.length ?? 0) + 2) ~/ 3;
+
+  void changePage(int delta) {
+    final next = page + delta;
+    if (working || next < 0 || next >= pages) return;
+    setState(() => page = next);
+    String announce(Words v) =>
+        v.pick('Page ${next + 1}', '第 ${next + 1} 頁', '第 ${next + 1} 页');
+    speak(announce(Words(context)), translate: announce);
+  }
+
+  void activateTile(int index) {
+    final rows = items;
+    if (working || rows == null || index >= rows.length) return;
+    switch (rows[index]) {
+      case Person person:
+        call(person);
+      case UtilityItem(action: Utility.time):
+        showTime();
+      case UtilityItem(action: Utility.weather):
+        weather();
+      case UtilityItem(action: Utility.sos):
+        sos();
     }
   }
 
   Future<void> load() async {
     try {
       preferences.value = await SharedPreferences.getInstance();
+      await SosHistory(preferences.value!).prune();
       appearance.value++;
       final rows = await widget.book.read();
       if (mounted) {
         setState(() {
-          people = rows;
+          items = rows;
           loadFailed = false;
         });
         restoreBoard();
@@ -239,26 +270,31 @@ class _HomeState extends State<Home> {
     String Function(Words)? translate,
     bool clock = false,
   }) {
-    speak(text, translate: translate, clock: clock);
+    if (!managing) speak(text, translate: translate, clock: clock);
+    notice(text);
+  }
+
+  void notice(String text) {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> update(List<Person> next, {String? replacementSos}) async {
+  Future<void> update(List<HomeItem> next, {String? replacementSos}) async {
+    if (working) return;
     setState(() => working = true);
     try {
       final storedSos = preferences.value?.getString('sos');
       final removedSos =
           storedSos != null &&
           storedSos.isNotEmpty &&
-          !next.any((person) => person.number == storedSos);
+          !next.whereType<Person>().any((person) => person.number == storedSos);
       // Clear the old target first so an interrupted save cannot revive it later.
       if (removedSos) await savePreference('sos', '');
       await widget.book.write(next);
       if (mounted) {
         setState(() {
-          people = next;
+          items = next;
           page = 0;
         });
       }
@@ -266,7 +302,7 @@ class _HomeState extends State<Home> {
         await savePreference('sos', replacementSos);
       }
     } catch (_) {
-      if (mounted) message(Words(context).error, translate: (v) => v.error);
+      if (mounted) notice(Words(context).error);
     } finally {
       if (mounted) setState(() => working = false);
     }
@@ -275,12 +311,13 @@ class _HomeState extends State<Home> {
   Future<void> edit([int? index]) async {
     final value = await Navigator.of(context).push<Person>(
       MaterialPageRoute(
-        builder: (_) =>
-            ContactEditor(person: index == null ? null : people![index]),
+        builder: (_) => ContactEditor(
+          person: index == null ? null : items![index] as Person,
+        ),
       ),
     );
     if (value == null || !mounted) return;
-    final next = [...people!];
+    final next = [...items!];
     if (index == null) {
       next.add(value);
     } else {
@@ -288,17 +325,20 @@ class _HomeState extends State<Home> {
     }
     final updatingSos =
         index != null &&
-        people![index].number == preferences.value?.getString('sos');
+        (items![index] as Person).number == preferences.value?.getString('sos');
     await update(next, replacementSos: updatingSos ? value.number : null);
   }
 
   Future<void> remove(int index) async {
     final w = Words(context);
+    final removeLabel = items![index] is Person
+        ? w.remove
+        : w.pick('Remove button', '移除按鍵', '移除按键');
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(w.remove),
-        content: Text(people![index].name),
+        title: Text(removeLabel),
+        content: Text(items![index].title(w)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -306,12 +346,12 @@ class _HomeState extends State<Home> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(w.remove),
+            child: Text(removeLabel),
           ),
         ],
       ),
     );
-    if (mounted && yes == true) await update([...people!]..removeAt(index));
+    if (mounted && yes == true) await update([...items!]..removeAt(index));
   }
 
   Future<_Choice?> options(Person person, Words w, bool permission) =>
@@ -345,25 +385,66 @@ class _HomeState extends State<Home> {
   int? lastSmsAt;
   String? lastSmsNumber;
 
-  Future<void> sendSosMessage(String number) async {
-    final p = preferences.value;
-    final text = p?.getString('smsMessage')?.trim() ?? '';
-    if (p?.getBool('smsEnabled') != true || text.isEmpty) return;
+  Future<void> recordSos(String? number) async {
+    final p = preferences.value!;
+    final text =
+        p.getString('smsMessage')?.trim() ?? Words(context).defaultSosMessage;
+    final draft = number != null && p.getBool('whatsappSos') == true;
+    final entry = SosEntry(
+      DateTime.now(),
+      number: draft ? number : null,
+      draft: draft ? text : null,
+    );
+    final history = SosHistory(p);
     final now = launchClock.elapsedMilliseconds;
-    if (lastSmsNumber == number &&
-        lastSmsAt != null &&
-        now - lastSmsAt! < 30000)
-      return;
-    lastSmsNumber = number;
-    lastSmsAt = now;
+    final send =
+        number != null &&
+        p.getBool('smsEnabled') == true &&
+        text.isNotEmpty &&
+        (lastSmsNumber != number ||
+            lastSmsAt == null ||
+            now - lastSmsAt! >= 30000);
+    if (send) {
+      lastSmsNumber = number;
+      lastSmsAt = now;
+    }
+    Future<void> persist(Future<bool> write) async {
+      try {
+        if (!await write) throw StateError('History write failed');
+        if (mounted && section == SettingsSection.sos) setState(() {});
+      } catch (_) {
+        if (mounted) notice(Words(context).error);
+      }
+    }
+
+    unawaited(persist(history.add(entry)));
+    String? coordinates;
+    if (p.getBool('sosLocation') == true) {
+      try {
+        coordinates = formatCoordinates(
+          await deviceTools
+              .invokeListMethod<num>('sosLocation')
+              .timeout(const Duration(seconds: 2), onTimeout: () => null),
+        );
+      } on PlatformException {
+        coordinates = null;
+      } on MissingPluginException {
+        coordinates = null;
+      }
+      if (coordinates != null) {
+        unawaited(persist(history.locate(entry, coordinates)));
+      }
+    }
+    if (!send) return;
     try {
       await deviceTools.invokeMethod('sendSosSms', {
         'number': number,
-        'message': text,
+        'message': sosMessage(text, coordinates),
       });
     } on PlatformException {
-      if (mounted)
+      if (mounted) {
         message(Words(context).pick('SMS unavailable.', '無法傳送短訊。', '无法发送短信。'));
+      }
     } on MissingPluginException {
       return;
     }
@@ -384,8 +465,20 @@ class _HomeState extends State<Home> {
         '${emergency ? "紧急通话。" : ""}正在呼叫 ${person.name}',
       );
       speak(announce(w), translate: announce);
-      if (emergency) unawaited(sendSosMessage(person.number));
-      var outcome = await widget.provider.video(person.number);
+      Future<CallOutcome> video() async {
+        setState(() => launchingVideo = true);
+        try {
+          final result = await widget.provider.video(person.number);
+          if (mounted && result == CallOutcome.opened) handoff.forward(from: 0);
+          return result;
+        } finally {
+          if (mounted) setState(() => launchingVideo = false);
+        }
+      }
+
+      final launch = video();
+      if (emergency) unawaited(recordSos(person.number));
+      var outcome = await launch;
       while (mounted &&
           (outcome == CallOutcome.manual ||
               outcome == CallOutcome.permission)) {
@@ -405,19 +498,18 @@ class _HomeState extends State<Home> {
         } else {
           final allowed = await widget.provider.allowLookup();
           if (!mounted) return;
-          outcome = allowed
-              ? await widget.provider.video(person.number)
-              : CallOutcome.manual;
+          outcome = allowed ? await video() : CallOutcome.manual;
         }
       }
       if (outcome == CallOutcome.opened) {
         acceptedAt = launchClock.elapsedMilliseconds;
       } else if (mounted && outcome != CallOutcome.ignored) {
-        message(
-          outcome == CallOutcome.missing ? w.missing : w.error,
-          translate: (v) =>
-              outcome == CallOutcome.missing ? v.missing : v.error,
-        );
+        String reason(Words v) => switch (outcome) {
+          CallOutcome.invalid => v.invalid,
+          CallOutcome.missing => v.missing,
+          _ => v.error,
+        };
+        message(reason(w), translate: reason);
       }
     } catch (_) {
       if (mounted) message(w.error, translate: (v) => v.error);
@@ -428,12 +520,13 @@ class _HomeState extends State<Home> {
 
   void sos() {
     final number = preferences.value?.getString('sos');
-    for (final person in people ?? <Person>[]) {
+    for (final person in people) {
       if (person.number == number) {
         call(person, emergency: true);
         return;
       }
     }
+    unawaited(recordSos(null));
     String unconfigured(Words w) => w.pick(
       'Choose an SOS contact in Settings.',
       '請在設定選擇緊急聯絡人。',
@@ -451,6 +544,16 @@ class _HomeState extends State<Home> {
   }
 
   bool checkingWeather = false;
+  ({bool local, num temperature, TimeOfDay at})? lastWeather;
+
+  String? weatherReading() {
+    final report = lastWeather;
+    if (report == null ||
+        report.local != (preferences.value?.getBool('localWeather') ?? false)) {
+      return null;
+    }
+    return '${report.temperature} °C · ${report.at.format(context)}';
+  }
 
   Future<void> weather() async {
     if (checkingWeather) return;
@@ -472,6 +575,13 @@ class _HomeState extends State<Home> {
       }
       final report = await fetchWeather(coordinates: position);
       if (!mounted) return;
+      setState(
+        () => lastWeather = (
+          local: local,
+          temperature: report.temperature,
+          at: TimeOfDay.now(),
+        ),
+      );
       String announce(Words v) => v.pick(
         '${local ? 'Local weather, Open-Meteo' : 'Hong Kong Observatory'}: ${report.temperature} degrees Celsius. Humidity ${report.humidity} percent.',
         '${local ? '本地天氣，Open-Meteo' : '香港天文台'}：攝氏 ${report.temperature} 度，濕度百分之${report.humidity}。',
@@ -489,187 +599,225 @@ class _HomeState extends State<Home> {
     }
   }
 
+  void back() {
+    setState(() {
+      if (section != null) {
+        section = null;
+      } else {
+        managing = false;
+      }
+    });
+  }
+
+  Widget settingsBody(Words w) {
+    final current = section;
+    final names = {for (final person in people) person.number: person.name};
+    if (current == null) {
+      return SettingsHub(
+        count: items!.length,
+        connected: connected,
+        sosName: names[preferences.value?.getString('sos')],
+        open: (value) => setState(() => section = value),
+      );
+    }
+    if (current == SettingsSection.permissions) return const PermissionsPage();
+    if (current == SettingsSection.tiles) {
+      return TileManager(
+        items: items!,
+        busy: working,
+        edit: edit,
+        remove: remove,
+        save: update,
+      );
+    }
+    return CaregiverOptions(
+      key: ValueKey(current),
+      section: current,
+      people: names,
+      onError: notice,
+      boardControl: ListTile(
+        leading: const Icon(Icons.bluetooth),
+        title: Text(connected ? w.disconnectBoard : w.connectBoard),
+        subtitle: Text(
+          reconnecting
+              ? w.pick('Reconnecting…', '重新連接中…', '正在重新连接…')
+              : connectionLabel(w, connected),
+        ),
+        onTap: working || reconnecting ? null : configureBoard,
+      ),
+    );
+  }
+
+  Widget homeBody(Words w) {
+    final rows = items;
+    if (rows == null) {
+      return Center(
+        child: loadFailed
+            ? FilledButton(onPressed: load, child: Text(w.retry))
+            : const CircularProgressIndicator(),
+      );
+    }
+    if (rows.isEmpty) {
+      return Center(
+        child: Text(w.empty, style: Theme.of(context).textTheme.titleLarge),
+      );
+    }
+    final l10n = MaterialLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+      child: Column(
+        children: [
+          for (var slot = 0; slot < 3; slot++) ...[
+            if (slot > 0) const SizedBox(height: 14),
+            Expanded(
+              child: SizedBox.expand(
+                child: page * 3 + slot < rows.length
+                    ? HomeActionTile(
+                        item: rows[page * 3 + slot],
+                        weatherReading: weatherReading(),
+                        onTap: working
+                            ? null
+                            : () => activateTile(page * 3 + slot),
+                      )
+                    : null,
+              ),
+            ),
+          ],
+          if (pages > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: l10n.previousPageTooltip,
+                    onPressed: working || page == 0
+                        ? null
+                        : () => changePage(-1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: Text('${page + 1} / $pages'),
+                  ),
+                  IconButton(
+                    tooltip: l10n.nextPageTooltip,
+                    onPressed: working || page + 1 >= pages
+                        ? null
+                        : () => changePage(1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = Words(context);
-    final rows = people;
-    final locked = preferences.value?.getBool('lock') ?? true;
-    final hold = preferences.value?.getInt('hold') ?? 2;
-    String holdHint(Words v) => v.pick(
-      'Hold Settings for $hold seconds',
-      '按住設定 $hold 秒',
-      '按住设置 $hold 秒',
-    );
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'TapCall 2',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          if (rows != null)
-            if (managing)
-              IconButton(
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                icon: const Icon(Icons.close),
-                onPressed: working
-                    ? null
-                    : () => setState(() => managing = false),
+    final p = preferences.value;
+    final hold = p?.getInt('hold') ?? 2;
+    return PopScope(
+      canPop: !managing,
+      onPopInvokedWithResult: (popped, result) {
+        if (!popped && managing) back();
+      },
+      child: Scaffold(
+        appBar: managing
+            ? AppBar(
+                leading: BackButton(onPressed: back),
+                title: Text(
+                  section?.title(w) ?? w.manage,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               )
-            else if (!working)
-              SettingsButton(
-                label: w.manage,
-                seconds: locked ? hold : 0,
-                hint: () => message(holdHint(w), translate: holdHint),
-                open: () => setState(() => managing = true),
-              ),
-        ],
-      ),
-      body: SafeArea(
-        child: rows == null
-            ? Center(
-                child: loadFailed
-                    ? FilledButton(onPressed: load, child: Text(w.retry))
-                    : const CircularProgressIndicator(),
-              )
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      managing ? w.manage : w.people,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                      ),
+            : AppBar(
+                titleSpacing: 18,
+                title: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  if (rows.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 18),
-                      child: Text(
-                        w.empty,
-                        style: const TextStyle(fontSize: 22),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.circle,
+                        size: 9,
+                        color: connected
+                            ? const Color(0xff16966e)
+                            : const Color(0xff9a7351),
                       ),
-                    ),
-                  if (managing)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(58),
-                        ),
-                        onPressed: working ? null : () => edit(),
-                        icon: const Icon(Icons.person_add_alt_1),
-                        label: Text(
-                          w.add,
-                          style: const TextStyle(fontSize: 20),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.bluetooth, size: 18),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          connectionLabel(w, connected),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelLarge,
                         ),
                       ),
-                    ),
-                  if (managing)
-                    OutlinedButton.icon(
-                      onPressed: working || reconnecting
-                          ? null
-                          : configureBoard,
-                      icon: const Icon(Icons.bluetooth),
-                      label: Text(
-                        connected ? w.disconnectBoard : w.connectBoard,
+                    ],
+                  ),
+                ),
+                actions: [
+                  if (items != null && !working)
+                    SettingsButton(
+                      label: w.manage,
+                      seconds: p?.getBool('lock') == false ? 0 : hold,
+                      hint: () => notice(
+                        w.pick(
+                          'Hold Settings for $hold seconds',
+                          '按住設定 $hold 秒',
+                          '按住设置 $hold 秒',
+                        ),
                       ),
-                    ),
-                  if (connected && !managing && rows.isNotEmpty)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).previousPageTooltip,
-                          onPressed: page > 0 ? () => handleButton(254) : null,
-                          icon: const Icon(Icons.chevron_left),
-                        ),
-                        Text('${page + 1} / ${(rows.length + 2) ~/ 3 + 1}'),
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).nextPageTooltip,
-                          onPressed: page < (rows.length + 2) ~/ 3
-                              ? () => handleButton(255)
-                              : null,
-                          icon: const Icon(Icons.chevron_right),
-                        ),
-                      ],
-                    ),
-                  if (managing) ...[
-                    ReorderableListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: rows.length,
-                      onReorderItem: (from, to) {
-                        if (working) return;
-                        final next = [...rows];
-                        final item = next.removeAt(from);
-                        next.insert(to, item);
-                        update(next);
+                      open: () {
+                        ScaffoldMessenger.of(context).clearSnackBars();
+                        setState(() => managing = true);
                       },
-                      itemBuilder: (_, i) => ListTile(
-                        key: ObjectKey(rows[i]),
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          rows[i].name,
-                          style: const TextStyle(fontSize: 22),
-                        ),
-                        subtitle: Text('+${rows[i].number}'),
-                        onTap: working ? null : () => edit(i),
-                        trailing: IconButton(
-                          tooltip: w.remove,
-                          onPressed: working ? null : () => remove(i),
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ),
                     ),
-                    CaregiverOptions(
-                      people: {
-                        for (final person in rows) person.number: person.name,
-                      },
-                      onError: message,
-                    ),
-                  ],
-                  for (var i = 0; i < rows.length; i++)
-                    if (!managing && (!connected || i ~/ 3 == page))
-                      ContactTile(
-                        person: rows[i],
-                        label: w.video,
-                        color: colors[i % colors.length],
-                        onTap: working ? null : () => call(rows[i]),
-                      ),
-                  if (!managing &&
-                      (!connected || page == (rows.length + 2) ~/ 3))
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        OutlinedButton(
-                          onPressed: showTime,
-                          child: Text(w.pick('Time', '時間', '时间')),
-                        ),
-                        OutlinedButton(
-                          onPressed: weather,
-                          child: Text(
-                            preferences.value?.getBool('localWeather') == true
-                                ? w.pick('Local weather', '本地天氣', '本地天气')
-                                : w.pick('Hong Kong weather', '香港天氣', '香港天气'),
-                          ),
-                        ),
-                        OutlinedButton(
-                          onPressed: working ? null : sos,
-                          child: const Text('SOS'),
-                        ),
-                      ],
-                    ),
+                  const SizedBox(width: 12),
                 ],
               ),
+        body: SafeArea(
+          child: managing
+              ? settingsBody(w)
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    homeBody(w),
+                    if (launchingVideo || handoff.isAnimating)
+                      BlockSemantics(
+                        child: ColoredBox(
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                          child: Center(
+                            child: Text(
+                              w.pick('Connecting…', '正在接通…', '正在接通…'),
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
       ),
     );
   }
