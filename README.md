@@ -1,5 +1,6 @@
-# TapCall 2 Android preview
+# TapCall Android Installer
 
-**Looking for the code?** Open the [editable project on main](https://github.com/vsd412/tapcall-2/tree/main), the [ESP32 C++ firmware](https://github.com/vsd412/tapcall-2/blob/main/firmware/src/main.cpp)
+Download **`TapCall-arm64.apk`** from this branch and install it on your 64-bit Android phone (ARM64).
 
-[Download TapCall 2.1.0 for ARM64 Android](TapCall-2-arm64.apk). (note: this is currently incomplete)
+- Built from `main` commit `d687371`
+- Includes the redesigned 3-tile home screen, monochrome splash animation, direct WhatsApp video calling, Permissions page, and upgraded SOS (location + history).
