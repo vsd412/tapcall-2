@@ -11,7 +11,8 @@ enum SettingsSection {
   board(Icons.bluetooth, 0xff327b93),
   sos(Icons.health_and_safety_outlined, 0xffbd4242),
   permissions(Icons.verified_user_outlined, 0xff376985),
-  weather(Icons.wb_sunny_outlined, 0xff96721c);
+  weather(Icons.wb_sunny_outlined, 0xff96721c),
+  checkIn(Icons.favorite_outline_rounded, 0xff087565);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
@@ -24,6 +25,7 @@ enum SettingsSection {
     board => w.pick('Call Stand & Call Controls', '通話底座與通話控制', '通话底座与通话控制'),
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
+    checkIn => w.pick('Daily Check-In', '平安簽到與守護', '平安签到与守护'),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
 }
@@ -39,7 +41,9 @@ class SettingsHub extends StatelessWidget {
     required this.connected,
     required this.sosName,
     required this.open,
+    required this.checkInStatus,
   });
+  final String checkInStatus;
   final int count;
   final bool connected;
   final String? sosName;
@@ -51,6 +55,7 @@ class SettingsHub extends StatelessWidget {
     final on = w.pick('On', '已開啟', '已开启'), off = w.pick('Off', '已關閉', '已关闭');
     final seconds = p.getInt('hold') ?? 2;
     String status(SettingsSection section) => switch (section) {
+      SettingsSection.checkIn => checkInStatus,
       SettingsSection.tiles => w.pick(
         count == 1 ? '1 button' : '$count buttons',
         '$count 個按鍵',
@@ -98,7 +103,18 @@ class SettingsHub extends StatelessWidget {
                   section.title(w),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: Text(status(section)),
+                subtitle: section == SettingsSection.checkIn
+                    ? Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Badge(
+                            label: Text(w.pick('Experimental', '實驗功能', '实验功能')),
+                          ),
+                          Text(status(section)),
+                        ],
+                      )
+                    : Text(status(section)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => open(section),
               ),

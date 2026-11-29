@@ -7,7 +7,7 @@ sealed class HomeItem {
   const HomeItem();
 }
 
-enum Utility { time, weather, sos }
+enum Utility { time, weather, sos, checkIn }
 
 final class UtilityItem extends HomeItem {
   const UtilityItem(this.action);

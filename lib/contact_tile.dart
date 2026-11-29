@@ -8,10 +8,15 @@ extension HomeItemStyle on HomeItem {
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
+    UtilityItem(action: Utility.checkIn) => w.pick("I'm OK", '平安簽到', '平安签到'),
     UtilityItem(action: Utility.sos) => 'SOS',
   };
 
   (IconData, Color) get badge => switch (this) {
+    UtilityItem(action: Utility.checkIn) => (
+      Icons.favorite_outline_rounded,
+      const Color(0xff087565),
+    ),
     Person() => (Icons.videocam_rounded, const Color(0xff087565)),
     UtilityItem(action: Utility.time) => (
       Icons.schedule_rounded,
@@ -57,16 +62,21 @@ class HomeActionTile extends StatelessWidget {
     super.key,
     required this.item,
     this.weatherReading,
+    this.lastCheckIn,
     required this.onTap,
   });
   final HomeItem item;
   final String? weatherReading;
+  final DateTime? lastCheckIn;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final w = Words(context);
     final (icon, color) = item.badge;
+    final checked = lastCheckIn?.toLocal();
+    final today =
+        checked != null && DateUtils.isSameDay(checked, DateTime.now());
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(26),
       side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -120,6 +130,16 @@ class HomeActionTile extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                            if (item case UtilityItem(action: Utility.checkIn))
+                              Text(
+                                today
+                                    ? "${w.pick('Checked in', '今日已簽到', '今日已签到')} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(checked), alwaysUse24HourFormat: true)}"
+                                    : w.pick(
+                                        'Tap to check in',
+                                        '點擊報平安',
+                                        '点击报平安',
+                                      ),
+                              ),
                             if (item is Person) Text(w.video),
                             if (item case UtilityItem(action: Utility.weather))
                               if (weatherReading != null) Text(weatherReading!),
