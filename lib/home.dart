@@ -10,6 +10,8 @@ import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
 import 'board.dart';
+import 'joystick_nav.dart';
+import 'joystick_settings.dart';
 import 'calling.dart';
 import 'contact_tile.dart';
 import 'contacts.dart';
@@ -51,6 +53,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    board.onJoystick = (action) {
+      if (connected) navigate(action);
+    };
     board.onVolume = (v) => hardware('volume', v);
     board.onMotion = () => hardware('wake', null);
     load();
@@ -59,11 +64,13 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   late final board = widget.board ?? TapBoard();
   bool connected = false;
   int page = 0;
+  int? focusedSlot;
 
   @override
   void dispose() {
     handoff.dispose();
     retry?.cancel();
+    board.onJoystick = null;
     board.close();
     super.dispose();
   }
@@ -122,6 +129,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     setState(() {
       connected = false;
       page = 0;
+      focusedSlot = null;
     });
     retry?.cancel();
     retry = Timer(const Duration(seconds: 5), restoreBoard);
@@ -157,6 +165,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           setState(() {
             connected = false;
             page = 0;
+            focusedSlot = null;
           });
         }
         return;
@@ -223,12 +232,61 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   int get pages => ((items?.length ?? 0) + 2) ~/ 3;
 
-  void changePage(int delta) {
+  bool get joystickEnabled => preferences.value?.getBool('joystick') == true;
+
+  void navigate(JoystickAction action) {
+    final rows = items;
+    if (!mounted ||
+        !joystickEnabled ||
+        managing ||
+        working ||
+        handoff.isAnimating ||
+        rows == null ||
+        rows.isEmpty ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    if (action == JoystickAction.joyLeft || action == JoystickAction.joyRight) {
+      changePage(action == JoystickAction.joyLeft ? -1 : 1, joystick: true);
+      return;
+    }
+    final count = (rows.length - page * 3).clamp(1, 3);
+    final old = focusedSlot;
+    final slot = switch (action) {
+      JoystickAction.joyUp => ((old ?? 0) - 1) % count,
+      JoystickAction.joyDown => ((old ?? -1) + 1) % count,
+      _ => old ?? 0,
+    };
+    setState(() => focusedSlot = slot);
+    if (action == JoystickAction.joySelect && old != null) {
+      activateTile(page * 3 + slot);
+    } else if (old != slot &&
+        preferences.value?.getBool('joystickSpeech') != false) {
+      final title = rows[page * 3 + slot].title;
+      speak(title(Words(context)), translate: title);
+    }
+  }
+
+  void changePage(int delta, {bool joystick = false}) {
     final next = page + delta;
     if (working || next < 0 || next >= pages) return;
-    setState(() => page = next);
-    String announce(Words v) =>
-        v.pick('Page ${next + 1}', '第 ${next + 1} 頁', '第 ${next + 1} 页');
+    setState(() {
+      page = next;
+      focusedSlot = joystick ? 0 : null;
+    });
+    final first = items![next * 3];
+    String announce(Words v) {
+      final label = v.pick(
+        'Page ${next + 1}',
+        '第 ${next + 1} 頁',
+        '第 ${next + 1} 页',
+      );
+      return joystick && preferences.value?.getBool('joystickSpeech') != false
+          ? '$label. ${first.title(v)}'
+          : label;
+    }
+
     speak(announce(Words(context)), translate: announce);
   }
 
@@ -296,6 +354,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         setState(() {
           items = next;
           page = 0;
+          focusedSlot = null;
         });
       }
       if (removedSos && replacementSos != null) {
@@ -620,6 +679,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         open: (value) => setState(() => section = value),
       );
     }
+    if (current == SettingsSection.joystick) {
+      return JoystickSettings(onError: notice);
+    }
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
       return TileManager(
@@ -674,6 +736,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                 child: page * 3 + slot < rows.length
                     ? HomeActionTile(
                         item: rows[page * 3 + slot],
+                        selected: joystickEnabled && focusedSlot == slot,
                         weatherReading: weatherReading(),
                         onTap: working
                             ? null
@@ -790,12 +853,21 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                       ),
                       open: () {
                         ScaffoldMessenger.of(context).clearSnackBars();
-                        setState(() => managing = true);
+                        setState(() {
+                          managing = true;
+                          focusedSlot = null;
+                        });
                       },
                     ),
                   const SizedBox(width: 12),
                 ],
               ),
+        bottomNavigationBar:
+            !managing &&
+                joystickEnabled &&
+                p?.getBool('joystickSimulator') == true
+            ? SafeArea(top: false, child: VirtualJoystick(onAction: navigate))
+            : null,
         body: SafeArea(
           child: managing
               ? settingsBody(w)

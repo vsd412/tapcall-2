@@ -10,7 +10,19 @@ int? boardButton(List<int> bytes) {
   return match == null ? null : int.parse(match[1]!);
 }
 
+enum JoystickAction { joyUp, joyDown, joyLeft, joyRight, joySelect }
+
+JoystickAction? boardJoystick(String line) => switch (line) {
+  'JOY:UP\n' => JoystickAction.joyUp,
+  'JOY:DOWN\n' => JoystickAction.joyDown,
+  'JOY:LEFT\n' => JoystickAction.joyLeft,
+  'JOY:RIGHT\n' => JoystickAction.joyRight,
+  'JOY:PRESS\n' => JoystickAction.joySelect,
+  _ => null,
+};
+
 class TapBoard {
+  void Function(JoystickAction)? onJoystick;
   static final serviceId = Guid('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
   static final outputId = Guid('beb5483e-36e1-4688-b7f5-ea07361b26a8');
 
@@ -50,6 +62,11 @@ class TapBoard {
           return;
         }
         final line = String.fromCharCodes(bytes);
+        final joystick = boardJoystick(line);
+        if (joystick != null) {
+          onJoystick?.call(joystick);
+          return;
+        }
         if (line == 'PIR:1\n') onMotion?.call();
         final match = RegExp(r'^VOL:(\d{1,3})\n$').firstMatch(line);
         if (match != null) {

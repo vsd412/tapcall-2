@@ -24,11 +24,37 @@ void send(const char* kind, unsigned value) {
   output->notify(reinterpret_cast<const uint8_t*>(line), length);
 }
 
+#ifdef TAPCALL_JOYSTICK
+constexpr uint8_t joyXPin = 5, joyYPin = 7, joySwitchPin = 9;
+Keypad joystick;
+
+void pollJoystick(uint32_t now) {
+  const int x = analogRead(joyXPin) - 2048;
+  const int y = analogRead(joyYPin) - 2048;
+  uint8_t mask = digitalRead(joySwitchPin) == LOW ? 16 : 0;
+  if (max(abs(x), abs(y)) > 850) {
+    if (abs(x) > abs(y)) mask |= x < 0 ? 4 : 8;
+    else mask |= y < 0 ? 1 : 2;
+  }
+  // Keypad rearms only after both axes and the switch are neutral.
+  const int key = joystick.sample(mask, now);
+  constexpr const char* lines[] = {"JOY:UP\n", "JOY:DOWN\n", "JOY:LEFT\n",
+                                    "JOY:RIGHT\n", "JOY:PRESS\n"};
+  if (key > 0) {
+    const char* line = lines[key - 1];
+    output->notify(reinterpret_cast<const uint8_t*>(line), strlen(line));
+  }
+}
+#endif
+
 // Sample on the BLE host event queue so notifications, subscription changes,
 // and disconnects run in order. Never queue or replay an old keypress.
 void poll(ble_npl_event*) {
   if (!subscribed) return;
   const uint32_t now = millis();
+#ifdef TAPCALL_JOYSTICK
+  pollJoystick(now);
+#endif
   uint8_t mask = 0;
   for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
     if (digitalRead(buttons[i].pin) == HIGH) mask |= 1u << i;
@@ -51,6 +77,9 @@ void setSubscription(bool enabled) {
     ble_npl_callout_stop(&timer);
     return;
   }
+#ifdef TAPCALL_JOYSTICK
+  joystick = Keypad{};
+#endif
   keypad = Keypad{};
   motion = MotionSensor{};
   volume = VolumeSensor{};
@@ -73,6 +102,9 @@ void setup() {
   // Active-high modules drive these lines; disconnected inputs should read low.
   for (const auto& button : buttons) pinMode(button.pin, INPUT_PULLDOWN);
   pinMode(motionPin, INPUT_PULLDOWN);
+#ifdef TAPCALL_JOYSTICK
+  pinMode(joySwitchPin, INPUT_PULLUP);
+#endif
   analogSetAttenuation(ADC_11db);
   analogReadResolution(12);
 #ifdef RGB_BUILTIN

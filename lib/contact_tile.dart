@@ -57,8 +57,10 @@ class HomeActionTile extends StatelessWidget {
     super.key,
     required this.item,
     this.weatherReading,
+    this.selected = false,
     required this.onTap,
   });
+  final bool selected;
   final HomeItem item;
   final String? weatherReading;
   final VoidCallback? onTap;
@@ -67,9 +69,13 @@ class HomeActionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = Words(context);
     final (icon, color) = item.badge;
+    final scheme = Theme.of(context).colorScheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(26),
-      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      side: BorderSide(
+        color: selected ? scheme.primary : scheme.outlineVariant,
+        width: selected ? 4 : 1,
+      ),
     );
     final photo = switch (item) {
       Person(:final photo) => photo,
@@ -77,10 +83,11 @@ class HomeActionTile extends StatelessWidget {
     };
     return Semantics(
       button: true,
+      selected: selected ? true : null,
       child: Material(
         shape: shape,
         color: Theme.of(context).colorScheme.surface,
-        elevation: 2,
+        elevation: selected ? 5 : 2,
         shadowColor: Colors.black.withValues(alpha: .16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -120,6 +127,12 @@ class HomeActionTile extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                            if (selected)
+                              Badge(
+                                backgroundColor: scheme.primary,
+                                textColor: scheme.onPrimary,
+                                label: Text(w.pick('Selected', '已選中', '已选中')),
+                              ),
                             if (item is Person) Text(w.video),
                             if (item case UtilityItem(action: Utility.weather))
                               if (weatherReading != null) Text(weatherReading!),
