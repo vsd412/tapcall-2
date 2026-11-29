@@ -9,6 +9,9 @@ import 'sos_history.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'photo_frame.dart';
+import 'photo_frame_screen.dart';
+import 'photo_frame_settings.dart';
 import 'board.dart';
 import 'calling.dart';
 import 'contact_tile.dart';
@@ -34,7 +37,8 @@ class Home extends StatefulWidget {
 
 enum _Choice { lookup, chat }
 
-class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
+class _HomeState extends State<Home>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final handoff =
       AnimationController(
         vsync: this,
@@ -51,8 +55,14 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    board.onVolume = (v) => hardware('volume', v);
-    board.onMotion = () => hardware('wake', null);
+    WidgetsBinding.instance.addObserver(this);
+    board.onVolume = (v) {
+      if (!boardActivity()) hardware('volume', v);
+    };
+    board.onMotion = () {
+      boardActivity();
+      hardware('wake', null);
+    };
     load();
   }
 
@@ -62,11 +72,67 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    idleTimer?.cancel();
     handoff.dispose();
     retry?.cancel();
     board.close();
     super.dispose();
   }
+
+  Timer? idleTimer;
+  bool showingFrame = false;
+  PhotoFrameStore get frameStore => PhotoFrameStore(preferences.value!);
+  bool get idleEligible =>
+      mounted &&
+      items != null &&
+      frameStore.enabled &&
+      !showingFrame &&
+      !managing &&
+      !working &&
+      !handoff.isAnimating &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      ModalRoute.of(context)?.isCurrent == true;
+
+  void syncIdle({bool restart = false}) {
+    if (restart || !idleEligible) {
+      idleTimer?.cancel();
+      idleTimer = null;
+    }
+    if (idleEligible) {
+      idleTimer ??= Timer(Duration(minutes: frameStore.idleMinutes), () {
+        idleTimer = null;
+        if (idleEligible) openFrame();
+      });
+    }
+  }
+
+  void openFrame() {
+    setState(() {
+      showingFrame = true;
+      managing = false;
+      section = null;
+    });
+  }
+
+  void wakeFrame() {
+    setState(() => showingFrame = false);
+    syncIdle(restart: true);
+  }
+
+  bool boardActivity() {
+    if (!mounted) return true;
+    if (showingFrame) {
+      wakeFrame();
+      return true;
+    }
+    syncIdle(restart: true);
+    return false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      syncIdle(restart: true);
 
   Timer? retry;
   bool reconnecting = false;
@@ -198,6 +264,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   }
 
   void handleButton(int slot) {
+    if (boardActivity()) return;
     if (mounted && connected && (slot == 251 || slot == 252)) {
       hardware('control', slot);
       return;
@@ -555,11 +622,17 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     return '${report.temperature} °C · ${report.at.format(context)}';
   }
 
-  Future<void> weather() async {
+  Future<void> weather({bool silent = false}) async {
     if (checkingWeather) return;
     checkingWeather = true;
     try {
       final local = preferences.value?.getBool('localWeather') ?? false;
+      if (silent && local) {
+        final status = await deviceTools.invokeMapMethod<String, bool>(
+          'permissionStatus',
+        );
+        if (status?['location'] != true || !mounted || !showingFrame) return;
+      }
       final position = local
           ? await deviceTools.invokeListMethod<double>('weatherLocation')
           : null;
@@ -570,7 +643,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           '無法取得位置，請檢查手機的位置設定。',
           '无法获取位置，请检查手机的位置设置。',
         );
-        message(missing(Words(context)), translate: missing);
+        if (!silent) message(missing(Words(context)), translate: missing);
         return;
       }
       final report = await fetchWeather(coordinates: position);
@@ -582,6 +655,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           at: TimeOfDay.now(),
         ),
       );
+      if (silent) return;
       String announce(Words v) => v.pick(
         '${local ? 'Local weather, Open-Meteo' : 'Hong Kong Observatory'}: ${report.temperature} degrees Celsius. Humidity ${report.humidity} percent.',
         '${local ? '本地天氣，Open-Meteo' : '香港天文台'}：攝氏 ${report.temperature} 度，濕度百分之${report.humidity}。',
@@ -589,7 +663,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       );
       message(announce(Words(context)), translate: announce);
     } catch (_) {
-      if (mounted) {
+      if (mounted && !silent) {
         String unavailable(Words w) =>
             w.pick('Weather unavailable. Try again.', '暫時無法取得天氣。', '暂时无法获取天气。');
         message(unavailable(Words(context)), translate: unavailable);
@@ -619,6 +693,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         sosName: names[preferences.value?.getString('sos')],
         open: (value) => setState(() => section = value),
       );
+    }
+    if (current == SettingsSection.frame) {
+      return PhotoFrameSettings(store: frameStore, preview: openFrame);
     }
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
@@ -720,103 +797,124 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     final w = Words(context);
     final p = preferences.value;
     final hold = p?.getInt('hold') ?? 2;
-    return PopScope(
-      canPop: !managing,
-      onPopInvokedWithResult: (popped, result) {
-        if (!popped && managing) back();
-      },
-      child: Scaffold(
-        appBar: managing
-            ? AppBar(
-                leading: BackButton(onPressed: back),
-                title: Text(
-                  section?.title(w) ?? w.manage,
-                  maxLines: 2,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              )
-            : AppBar(
-                titleSpacing: 18,
-                title: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outlineVariant,
+    syncIdle();
+    if (showingFrame) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) wakeFrame();
+        },
+        child: PhotoFrameScreen(
+          store: frameStore,
+          wake: wakeFrame,
+          refreshWeather: () => weather(silent: true),
+          weather: weatherReading(),
+        ),
+      );
+    }
+    return Listener(
+      onPointerDown: (_) => syncIdle(restart: true),
+      onPointerUp: (_) => syncIdle(restart: true),
+      child: PopScope(
+        canPop: !managing,
+        onPopInvokedWithResult: (popped, result) {
+          if (!popped && managing) back();
+        },
+        child: Scaffold(
+          appBar: managing
+              ? AppBar(
+                  leading: BackButton(onPressed: back),
+                  title: Text(
+                    section?.title(w) ?? w.manage,
+                    maxLines: 2,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                )
+              : AppBar(
+                  titleSpacing: 18,
+                  title: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surface,
+                      borderRadius: BorderRadius.circular(32),
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.circle,
+                          size: 9,
+                          color: connected
+                              ? const Color(0xff16966e)
+                              : const Color(0xff9a7351),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.bluetooth, size: 18),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            connectionLabel(w, connected),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    if (items != null && !working)
+                      SettingsButton(
+                        label: w.manage,
+                        seconds: p?.getBool('lock') == false ? 0 : hold,
+                        hint: () => notice(
+                          w.pick(
+                            'Hold Settings for $hold seconds',
+                            '按住設定 $hold 秒',
+                            '按住设置 $hold 秒',
+                          ),
+                        ),
+                        open: () {
+                          ScaffoldMessenger.of(context).clearSnackBars();
+                          setState(() => managing = true);
+                        },
+                      ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
+          body: SafeArea(
+            child: managing
+                ? settingsBody(w)
+                : Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Icon(
-                        Icons.circle,
-                        size: 9,
-                        color: connected
-                            ? const Color(0xff16966e)
-                            : const Color(0xff9a7351),
-                      ),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.bluetooth, size: 18),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          connectionLabel(w, connected),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  if (items != null && !working)
-                    SettingsButton(
-                      label: w.manage,
-                      seconds: p?.getBool('lock') == false ? 0 : hold,
-                      hint: () => notice(
-                        w.pick(
-                          'Hold Settings for $hold seconds',
-                          '按住設定 $hold 秒',
-                          '按住设置 $hold 秒',
-                        ),
-                      ),
-                      open: () {
-                        ScaffoldMessenger.of(context).clearSnackBars();
-                        setState(() => managing = true);
-                      },
-                    ),
-                  const SizedBox(width: 12),
-                ],
-              ),
-        body: SafeArea(
-          child: managing
-              ? settingsBody(w)
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    homeBody(w),
-                    if (launchingVideo || handoff.isAnimating)
-                      BlockSemantics(
-                        child: ColoredBox(
-                          color: Theme.of(context).scaffoldBackgroundColor,
-                          child: Center(
-                            child: Text(
-                              w.pick('Connecting…', '正在接通…', '正在接通…'),
-                              style: Theme.of(context).textTheme.headlineSmall,
+                      homeBody(w),
+                      if (launchingVideo || handoff.isAnimating)
+                        BlockSemantics(
+                          child: ColoredBox(
+                            color: Theme.of(context).scaffoldBackgroundColor,
+                            child: Center(
+                              child: Text(
+                                w.pick('Connecting…', '正在接通…', '正在接通…'),
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

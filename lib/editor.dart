@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
-import 'package:image_picker/image_picker.dart';
+import 'gallery_photo.dart';
 import 'contacts.dart';
 import 'words.dart';
 
@@ -24,12 +24,7 @@ class _ContactEditorState extends State<ContactEditor> {
   Future<void> choosePhoto() async {
     setState(() => picking = true);
     try {
-      final file = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 192,
-        maxHeight: 192,
-        requestFullMetadata: false,
-      );
+      final file = await pickGalleryPhoto(maxSize: 192);
       if (file == null) return;
       // Store only a small thumbnail. An editor cancellation discards it.
       final codec = await ui.instantiateImageCodec(

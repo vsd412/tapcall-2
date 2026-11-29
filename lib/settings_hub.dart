@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'contact_tile.dart';
 import 'preferences.dart';
+import 'photo_frame.dart';
 import 'words.dart';
 
 enum SettingsSection {
@@ -11,7 +12,8 @@ enum SettingsSection {
   board(Icons.bluetooth, 0xff327b93),
   sos(Icons.health_and_safety_outlined, 0xffbd4242),
   permissions(Icons.verified_user_outlined, 0xff376985),
-  weather(Icons.wb_sunny_outlined, 0xff96721c);
+  weather(Icons.wb_sunny_outlined, 0xff96721c),
+  frame(Icons.photo_library_outlined, 0xff527879);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
@@ -24,6 +26,7 @@ enum SettingsSection {
     board => w.pick('Call Stand & Call Controls', '通話底座與通話控制', '通话底座与通话控制'),
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
+    frame => w.pick('Standby Photo Frame', '電子相框螢幕保護', '电子相框屏保'),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
 }
@@ -50,6 +53,7 @@ class SettingsHub extends StatelessWidget {
     final w = Words(context), p = preferences.value!;
     final on = w.pick('On', '已開啟', '已开启'), off = w.pick('Off', '已關閉', '已关闭');
     final seconds = p.getInt('hold') ?? 2;
+    final frame = PhotoFrameStore(p);
     String status(SettingsSection section) => switch (section) {
       SettingsSection.tiles => w.pick(
         count == 1 ? '1 button' : '$count buttons',
@@ -78,6 +82,10 @@ class SettingsHub extends StatelessWidget {
         '管理 Android 權限',
         '管理 Android 权限',
       ),
+      SettingsSection.frame =>
+        frame.enabled
+            ? "$on · ${frame.idleMinutes} ${w.pick('min', '分鐘', '分钟')}"
+            : off,
       SettingsSection.weather =>
         p.getBool('localWeather') == true
             ? w.pick('Approximate location', '大約位置', '大致位置')
@@ -99,7 +107,9 @@ class SettingsHub extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(status(section)),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: section == SettingsSection.frame
+                    ? Badge(label: Text(w.pick('Experimental', '實驗功能', '实验功能')))
+                    : const Icon(Icons.chevron_right),
                 onTap: () => open(section),
               ),
             ),
