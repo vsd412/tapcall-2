@@ -56,7 +56,10 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 ## ESP32-S3 Call Stand Hardware & Firmware
 
-> **Testing Status:** The Android app's calling, auto-return, SOS SMS, and UI flows have been verified on a physical Android phone. **End-to-end integration with the physical ESP32-S3 Call Stand firmware (physical buttons, volume knob, motion-to-wake, and BLE auto-reconnect on hardware) is still pending live hardware testing.**
+> **Project & Testing Status:** Mainline development is currently **on hold** while waiting for hardware progress from other group members. The Android app's core calling, auto-return, SOS SMS, and UI flows have been verified on a physical Android phone. The following items remain open for later verification:
+> - **ESP32-S3 hardware integration:** End-to-end testing with the physical Call Stand firmware (buttons, volume knob, motion-to-wake, and BLE auto-reconnect) is still pending.
+> - **SOS GPS coordinates:** Location lookup during SOS did not return coordinates in initial phone testing (likely dependent on device GPS/location settings) and needs further verification.
+> - **SOS WhatsApp messaging:** Background SMS sends automatically, whereas WhatsApp SOS currently saves a draft for manual sending rather than auto-sending alongside the video call.
 
 The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`).
 
