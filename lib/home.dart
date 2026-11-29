@@ -14,6 +14,9 @@ import 'calling.dart';
 import 'contact_tile.dart';
 import 'contacts.dart';
 import 'editor.dart';
+import 'family_note_board.dart';
+import 'family_note_popup.dart';
+import 'family_notes.dart';
 import 'words.dart';
 import 'settings_hub.dart';
 import 'tile_manager.dart';
@@ -34,7 +37,8 @@ class Home extends StatefulWidget {
 
 enum _Choice { lookup, chat }
 
-class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
+class _HomeState extends State<Home>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final handoff =
       AnimationController(
         vsync: this,
@@ -51,6 +55,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
     board.onMotion = () => hardware('wake', null);
     load();
@@ -62,10 +67,51 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     handoff.dispose();
     retry?.cancel();
     board.close();
     super.dispose();
+  }
+
+  late FamilyNotes notes;
+  GlobalKey<FamilyNotePopupState>? popup;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(() {});
+  }
+
+  bool get canShowNote =>
+      mounted &&
+      items != null &&
+      !managing &&
+      !working &&
+      popup == null &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      ModalRoute.of(context)?.isCurrent == true;
+
+  Future<void> showUnread() async {
+    if (!canShowNote) return;
+    final note = notes.latestUnread;
+    if (note == null) return;
+    final key = GlobalKey<FamilyNotePopupState>();
+    popup = key;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => FamilyNotePopup(
+          key: key,
+          note: note,
+          speak: speak,
+          markRead: notes.markRead,
+        ),
+      );
+    } finally {
+      popup = null;
+      if (mounted) setState(() {});
+    }
   }
 
   Timer? retry;
@@ -202,6 +248,14 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       hardware('control', slot);
       return;
     }
+    if (mounted &&
+        connected &&
+        popup != null &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      if (slot == 1) popup?.currentState?.acknowledge();
+      if (slot == 253) sos();
+      return;
+    }
     if (!mounted ||
         !connected ||
         managing ||
@@ -242,6 +296,18 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         showTime();
       case UtilityItem(action: Utility.weather):
         weather();
+      case UtilityItem(action: Utility.familyNotes):
+        if (notes.latestUnread != null) {
+          showUnread();
+        } else {
+          Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  FamilyNoteHistory(notes: notes.notes, speak: speak),
+            ),
+          );
+        }
       case UtilityItem(action: Utility.sos):
         sos();
     }
@@ -250,6 +316,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   Future<void> load() async {
     try {
       preferences.value = await SharedPreferences.getInstance();
+      notes = FamilyNotes(preferences.value!);
       await SosHistory(preferences.value!).prune();
       appearance.value++;
       final rows = await widget.book.read();
@@ -615,9 +682,19 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     if (current == null) {
       return SettingsHub(
         count: items!.length,
+        unreadCount: notes.unreadCount,
         connected: connected,
         sosName: names[preferences.value?.getString('sos')],
         open: (value) => setState(() => section = value),
+      );
+    }
+    if (current == SettingsSection.familyNotes) {
+      return FamilyNoteBoard(
+        store: notes,
+        preview: () => setState(() {
+          section = null;
+          managing = false;
+        }),
       );
     }
     if (current == SettingsSection.permissions) return const PermissionsPage();
@@ -662,6 +739,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         child: Text(w.empty, style: Theme.of(context).textTheme.titleLarge),
       );
     }
+    final unreadCount = notes.unreadCount;
     final l10n = MaterialLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
@@ -674,6 +752,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                 child: page * 3 + slot < rows.length
                     ? HomeActionTile(
                         item: rows[page * 3 + slot],
+                        unreadCount: unreadCount,
                         weatherReading: weatherReading(),
                         onTap: working
                             ? null
@@ -719,6 +798,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final w = Words(context);
     final p = preferences.value;
+    if (canShowNote && notes.latestUnread != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => showUnread());
+    }
     final hold = p?.getInt('hold') ?? 2;
     return PopScope(
       canPop: !managing,

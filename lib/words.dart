@@ -30,6 +30,12 @@ class Words {
     '請檢查藍牙和附近裝置權限後重試。',
     '请检查蓝牙和附近设备权限后重试。',
   );
+  String get familyNotes => pick('Family Notes', '家人留言', '家人留言');
+  String newMessages(int n) => pick(
+    n == 1 ? '1 new message' : '$n new messages',
+    '$n 則未讀留言',
+    '$n 条未读留言',
+  );
   String get photo => pick('Choose a photo', '選擇相片', '选择照片');
   String get clearPhoto => pick('Remove photo', '移除相片', '移除照片');
   String get add => pick('Add a person', '新增聯絡人', '添加联系人');

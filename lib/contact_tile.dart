@@ -5,6 +5,7 @@ import 'words.dart';
 
 extension HomeItemStyle on HomeItem {
   String title(Words w) => switch (this) {
+    UtilityItem(action: Utility.familyNotes) => w.familyNotes,
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
@@ -12,6 +13,10 @@ extension HomeItemStyle on HomeItem {
   };
 
   (IconData, Color) get badge => switch (this) {
+    UtilityItem(action: Utility.familyNotes) => (
+      Icons.mark_chat_unread_outlined,
+      const Color(0xffa65328),
+    ),
     Person() => (Icons.videocam_rounded, const Color(0xff087565)),
     UtilityItem(action: Utility.time) => (
       Icons.schedule_rounded,
@@ -57,8 +62,10 @@ class HomeActionTile extends StatelessWidget {
     super.key,
     required this.item,
     this.weatherReading,
+    this.unreadCount = 0,
     required this.onTap,
   });
+  final int unreadCount;
   final HomeItem item;
   final String? weatherReading;
   final VoidCallback? onTap;
@@ -120,6 +127,14 @@ class HomeActionTile extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                            if (item case UtilityItem(
+                              action: Utility.familyNotes,
+                            ))
+                              Text(
+                                unreadCount == 0
+                                    ? w.pick('All caught up', '暫無新留言', '暂无新留言')
+                                    : w.newMessages(unreadCount),
+                              ),
                             if (item is Person) Text(w.video),
                             if (item case UtilityItem(action: Utility.weather))
                               if (weatherReading != null) Text(weatherReading!),
