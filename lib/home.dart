@@ -9,6 +9,8 @@ import 'sos_history.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'voice_sheet.dart';
+import 'voice_settings.dart';
 import 'board.dart';
 import 'calling.dart';
 import 'contact_tile.dart';
@@ -238,6 +240,8 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     switch (rows[index]) {
       case Person person:
         call(person);
+      case UtilityItem(action: Utility.voiceAssistant):
+        assistant();
       case UtilityItem(action: Utility.time):
         showTime();
       case UtilityItem(action: Utility.weather):
@@ -557,24 +561,31 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   Future<void> weather() async {
     if (checkingWeather) return;
+    final result = await weatherReport();
+    if (mounted) message(result(Words(context)), translate: result);
+  }
+
+  Future<String Function(Words)> weatherReport() async {
+    String unavailable(Words w) =>
+        w.pick('Weather unavailable. Try again.', '暫時無法取得天氣。', '暂时无法获取天气。');
+    if (checkingWeather) return unavailable;
     checkingWeather = true;
     try {
       final local = preferences.value?.getBool('localWeather') ?? false;
       final position = local
           ? await deviceTools.invokeListMethod<double>('weatherLocation')
           : null;
-      if (!mounted) return;
+      if (!mounted) return unavailable;
       if (local && position == null) {
         String missing(Words w) => w.pick(
           'Location unavailable. Check the phone’s location settings.',
           '無法取得位置，請檢查手機的位置設定。',
           '无法获取位置，请检查手机的位置设置。',
         );
-        message(missing(Words(context)), translate: missing);
-        return;
+        return missing;
       }
       final report = await fetchWeather(coordinates: position);
-      if (!mounted) return;
+      if (!mounted) return unavailable;
       setState(
         () => lastWeather = (
           local: local,
@@ -587,16 +598,43 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         '${local ? '本地天氣，Open-Meteo' : '香港天文台'}：攝氏 ${report.temperature} 度，濕度百分之${report.humidity}。',
         '${local ? '本地天气，Open-Meteo' : '香港天文台'}：摄氏 ${report.temperature} 度，湿度百分之${report.humidity}。',
       );
-      message(announce(Words(context)), translate: announce);
+      return announce;
     } catch (_) {
-      if (mounted) {
-        String unavailable(Words w) =>
-            w.pick('Weather unavailable. Try again.', '暫時無法取得天氣。', '暂时无法获取天气。');
-        message(unavailable(Words(context)), translate: unavailable);
-      }
+      return unavailable;
     } finally {
       checkingWeather = false;
     }
+  }
+
+  Future<void> assistant({bool keyboard = false}) async {
+    final w = Words(context);
+    if (preferences.value?.getBool('voiceAssistant') != true) {
+      message(
+        w.pick(
+          'Enable the voice assistant in Settings.',
+          '請在設定啟用語音助手。',
+          '请在设置启用语音助手。',
+        ),
+      );
+      return;
+    }
+    final action = await showModalBottomSheet<Object>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => VoiceSheet(
+        people: people,
+        speak: speak,
+        keyboard: keyboard,
+        weather: () async => (await weatherReport())(w),
+      ),
+    );
+    if (!mounted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    if (action is Person) await call(action);
+    if (action == Utility.sos) sos();
   }
 
   void back() {
@@ -619,6 +657,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         sosName: names[preferences.value?.getString('sos')],
         open: (value) => setState(() => section = value),
       );
+    }
+    if (current == SettingsSection.voiceAssistant) {
+      return VoiceSettings(simulate: () => assistant(keyboard: true));
     }
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {

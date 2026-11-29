@@ -17,6 +17,8 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val voiceInput by lazy { VoiceInput(this) }
+    private var microphoneReply: MethodChannel.Result? = null
     private val weatherLocation by lazy { WeatherLocation(this) }
     private val sosLocation = lazy { SosLocation(applicationContext) }
     private var locationReply: MethodChannel.Result? = null
@@ -49,6 +51,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onPause() {
+        voiceInput.finish(null)
         resumed = false
         foregroundGeneration++
         super.onPause()
@@ -58,6 +61,18 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             when (call.method) {
+                "allowMicrophone" -> {
+                    if (granted(Manifest.permission.RECORD_AUDIO)) reply.success(true)
+                    else if (microphoneReply != null) reply.success(false)
+                    else {
+                        microphoneReply = reply
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 104)
+                    }
+                }
+                "listen" -> if (granted(Manifest.permission.RECORD_AUDIO) && !isFinishing) {
+                    voiceInput.listen(call.arguments as? String ?: "en-US", reply)
+                } else reply.success(null)
+                "cancelListening" -> { voiceInput.finish(null); reply.success(null) }
                 "weatherLocation" -> weatherLocation.request(reply)
                 "allowSms" -> {
                     if (SosSms.permitted(this)) reply.success(true)
@@ -143,6 +158,7 @@ class MainActivity : FlutterActivity() {
     private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private fun permissionStatus() = mapOf(
+        "microphone" to granted(Manifest.permission.RECORD_AUDIO),
         "contacts" to granted(Manifest.permission.READ_CONTACTS),
         "phone" to granted(Manifest.permission.CALL_PHONE),
         "sms" to SosSms.permitted(this),
@@ -159,6 +175,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 104) {
+            microphoneReply?.success(granted(Manifest.permission.RECORD_AUDIO))
+            microphoneReply = null
+        }
         if (code == 103) {
             locationReply?.success(granted(Manifest.permission.ACCESS_COARSE_LOCATION))
             locationReply = null
@@ -319,6 +339,9 @@ class MainActivity : FlutterActivity() {
         weatherLocation.finish(null)
         smsPermissionReply?.success(false)
         smsPermissionReply = null
+        voiceInput.finish(null)
+        microphoneReply?.success(false)
+        microphoneReply = null
         tools.close()
         lookup.shutdown()
         permissionReply?.success(false)

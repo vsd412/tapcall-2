@@ -5,6 +5,11 @@ import 'words.dart';
 
 extension HomeItemStyle on HomeItem {
   String title(Words w) => switch (this) {
+    UtilityItem(action: Utility.voiceAssistant) => w.pick(
+      'Voice Assistant',
+      '語音助手',
+      '语音助手',
+    ),
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
@@ -12,6 +17,10 @@ extension HomeItemStyle on HomeItem {
   };
 
   (IconData, Color) get badge => switch (this) {
+    UtilityItem(action: Utility.voiceAssistant) => (
+      Icons.mic_none_rounded,
+      const Color(0xff51488b),
+    ),
     Person() => (Icons.videocam_rounded, const Color(0xff087565)),
     UtilityItem(action: Utility.time) => (
       Icons.schedule_rounded,

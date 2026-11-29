@@ -11,12 +11,14 @@ enum SettingsSection {
   board(Icons.bluetooth, 0xff327b93),
   sos(Icons.health_and_safety_outlined, 0xffbd4242),
   permissions(Icons.verified_user_outlined, 0xff376985),
-  weather(Icons.wb_sunny_outlined, 0xff96721c);
+  weather(Icons.wb_sunny_outlined, 0xff96721c),
+  voiceAssistant(Icons.mic_none_rounded, 0xff51488b);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
   final int tint;
   String title(Words w) => switch (this) {
+    voiceAssistant => w.pick('AI Voice Assistant', 'AI 語音助手', 'AI 语音助手'),
     tiles => w.pick('Contacts & Home Buttons', '聯絡人與主畫面按鍵', '联系人与主屏按键'),
     lock => w.pick('Elderly Lock', '長輩防誤觸鎖', '老人防误触锁'),
     appearance => w.pick('Appearance & Language', '外觀與語言', '外观与语言'),
@@ -51,6 +53,7 @@ class SettingsHub extends StatelessWidget {
     final on = w.pick('On', '已開啟', '已开启'), off = w.pick('Off', '已關閉', '已关闭');
     final seconds = p.getInt('hold') ?? 2;
     String status(SettingsSection section) => switch (section) {
+      SettingsSection.voiceAssistant => w.pick('Experimental', '實驗功能', '实验功能'),
       SettingsSection.tiles => w.pick(
         count == 1 ? '1 button' : '$count buttons',
         '$count 個按鍵',
