@@ -14,6 +14,8 @@ class Words {
         : simplified;
   }
 
+  String get morningBriefing => pick('Morning Briefing', '早安簡報', '早安简报');
+
   String get defaultSosMessage =>
       pick('I need help. Please call me.', '我需要幫助，請致電給我。', '我需要帮助，请给我打电话。');
 

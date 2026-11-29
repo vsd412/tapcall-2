@@ -9,6 +9,7 @@ import 'sos_history.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'morning_briefing.dart';
 import 'board.dart';
 import 'calling.dart';
 import 'contact_tile.dart';
@@ -24,7 +25,9 @@ class Home extends StatefulWidget {
     required this.book,
     required this.provider,
     this.board,
+    this.now = DateTime.now,
   });
+  final DateTime Function() now;
   final TapBoard? board;
   final ContactBook book;
   final CallProvider provider;
@@ -34,7 +37,8 @@ class Home extends StatefulWidget {
 
 enum _Choice { lookup, chat }
 
-class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
+class _HomeState extends State<Home>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final handoff =
       AnimationController(
         vsync: this,
@@ -51,6 +55,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
     board.onMotion = () => hardware('wake', null);
     load();
@@ -62,6 +67,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     handoff.dispose();
     retry?.cancel();
     board.close();
@@ -242,6 +248,8 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         showTime();
       case UtilityItem(action: Utility.weather):
         weather();
+      case UtilityItem(action: Utility.morningBriefing):
+        playBriefing();
       case UtilityItem(action: Utility.sos):
         sos();
     }
@@ -259,6 +267,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           loadFailed = false;
         });
         restoreBoard();
+        playBriefing(automatic: true);
       }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
@@ -599,6 +608,65 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     }
   }
 
+  bool preparingBriefing = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) playBriefing(automatic: true);
+  }
+
+  Future<void> playBriefing({bool automatic = false}) async {
+    final prefs = preferences.value;
+    final now = widget.now();
+    if (items == null ||
+        prefs == null ||
+        preparingBriefing ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        (automatic && !morningDue(prefs, now))) {
+      return;
+    }
+    preparingBriefing = true;
+    try {
+      final fromSection = section;
+      final fromSettings = managing;
+      final report = await briefingWeather(prefs);
+      final lines = await Future.wait([
+        for (final locale in locales)
+          briefingText(
+            Words.forLocale(locale),
+            now,
+            report,
+            prefs.getString('briefingGreeting') ?? '',
+          ),
+      ]);
+      if (!mounted ||
+          working ||
+          managing != fromSettings ||
+          section != fromSection ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (automatic && !await claimMorning(prefs, now)) return;
+      if (!mounted ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      String translate(Words w) => w.pick(lines[0], lines[1], lines[2]);
+      final text = translate(Words(context));
+      speak(text, translate: translate);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(content: Text(text), duration: const Duration(seconds: 16)),
+        );
+    } catch (_) {
+      if (mounted) notice(Words(context).error);
+    } finally {
+      preparingBriefing = false;
+    }
+  }
+
   void back() {
     setState(() {
       if (section != null) {
@@ -629,6 +697,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         remove: remove,
         save: update,
       );
+    }
+    if (current == SettingsSection.morningBriefing) {
+      return MorningBriefingSettings(play: playBriefing, onError: notice);
     }
     return CaregiverOptions(
       key: ValueKey(current),

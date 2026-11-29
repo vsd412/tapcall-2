@@ -8,6 +8,7 @@ extension HomeItemStyle on HomeItem {
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
+    UtilityItem(action: Utility.morningBriefing) => w.morningBriefing,
     UtilityItem(action: Utility.sos) => 'SOS',
   };
 
@@ -20,6 +21,10 @@ extension HomeItemStyle on HomeItem {
     UtilityItem(action: Utility.weather) => (
       Icons.wb_sunny_outlined,
       const Color(0xff2871a4),
+    ),
+    UtilityItem(action: Utility.morningBriefing) => (
+      Icons.wb_twilight_rounded,
+      const Color(0xffb95a22),
     ),
     UtilityItem(action: Utility.sos) => (
       Icons.sos_rounded,
