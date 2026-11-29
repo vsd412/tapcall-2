@@ -42,7 +42,18 @@ class TileManager extends StatelessWidget {
                 for (final action in Utility.values)
                   PopupMenuItem(
                     value: action,
-                    child: Text(UtilityItem(action).title(w)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconBadge(
+                          UtilityItem(action).badge.$1,
+                          UtilityItem(action).badge.$2,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(UtilityItem(action).title(w)),
+                      ],
+                    ),
                   ),
               ],
               child: Chip(

@@ -8,10 +8,19 @@ extension HomeItemStyle on HomeItem {
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
+    UtilityItem(action: Utility.medications) => w.pick(
+      'Medications',
+      '今日服藥',
+      '今日服药',
+    ),
     UtilityItem(action: Utility.sos) => 'SOS',
   };
 
   (IconData, Color) get badge => switch (this) {
+    UtilityItem(action: Utility.medications) => (
+      Icons.medication_rounded,
+      const Color(0xff04775e),
+    ),
     Person() => (Icons.videocam_rounded, const Color(0xff087565)),
     UtilityItem(action: Utility.time) => (
       Icons.schedule_rounded,
@@ -28,6 +37,36 @@ extension HomeItemStyle on HomeItem {
   };
 }
 
+class PillIcon extends StatelessWidget {
+  const PillIcon({super.key, required this.size, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Center(
+      child: Transform.rotate(
+        angle: -0.65,
+        child: Container(
+          width: size * .94,
+          height: size * .46,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            border: Border.all(color: color, width: size * .055),
+            borderRadius: BorderRadius.circular(size),
+          ),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: .5,
+            child: ColoredBox(color: color),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class IconBadge extends StatelessWidget {
   const IconBadge(this.icon, this.color, {super.key, this.size = 42});
   final IconData icon;
@@ -36,6 +75,7 @@ class IconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final ink = dark ? Color.lerp(color, Colors.white, .52)! : color;
     return Container(
       width: size,
       height: size,
@@ -43,10 +83,10 @@ class IconBadge extends StatelessWidget {
         color: color.withValues(alpha: dark ? .23 : .10),
         borderRadius: BorderRadius.circular(size * .32),
       ),
-      child: Icon(
-        icon,
-        size: size * .54,
-        color: dark ? Color.lerp(color, Colors.white, .52) : color,
+      child: Center(
+        child: icon == Icons.medication_rounded
+            ? PillIcon(size: size * .6, color: ink)
+            : Icon(icon, size: size * .54, color: ink),
       ),
     );
   }
@@ -57,10 +97,11 @@ class HomeActionTile extends StatelessWidget {
     super.key,
     required this.item,
     this.weatherReading,
+    this.medicationProgress,
     required this.onTap,
   });
   final HomeItem item;
-  final String? weatherReading;
+  final String? weatherReading, medicationProgress;
   final VoidCallback? onTap;
 
   @override
@@ -120,6 +161,10 @@ class HomeActionTile extends StatelessWidget {
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
+                            if (item case UtilityItem(
+                              action: Utility.medications,
+                            ))
+                              Text(medicationProgress ?? '0 / 0'),
                             if (item is Person) Text(w.video),
                             if (item case UtilityItem(action: Utility.weather))
                               if (weatherReading != null) Text(weatherReading!),
