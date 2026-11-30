@@ -77,8 +77,10 @@ void main() {
       messenger.setMockMethodCallHandler(deviceTools, (call) async {
         if (call.method == 'sendSosSms') {
           messages.add(call.arguments);
-          await pending.future;
-          throw PlatformException(code: 'unavailable');
+          if (messages.length == 1) {
+            await pending.future;
+            throw PlatformException(code: 'unavailable');
+          }
         }
         return null;
       });
@@ -98,6 +100,10 @@ void main() {
         {'number': '85223456789', 'message': '請致電給我'},
       ]);
       expect(calls.videoRequests, hasLength(3));
+      expect(find.text('SMS failed. You can retry SOS.'), findsOneWidget);
+      await t.tap(find.text('SOS'));
+      await t.pump();
+      expect(messages, hasLength(2));
     },
   );
 
@@ -140,6 +146,87 @@ void main() {
       );
       expect(commands.where((c) => c.method == 'openSosDraft'), isEmpty);
       expect(calls.chats, isEmpty);
+    },
+  );
+
+  testWidgets('cache miss sends SMS while a live history fix is pending', (
+    t,
+  ) async {
+    final calls = await start(t, sos: true);
+    calls.outcome = CallOutcome.missing;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sos', '85223456789');
+    await prefs.setString('smsMessage', 'Help');
+    await prefs.setBool('smsEnabled', true);
+    await prefs.setBool('sosLocation', true);
+    final live = Completer<List<double>>();
+    final commands = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (call) async {
+      commands.add(call);
+      if (call.method == 'sosLocation' &&
+          call.arguments['cacheOnly'] == false) {
+        return live.future;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+    await t.tap(find.text('SOS'));
+    await t.pump();
+    expect(calls.videoRequests, ['85223456789']);
+    expect(
+      commands
+          .singleWhere((c) => c.method == 'sendSosSms')
+          .arguments['message'],
+      'Help',
+    );
+    expect(
+      commands
+          .where((c) => c.method == 'sosLocation')
+          .map((c) => c.arguments['cacheOnly']),
+      [true, false],
+    );
+    live.complete([22.5, 114]);
+    await t.pumpAndSettle();
+    expect(
+      SosHistory(prefs).entries().single.coordinates,
+      '22.50000,114.00000',
+    );
+  });
+
+  testWidgets(
+    'Home warms enabled SOS location on resume and throttles refreshes',
+    (t) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var warms = 0;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'warmSosLocation') warms++;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      await start(t);
+      expect(warms, 0);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('sosLocation', true);
+      void lifecycle(AppLifecycleState state) =>
+          t.binding.handleAppLifecycleStateChanged(state);
+      lifecycle(AppLifecycleState.paused);
+      lifecycle(AppLifecycleState.resumed);
+      await t.pump();
+      expect(warms, 1);
+      lifecycle(AppLifecycleState.paused);
+      lifecycle(AppLifecycleState.resumed);
+      await t.pump(const Duration(minutes: 2));
+      expect(warms, 2);
+      lifecycle(AppLifecycleState.paused);
+      await t.pump(const Duration(minutes: 3));
+      expect(warms, 2);
+      lifecycle(AppLifecycleState.resumed);
+      await t.pump();
+      expect(warms, 3);
+      await t.pumpWidget(const SizedBox());
     },
   );
 

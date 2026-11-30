@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.Data
-import android.provider.ContactsContract.PhoneLookup
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -82,7 +81,8 @@ class MainActivity : FlutterActivity() {
                             Manifest.permission.ACCESS_COARSE_LOCATION), 103)
                     }
                 }
-                "sosLocation" -> sosLocation.value.request(reply)
+                "warmSosLocation" -> if (resumed) sosLocation.value.request(reply, warm = true) else reply.success(null)
+                "sosLocation" -> sosLocation.value.request(reply, cacheOnly = call.argument<Boolean>("cacheOnly") == true)
                 "openSosDraft" -> {
                     val number = call.argument<String>("number").orEmpty()
                     val message = call.argument<String>("message").orEmpty()
@@ -97,8 +97,9 @@ class MainActivity : FlutterActivity() {
                         })
                 }
                 "sendSosSms" -> {
-                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty())
-                    reply.success(null)
+                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty()) { submitted ->
+                        if (submitted) reply.success(null) else reply.error("sms_failed", "SMS submission failed", null)
+                    }
                 }
                 else -> tools.handle(call, reply)
             }
@@ -195,7 +196,6 @@ class MainActivity : FlutterActivity() {
                 Log.d("TapCallCall", "shortcut query failed type=${error.javaClass.simpleName}")
                 null
             }
-            val names = contactNames(number)
             runOnUiThread {
                 if (!resumed || generation != foregroundGeneration || now < blockedUntil || isFinishing || isDestroyed) {
                     complete("ignored")
@@ -219,30 +219,10 @@ class MainActivity : FlutterActivity() {
                 }
                 val client = launchChat(number, shortcut?.client?.let(::listOf) ?: clients)
                 if (client == null) complete(chatFailure())
-                else service.awaitVideo(client, number, names) { opened ->
+                else service.awaitVideo(client, number) { opened ->
                     complete(if (opened) "opened" else "manual")
                 }
             }
-        }
-    }
-
-    private fun contactNames(number: String): Set<String> {
-        // A saved chat may display the Android contact name instead of the number.
-        return try {
-            val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode("+$number"))
-            contentResolver.query(uri, arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.NORMALIZED_NUMBER, PhoneLookup.NUMBER),
-                null, null, null)?.use { rows ->
-                buildSet {
-                    while (rows.moveToNext()) {
-                        val phone = rows.getString(1) ?: rows.getString(2) ?: continue
-                        if (internationalDigits(phone) != number) continue
-                        rows.getString(0)?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
-                    }
-                }
-            }.orEmpty()
-        } catch (error: RuntimeException) {
-            Log.d("TapCallCall", "name query failed type=${error.javaClass.simpleName}")
-            emptySet()
         }
     }
 
