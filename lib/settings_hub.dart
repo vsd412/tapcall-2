@@ -11,7 +11,8 @@ enum SettingsSection {
   board(Icons.bluetooth, 0xff327b93),
   sos(Icons.health_and_safety_outlined, 0xffbd4242),
   permissions(Icons.verified_user_outlined, 0xff376985),
-  weather(Icons.wb_sunny_outlined, 0xff96721c);
+  weather(Icons.wb_sunny_outlined, 0xff96721c),
+  fall(Icons.sensors, 0xff13765e);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
@@ -24,6 +25,7 @@ enum SettingsSection {
     board => w.pick('Call Stand & Call Controls', '通話底座與通話控制', '通话底座与通话控制'),
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
+    fall => w.pick("Fall Detection", "跌倒偵測", "摔倒检测"),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
 }
@@ -78,6 +80,7 @@ class SettingsHub extends StatelessWidget {
         '管理 Android 權限',
         '管理 Android 权限',
       ),
+      SettingsSection.fall => p.getBool('fall.enabled') == true ? on : off,
       SettingsSection.weather =>
         p.getBool('localWeather') == true
             ? w.pick('Approximate location', '大約位置', '大致位置')
@@ -99,7 +102,9 @@ class SettingsHub extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(status(section)),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: section == SettingsSection.fall
+                    ? Chip(label: Text(w.pick('Experimental', '實驗功能', '实验功能')))
+                    : const Icon(Icons.chevron_right),
                 onTap: () => open(section),
               ),
             ),

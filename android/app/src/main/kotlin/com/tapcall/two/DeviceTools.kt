@@ -24,6 +24,8 @@ class DeviceTools(private val activity: MainActivity) {
     private var speechGeneration = 0
     private val waiting = mutableListOf<() -> Unit>()
 
+    val speaking: Boolean get() = engine?.isSpeaking == true
+
     fun close() {
         closed = true
         waiting.clear()

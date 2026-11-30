@@ -6,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
 import 'sos_history.dart';
+import 'fall_monitor.dart';
+import 'fall_detection.dart';
+import 'fall_settings.dart';
+import 'fall_alert.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
@@ -62,6 +66,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    falls?.dispose();
     handoff.dispose();
     retry?.cancel();
     board.close();
@@ -98,8 +103,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     String text, {
     String Function(Words)? translate,
     bool clock = false,
+    bool fall = false,
   }) async {
-    if (preferences.value?.getBool('speech') == false) return;
+    if (!fall && preferences.value?.getBool('speech') == false) return;
     try {
       await deviceTools.invokeMethod('speak', {
         'text': text,
@@ -197,9 +203,92 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     }
   }
 
+  FallMonitor? falls;
+  void Function(bool)? finishFall;
+
+  void showFall(FallReading reading, bool demo) {
+    final monitor = falls!;
+    if (!mounted ||
+        working ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      monitor.resolved();
+      return;
+    }
+    final nav = Navigator.of(context);
+    late final MaterialPageRoute<void> route;
+    final at = DateTime.now();
+    var done = false;
+    void finish(bool trigger) {
+      if (done || !mounted) return;
+      done = true;
+      finishFall = null;
+      if (monitor.prefs.getBool('fall.voice') == true) {
+        hardware('stopFallVoice', null);
+      }
+      nav.removeRoute(route);
+      final saved = FallHistory(monitor.prefs).add(
+        FallEvent(
+          at,
+          reading.mode,
+          reading.score,
+          trigger ? 'sos_triggered' : 'canceled',
+          demo,
+        ),
+      );
+      monitor.resolved();
+      if (trigger) {
+        sos();
+      } else {
+        speak(reassurance(Words(context)), translate: reassurance, fall: true);
+      }
+      saved.then(
+        (ok) {
+          if (!ok && mounted) notice(Words(context).error);
+        },
+        onError: (Object _) {
+          if (mounted) notice(Words(context).error);
+        },
+      );
+    }
+
+    route = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => FallAlert(
+        reading: reading,
+        seconds: monitor.seconds,
+        finish: finish,
+        voice: monitor.prefs.getBool("fall.voice") ?? false,
+      ),
+    );
+    finishFall = finish;
+    nav.push(route);
+    final words = Words(context);
+    final voice = monitor.prefs.getBool('fall.voice') == true;
+    speak(fallPrompt(words), translate: fallPrompt, fall: true).then((_) async {
+      if (!mounted || done || !voice) return;
+      try {
+        if (await deviceTools.invokeMethod<bool>(
+              'listenFallCancel',
+              words.locale.toLanguageTag(),
+            ) ==
+            true) {
+          finish(false);
+        }
+      } on PlatformException {
+        return;
+      } on MissingPluginException {
+        return;
+      }
+    });
+  }
+
   void handleButton(int slot) {
     if (mounted && connected && (slot == 251 || slot == 252)) {
       hardware('control', slot);
+      return;
+    }
+    if (mounted && connected && finishFall != null) {
+      if (slot == 1 || slot == 253) finishFall!(slot == 253);
       return;
     }
     if (!mounted ||
@@ -258,7 +347,13 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           items = rows;
           loadFailed = false;
         });
+        falls ??= FallMonitor(preferences.value!, showFall);
+        falls!.refresh();
+        final history = FallHistory(preferences.value!);
         restoreBoard();
+        if (preferences.value!.containsKey(FallHistory.key)) {
+          await history.prune();
+        }
       }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
@@ -620,6 +715,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         open: (value) => setState(() => section = value),
       );
     }
+    if (current == SettingsSection.fall) return FallSettings(monitor: falls!);
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
       return TileManager(

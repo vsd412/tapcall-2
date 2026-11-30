@@ -17,6 +17,10 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    private val fallSensors by lazy { FallSensors(this) }
+    private val fallVoice by lazy { FallVoice(this) { tools.speaking } }
+    private var micReply: MethodChannel.Result? = null
+    private var cameraReply: MethodChannel.Result? = null
     private val weatherLocation by lazy { WeatherLocation(this) }
     private val sosLocation = lazy { SosLocation(applicationContext) }
     private var locationReply: MethodChannel.Result? = null
@@ -45,10 +49,13 @@ class MainActivity : FlutterActivity() {
             blockedUntil = 0
         }
         resumed = true
+        fallSensors.foreground(true)
         if (lookupGrantPending) finishLookupPermission()
     }
 
     override fun onPause() {
+        fallVoice.end()
+        fallSensors.foreground(false)
         resumed = false
         foregroundGeneration++
         super.onPause()
@@ -56,9 +63,32 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        io.flutter.plugin.common.EventChannel(engine.dartExecutor.binaryMessenger, "tapcall/fall").setStreamHandler(fallSensors)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             when (call.method) {
                 "weatherLocation" -> weatherLocation.request(reply)
+                "allowFallVoice" -> {
+                    if (!fallVoice.available() || micReply != null) reply.success(false)
+                    else if (granted(Manifest.permission.RECORD_AUDIO)) reply.success(true)
+                    else {
+                        micReply = reply
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 105)
+                    }
+                }
+                "listenFallCancel" -> {
+                    if (resumed && granted(Manifest.permission.RECORD_AUDIO))
+                        fallVoice.listen(call.arguments as? String ?: "en", reply)
+                    else reply.success(false)
+                }
+                "stopFallVoice" -> { fallVoice.end(); reply.success(null) }
+                "allowFallCamera" -> {
+                    if (granted(Manifest.permission.CAMERA)) reply.success(true)
+                    else if (cameraReply != null) reply.success(false)
+                    else {
+                        cameraReply = reply
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), 104)
+                    }
+                }
                 "allowSms" -> {
                     if (SosSms.permitted(this)) reply.success(true)
                     else if (smsPermissionReply != null) reply.success(false)
@@ -159,6 +189,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 105) {
+            micReply?.success(granted(Manifest.permission.RECORD_AUDIO))
+            micReply = null
+        }
+        if (code == 104) {
+            cameraReply?.success(granted(Manifest.permission.CAMERA))
+            cameraReply = null
+        }
         if (code == 103) {
             locationReply?.success(granted(Manifest.permission.ACCESS_COARSE_LOCATION))
             locationReply = null
@@ -319,6 +357,12 @@ class MainActivity : FlutterActivity() {
         weatherLocation.finish(null)
         smsPermissionReply?.success(false)
         smsPermissionReply = null
+        fallSensors.onCancel(null)
+        cameraReply?.success(false)
+        cameraReply = null
+        fallVoice.end()
+        micReply?.success(false)
+        micReply = null
         tools.close()
         lookup.shutdown()
         permissionReply?.success(false)
