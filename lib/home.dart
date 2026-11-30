@@ -9,6 +9,8 @@ import 'sos_history.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'web_dashboard.dart';
+import 'web_dashboard_settings.dart';
 import 'board.dart';
 import 'calling.dart';
 import 'contact_tile.dart';
@@ -68,6 +70,7 @@ class _HomeState extends State<Home>
     warmTimer?.cancel();
     handoff.dispose();
     retry?.cancel();
+    unawaited(dashboard.stop());
     board.close();
     super.dispose();
   }
@@ -83,6 +86,11 @@ class _HomeState extends State<Home>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      unawaited(toggleDashboard(false));
+    }
     scheduleWarm();
   }
 
@@ -678,15 +686,101 @@ class _HomeState extends State<Home>
     scheduleWarm();
   }
 
+  late final dashboard = WebDashboard(
+    DashboardApi(
+      status: () => {
+        'connected': connected,
+        'language': Localizations.localeOf(context).toLanguageTag(),
+        'theme': Theme.of(context).brightness.name,
+        'lockEnabled': preferences.value?.getBool('lock') ?? true,
+        'holdSeconds': preferences.value?.getInt('hold') ?? 2,
+        'totalButtons': items?.length ?? 0,
+      },
+      contacts: () => [
+        for (final (i, item) in items!.indexed)
+          {
+            'page': i ~/ 3 + 1,
+            'slot': i % 3 + 1,
+            ...switch (item) {
+              Person() => {
+                'type': 'contact',
+                'name': item.name,
+                'number': item.number,
+              },
+              UtilityItem() => {'type': 'utility', 'name': item.action.name},
+            },
+          },
+      ],
+      sos: () => [
+        for (final event in SosHistory(preferences.value!).entries().take(50))
+          {
+            'time': event.time.toUtc().toIso8601String(),
+            'coordinates': event.coordinates,
+          },
+      ],
+      notice: familyNotice,
+    ),
+  );
+
+  Future<void> toggleDashboard(bool enabled) async {
+    if (enabled) {
+      await dashboard.start(wifiOnly: true);
+    } else {
+      await dashboard.stop();
+    }
+    if (mounted) setState(() {});
+  }
+
+  bool showingFamilyNotice = false;
+  bool familyNotice(String sender, String text) {
+    if (!mounted || showingFamilyNotice) return false;
+    showingFamilyNotice = true;
+    final w = Words(context);
+    unawaited(speak('$sender. $text'));
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(sender),
+        content: Text(
+          text,
+          style: TextStyle(
+            fontSize: 32,
+            height: 1.35,
+            color: Theme.of(ctx).colorScheme.onSurface,
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(w.pick('Done', '知道了', '知道了')),
+          ),
+        ],
+      ),
+    ).whenComplete(() => showingFamilyNotice = false);
+    return true;
+  }
+
   Widget settingsBody(Words w) {
     final current = section;
     final names = {for (final person in people) person.number: person.name};
     if (current == null) {
       return SettingsHub(
+        dashboardPort: dashboard.port,
         count: items!.length,
         connected: connected,
         sosName: names[preferences.value?.getString('sos')],
         open: (value) => setState(() => section = value),
+      );
+    }
+    if (current == SettingsSection.dashboard) {
+      return WebDashboardSettings(
+        dashboard: dashboard,
+        toggle: toggleDashboard,
+        preview: () => familyNotice(
+          w.pick('Family', '家人', '家人'),
+          w.pick('Thinking of you today.', '今天很掛念您。', '今天很想念您。'),
+        ),
       );
     }
     if (current == SettingsSection.permissions) return const PermissionsPage();
