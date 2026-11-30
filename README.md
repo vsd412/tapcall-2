@@ -2,6 +2,10 @@
 
 **TapCall** is a senior-friendly Android calling app designed for one-tap WhatsApp video calls, with optional Bluetooth support for a dedicated **ESP32-S3 Call Stand** hardware board.
 
+> **Interactive Showcase & Team Handoff Hub:** Open [docs/index.html](docs/index.html) (or enable GitHub Pages on `main` → `/docs` to view live at `https://vsd412.github.io/tapcall-2/`) for interactive UI previews, direct links to all 12 experimental feature branches, and the ESP32-S3 hardware test checklist.
+>
+> **Latest Android Installer:** Download [TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
+
 All contacts, photos, preferences, and SOS history stay locally on the phone.
 
 ---
@@ -138,3 +142,25 @@ adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 
 ### Flash the ESP32-S3 Firmware
 Open the `firmware/` folder in VS Code with the **PlatformIO IDE** extension, connect the ESP32-S3 via its USB-to-UART port, and click **Build** or **Upload**.
+
+---
+
+## Experimental Branches Directory
+
+All experimental features are isolated on their own tested branches so `main` stays clean and stable:
+
+| Branch | Feature | Guide |
+| --- | --- | --- |
+| [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | DeepSeek AI voice control + trilingual offline fallback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/ai-voice-assistant/EXPERIMENTAL_VOICE_AI.md) |
+| [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | Dual-mode neural fall detection (Carried IMU + Call Stand Vision) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/dual-fall-detection/EXPERIMENTAL_FALL_DETECTION.md) |
+| [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (Huawei Watch ready) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
+| [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
+| [`experimental/caregiver-companion-mode`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-companion-mode) | In-app Senior / Caregiver role switch + Demo Preview | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-companion-mode/EXPERIMENTAL_COMPANION_MODE.md) |
+| [`experimental/medication-reminders`](https://github.com/vsd412/tapcall-2/tree/experimental/medication-reminders) | Daily medication voice alerts, check-in log & missed-dose SMS | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/medication-reminders/EXPERIMENTAL_MEDICATION.md) |
+| [`experimental/daily-checkin-safety`](https://github.com/vsd412/tapcall-2/tree/experimental/daily-checkin-safety) | Daily safe check-in & PIR motion inactivity guardian | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/daily-checkin-safety/EXPERIMENTAL_CHECKIN.md) |
+| [`experimental/photo-memory-frame`](https://github.com/vsd412/tapcall-2/tree/experimental/photo-memory-frame) | Standby family photo frame + giant clock & weather | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/photo-memory-frame/EXPERIMENTAL_PHOTO_FRAME.md) |
+| [`experimental/family-voice-notes`](https://github.com/vsd412/tapcall-2/tree/experimental/family-voice-notes) | Family messages with big unread popup & TTS playback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/family-voice-notes/EXPERIMENTAL_VOICE_NOTES.md) |
+| [`experimental/morning-briefing`](https://github.com/vsd412/tapcall-2/tree/experimental/morning-briefing) | One-tap Morning Voice Briefing tile + auto-morning option | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/morning-briefing/EXPERIMENTAL_MORNING_BRIEFING.md) |
+| [`experimental/joystick-navigation`](https://github.com/vsd412/tapcall-2/tree/experimental/joystick-navigation) | 5-way joystick navigation, virtual D-pad & opt-in ESP32 code | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/joystick-navigation/EXPERIMENTAL_JOYSTICK.md) |
+| [`experimental/contact-avatars`](https://github.com/vsd412/tapcall-2/tree/experimental/contact-avatars) | Auto-import Android Contacts photos + custom photo picker | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/contact-avatars/EXPERIMENTAL_CONTACT_AVATARS.md) |
+| [`experimental/code-audit-report`](https://github.com/vsd412/tapcall-2/tree/experimental/code-audit-report) | Engineering code audit & SOS GPS diagnosis report | [Report](https://github.com/vsd412/tapcall-2/blob/experimental/code-audit-report/AUDIT_REPORT.md) |
