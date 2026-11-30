@@ -379,7 +379,26 @@
     }
     .mock-toast.show { opacity: 1; transform: translateY(0); }
 
-    /* Splash animation inside mockup */
+    /* Full-screen meeting intro splash */
+    .page-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: var(--logo-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1), transform 0.45s ease;
+    }
+    .page-intro.hide {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+
+    /* Splash animation (both full-screen intro & mockup) */
     .splash-wrap {
       flex: 1;
       display: flex;
@@ -393,28 +412,55 @@
     .splash-ring {
       stroke-dasharray: 240;
       stroke-dashoffset: 240;
-      animation: drawRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: drawRing 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-    .splash-handset {
+    .splash-handset-wrap {
       opacity: 0;
+      transform-box: fill-box;
       transform-origin: center;
-      animation: popIn 0.6s 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      animation:
+        popIn 0.45s 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+        handsetReact 0.55s 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-    .splash-finger {
+    .splash-finger-wrap {
       opacity: 0;
-      animation: tapIn 0.6s 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: tapIn 0.48s 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .splash-ripple {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rippleOut 0.65s 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
     .splash-title {
-      font-size: 22px;
+      font-size: 24px;
       font-weight: 700;
-      letter-spacing: 1.5px;
+      letter-spacing: 1.6px;
       color: var(--logo-fg);
       opacity: 0;
-      animation: fadeUp 0.6s 0.85s ease forwards;
+      animation: fadeUp 0.5s 0.78s ease forwards;
     }
     @keyframes drawRing { to { stroke-dashoffset: 0; } }
-    @keyframes popIn { from { opacity: 0; transform: scale(0.72); } to { opacity: 1; transform: scale(1); } }
-    @keyframes tapIn { from { opacity: 0; transform: translate(14px, -14px); } to { opacity: 1; transform: translate(0, 0); } }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.72); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes tapIn {
+      0% { opacity: 0; transform: translate(18px, -18px); }
+      78% { opacity: 1; transform: translate(-2px, 2px); }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+    @keyframes handsetReact {
+      0% { transform: scale(1) rotate(0deg); }
+      22% { transform: scale(1.14) rotate(-8deg); }
+      45% { transform: scale(1.10) rotate(7deg); }
+      68% { transform: scale(1.04) rotate(-4deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes rippleOut {
+      0% { opacity: 0.55; transform: scale(0.35); }
+      100% { opacity: 0; transform: scale(2.1); }
+    }
     @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
     /* Sections */
@@ -574,14 +620,18 @@
   </style>
 </head>
 <body>
+  <div class="page-intro" id="pageIntro" aria-label="TapCall opening animation"></div>
   <header>
     <div class="container nav">
       <a class="brand" href="#">
         <span class="brand-icon" aria-hidden="true">
           <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
-            <path d="M78 30 A38 38 0 1 1 65 15" stroke="var(--logo-fg)" stroke-width="8" stroke-linecap="butt"/>
-            <path d="M32 45 C30 56 44 70 55 68 L61 62 C63 60 63 57 60 55 L54 52 C52 51 50 52 48 54 C45 52 42 49 40 46 C42 44 43 42 42 40 L39 34 C37 31 34 31 32 33 Z" fill="var(--logo-fg)"/>
-            <rect x="49" y="21" width="38" height="14" rx="7" transform="rotate(-45 68 28)" fill="var(--logo-fg)"/>
+            <path d="M84 36 A37 37 0 1 1 64 16" stroke="var(--logo-fg)" stroke-width="8" stroke-linecap="butt"/>
+            <path d="M33 43 C29 53 47 71 57 67 L62 62 C64 60 64 57 61 55 L56 52 C54 51 52 52 50 54 C46 52 44 50 42 46 C44 44 45 42 44 40 L41 35 C39 32 36 32 34 34 Z" fill="var(--logo-fg)"/>
+            <g transform="translate(67 33) rotate(-45)">
+              <rect x="-18" y="-6.5" width="36" height="13" rx="6.5" fill="var(--logo-fg)" stroke="var(--logo-bg)" stroke-width="3"/>
+              <rect x="-14" y="-3.5" width="9" height="7" rx="3.5" fill="none" stroke="var(--logo-bg)" stroke-width="1.8"/>
+            </g>
           </svg>
         </span>
         <span>TapCall</span>
@@ -592,6 +642,7 @@
         <a href="#handoff">Team Handoff &amp; ESP32</a>
       </nav>
       <div class="nav-actions">
+        <button class="icon-btn" id="replayIntroBtn" type="button">▶ Intro</button>
         <button class="icon-btn" id="themeToggle" type="button">☀️ Light</button>
         <a class="icon-btn" href="https://github.com/vsd412/tapcall-2" target="_blank" rel="noopener">GitHub ↗</a>
       </div>
@@ -917,6 +968,43 @@
       toastTimer = setTimeout(() => mockToast.classList.remove('show'), 2000);
     }
 
+    function animatedLogoSvg(size) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="none">
+          <circle class="splash-ripple" cx="55" cy="45" r="16" stroke="var(--logo-fg)" stroke-width="2.6"/>
+          <path class="splash-ring" d="M84 36 A37 37 0 1 1 64 16" stroke="var(--logo-fg)" stroke-width="7.2" stroke-linecap="butt"/>
+          <g class="splash-handset-wrap">
+            <path d="M33 43 C29 53 47 71 57 67 L62 62 C64 60 64 57 61 55 L56 52 C54 51 52 52 50 54 C46 52 44 50 42 46 C44 44 45 42 44 40 L41 35 C39 32 36 32 34 34 Z" fill="var(--logo-fg)"/>
+          </g>
+          <g class="splash-finger-wrap">
+            <g transform="translate(67 33) rotate(-45)">
+              <rect x="-18" y="-6.5" width="36" height="13" rx="6.5" fill="var(--logo-fg)" stroke="var(--logo-bg)" stroke-width="3.2"/>
+              <rect x="-14" y="-3.5" width="9" height="7" rx="3.5" fill="none" stroke="var(--logo-bg)" stroke-width="1.8"/>
+            </g>
+          </g>
+        </svg>
+      `;
+    }
+
+    // Play full-screen intro splash on initial page open (great for meetings!)
+    const pageIntro = document.getElementById('pageIntro');
+    let introTimer;
+    function playFullIntro() {
+      clearTimeout(introTimer);
+      pageIntro.classList.remove('hide');
+      pageIntro.innerHTML = `
+        ${animatedLogoSvg(156)}
+        <div class="splash-title" style="font-size:32px;">TapCall</div>
+      `;
+      introTimer = setTimeout(() => pageIntro.classList.add('hide'), 1950);
+    }
+    pageIntro.addEventListener('click', () => {
+      clearTimeout(introTimer);
+      pageIntro.classList.add('hide');
+    });
+    document.getElementById('replayIntroBtn').addEventListener('click', playFullIntro);
+    playFullIntro();
+
     function renderScreen(name) {
       if (name === 'home') {
         mockBody.innerHTML = `
@@ -940,11 +1028,7 @@
       } else if (name === 'splash') {
         mockBody.innerHTML = `
           <div class="splash-wrap" onclick="renderScreen('splash')" style="cursor:pointer" title="Click to replay">
-            <svg width="112" height="112" viewBox="0 0 100 100" fill="none">
-              <path class="splash-ring" d="M78 30 A38 38 0 1 1 65 15" stroke="var(--logo-fg)" stroke-width="7.5" stroke-linecap="butt"/>
-              <path class="splash-handset" d="M32 45 C30 56 44 70 55 68 L61 62 C63 60 63 57 60 55 L54 52 C52 51 50 52 48 54 C45 52 42 49 40 46 C42 44 43 42 42 40 L39 34 C37 31 34 31 32 33 Z" fill="var(--logo-fg)"/>
-              <rect class="splash-finger" x="49" y="21" width="38" height="14" rx="7" transform="rotate(-45 68 28)" fill="var(--logo-fg)"/>
-            </svg>
+            ${animatedLogoSvg(118)}
             <div class="splash-title">TapCall</div>
             <span style="font-size:11px;color:var(--muted);">Tap to replay animation</span>
           </div>
@@ -970,16 +1054,16 @@
         `;
       } else if (name === 'voice') {
         mockBody.innerHTML = `
-          <div style="font-weight:700;font-size:15px;">DeepSeek Voice Assistant</div>
-          <div style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
-            <span class="tag exp" style="align-self:center;">Experimental</span>
+          <div style="font-weight:700;font-size:15px;">DeepSeek Voice Companion</div>
+          <div style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
+            <span class="tag exp" style="align-self:center;">Calls + Friendly AI Chat</span>
             <div>
-              <div style="width:68px;height:68px;margin:0 auto 12px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:28px;">🎙</div>
-              <div style="font-size:16px;font-weight:700;">“帮我打给 Ricky”</div>
-              <div style="font-size:12px;color:var(--muted);margin-top:6px;">DeepSeek JSON → call_contact("Ricky")</div>
+              <div style="width:64px;height:64px;margin:0 auto 10px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:26px;">🎙</div>
+              <div style="font-size:15px;font-weight:700;">“今天晚饭吃什么清淡点？”</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:5px;">Voice access to AI for seniors who don't type</div>
             </div>
-            <div style="background:var(--surface-2);padding:10px;border-radius:12px;font-size:12px;">
-              🔊 好的，正在为您视频呼叫 Ricky。
+            <div style="background:var(--surface-2);padding:10px;border-radius:12px;font-size:12px;line-height:1.45;">
+              🔊 建议清蒸鲈鱼配青菜汤，清淡又好消化哦！需要我帮您打给 Ricky 吗？
             </div>
           </div>
         `;
@@ -1001,21 +1085,22 @@
       } else if (name === 'caregiver') {
         mockBody.innerHTML = `
           <div class="mock-topbar">
-            <span style="font-weight:700;font-size:14px;">Caregiver Mode</span>
+            <span style="font-weight:700;font-size:14px;">Unified Caregiver Hub</span>
             <span class="tag exp">LAN · PIN</span>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;">
-            <div style="font-size:11px;color:var(--muted);">Senior Phone Status</div>
-            <div style="font-size:14px;font-weight:700;margin-top:2px;">Stand Connected · Lock 2s</div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:grid;gap:4px;">
+            <div style="font-size:11px;color:var(--muted);">All-in-One Tracking (Future Merge)</div>
+            <div style="font-size:12.5px;font-weight:600;">🟢 Stand Connected · 💊 Meds 2/3</div>
+            <div style="font-size:12.5px;font-weight:600;">❤️ Checked in 09:15 · 🛡️ Fall Guard OK</div>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;display:grid;gap:8px;">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:grid;gap:8px;">
             <div style="font-size:12px;font-weight:600;">Send Spoken Notice</div>
-            <div style="background:var(--surface-2);padding:8px 10px;border-radius:10px;font-size:12px;color:var(--muted);">“妈，今晚六点过来吃饭！”</div>
+            <div style="background:var(--surface-2);padding:7px 10px;border-radius:10px;font-size:12px;color:var(--muted);">“妈，今晚六点过来吃饭！”</div>
             <button class="btn primary" style="justify-content:center;padding:8px 12px;font-size:12px;" onclick="showToast('Sent to Senior Phone + Spoken aloud')">Send to Screen</button>
           </div>
-          <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;">
             <div style="font-size:12px;font-weight:600;">Recent SOS</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:4px;">Today 11:20 · 📍 22.3193, 114.1694</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px;">Today 11:20 · 📍 22.3193, 114.1694</div>
           </div>
         `;
       }
