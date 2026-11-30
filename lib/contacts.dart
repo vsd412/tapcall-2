@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'caregiver.dart' show deviceTools;
 import 'package:shared_preferences/shared_preferences.dart';
 
 sealed class HomeItem {
@@ -21,6 +22,16 @@ final class Person extends HomeItem {
 
   final String name;
   final String number;
+
+  static Future<Uint8List?> contactPhoto(String digits) async {
+    try {
+      return await deviceTools
+          .invokeMethod<Uint8List>('contactPhoto', digits)
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
+    } on Exception {
+      return null;
+    }
+  }
 
   static String? parseNumber(String input) {
     final compact = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
