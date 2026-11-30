@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'calling.dart';
+import 'companion_mode.dart';
+import 'companion_screen.dart';
 import 'contacts.dart';
 import 'home.dart';
 import 'preferences.dart';
@@ -10,7 +14,7 @@ void main() => runApp(
   TapCall(book: ContactBook(), provider: WhatsApp(), showSplash: true),
 );
 
-class TapCall extends StatelessWidget {
+class TapCall extends StatefulWidget {
   const TapCall({
     super.key,
     required this.book,
@@ -22,43 +26,60 @@ class TapCall extends StatelessWidget {
   final bool showSplash;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<int>(
-    valueListenable: appearance,
-    builder: (_, revision, child) {
-      final prefs = preferences.value;
-      final language = prefs?.getInt('language') ?? 0;
-      return MaterialApp(
-        locale: language == 0 ? null : locales[language - 1],
-        themeMode: ThemeMode.values[prefs?.getInt('theme') ?? 0],
-        darkTheme: _theme(true),
-        title: 'TapCall',
-        debugShowCheckedModeBanner: false,
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        supportedLocales: const [
-          Locale('en'),
-          Locale.fromSubtags(
-            languageCode: 'zh',
-            scriptCode: 'Hant',
-            countryCode: 'HK',
+  State<TapCall> createState() => _TapCallState();
+}
+
+class _TapCallState extends State<TapCall> {
+  late final startup = SharedPreferences.getInstance().then((prefs) {
+    if (mounted) preferences.value = prefs;
+    return prefs;
+  });
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<SharedPreferences>(
+    future: startup,
+    builder: (_, snapshot) => ValueListenableBuilder<int>(
+      valueListenable: appearance,
+      builder: (_, revision, child) {
+        final prefs = preferences.value;
+        final language = prefs?.getInt('language') ?? 0;
+        return MaterialApp(
+          locale: language == 0 ? null : locales[language - 1],
+          themeMode: ThemeMode.values[prefs?.getInt('theme') ?? 0],
+          darkTheme: _theme(true),
+          title: 'TapCall',
+          debugShowCheckedModeBanner: false,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [
+            Locale('en'),
+            Locale.fromSubtags(
+              languageCode: 'zh',
+              scriptCode: 'Hant',
+              countryCode: 'HK',
+            ),
+            Locale.fromSubtags(
+              languageCode: 'zh',
+              scriptCode: 'Hant',
+              countryCode: 'TW',
+            ),
+            Locale.fromSubtags(
+              languageCode: 'zh',
+              scriptCode: 'Hans',
+              countryCode: 'CN',
+            ),
+          ],
+          theme: _theme(false),
+          home: SplashOverlay(
+            enabled: widget.showSplash,
+            child: snapshot.connectionState != ConnectionState.done
+                ? const SizedBox.expand()
+                : prefs != null && appRole(prefs) == AppRole.caregiver
+                ? const CompanionScreen()
+                : Home(book: widget.book, provider: widget.provider),
           ),
-          Locale.fromSubtags(
-            languageCode: 'zh',
-            scriptCode: 'Hant',
-            countryCode: 'TW',
-          ),
-          Locale.fromSubtags(
-            languageCode: 'zh',
-            scriptCode: 'Hans',
-            countryCode: 'CN',
-          ),
-        ],
-        theme: _theme(false),
-        home: SplashOverlay(
-          enabled: showSplash,
-          child: Home(book: book, provider: provider),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 

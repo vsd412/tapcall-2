@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
+import 'companion_screen.dart';
+import 'companion_mode.dart';
 import 'sos_history.dart';
 import 'permissions.dart';
 import 'preferences.dart';
@@ -686,7 +688,13 @@ class _HomeState extends State<Home>
         count: items!.length,
         connected: connected,
         sosName: names[preferences.value?.getString('sos')],
-        open: (value) => setState(() => section = value),
+        open: (value) {
+          if (value == SettingsSection.mode) {
+            confirmRole(context, AppRole.caregiver);
+          } else {
+            setState(() => section = value);
+          }
+        },
       );
     }
     if (current == SettingsSection.permissions) return const PermissionsPage();
