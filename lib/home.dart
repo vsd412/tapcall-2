@@ -9,6 +9,8 @@ import 'sos_history.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'watch_companion.dart';
+import 'watch_settings.dart';
 import 'board.dart';
 import 'calling.dart';
 import 'contact_tile.dart';
@@ -62,10 +64,47 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    watch?.dispose();
     handoff.dispose();
     retry?.cancel();
     board.close();
     super.dispose();
+  }
+
+  WatchCompanion? watch;
+  bool watchDialogOpen = false;
+  Future<void> confirmWatchSos() async {
+    if (!mounted || watchDialogOpen || !watch!.sosAllowed) return;
+    watchDialogOpen = true;
+    final p = Words(context).pick;
+    try {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(p('Watch requested SOS', '手錶要求 SOS', '手表请求 SOS')),
+          content: Text(
+            p(
+              'Start your configured SOS actions?',
+              '要啟動已設定的 SOS 操作嗎？',
+              '要启动已设置的 SOS 操作吗？',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(p('Cancel', '取消', '取消')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(p('Start SOS', '啟動 SOS', '启动 SOS')),
+            ),
+          ],
+        ),
+      );
+      if (mounted && confirm == true && watch!.sosAllowed) sos();
+    } finally {
+      watchDialogOpen = false;
+    }
   }
 
   Timer? retry;
@@ -258,6 +297,11 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           items = rows;
           loadFailed = false;
         });
+        watch ??= WatchCompanion(
+          preferences.value!,
+          confirmSos: confirmWatchSos,
+          onError: () => notice(Words(context).error),
+        )..start();
         restoreBoard();
       }
     } catch (_) {
@@ -620,6 +664,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         open: (value) => setState(() => section = value),
       );
     }
+    if (current == SettingsSection.watch) return WatchSettings(watch!);
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
       return TileManager(

@@ -37,6 +37,18 @@ class MainActivity : FlutterActivity() {
     private var resumed = false
     private val now: Long get() = android.os.SystemClock.elapsedRealtime()
 
+    private var notificationReply: MethodChannel.Result? = null
+
+    override fun onCreate(state: android.os.Bundle?) {
+        super.onCreate(state)
+        if (state == null) WatchCompanion.receiveSos(this, intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        WatchCompanion.receiveSos(this, intent)
+    }
+
     override fun onResume() {
         super.onResume()
         if (!ReturnService.awaitingCallScreen()) {
@@ -56,8 +68,30 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
+        val device = MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device")
+        WatchCompanion.onEvent = { if (resumed) device.invokeMethod("watchEventsAvailable", null) }
+        device.setMethodCallHandler { call, reply ->
             when (call.method) {
+                "sendWatchQuickCard", "sendWatchCheckIn" ->
+                    reply.success(WatchCompanion.post(this, call, call.method == "sendWatchQuickCard"))
+                "clearWatchNotifications" -> {
+                    WatchCompanion.clear(this)
+                    reply.success(null)
+                }
+                "drainWatchEvents" -> reply.success(WatchCompanion.drain(this, call))
+                "allowNotifications" -> {
+                    if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS) &&
+                        notificationReply == null && (!getPreferences(0).getBoolean("askedNotifications", false) ||
+                        shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+                        notificationReply = reply
+                        getPreferences(0).edit().putBoolean("askedNotifications", true).apply()
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 104)
+                    } else {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null)))
+                        reply.success(null)
+                    }
+                }
                 "weatherLocation" -> weatherLocation.request(reply)
                 "allowSms" -> {
                     if (SosSms.permitted(this)) reply.success(true)
@@ -143,6 +177,7 @@ class MainActivity : FlutterActivity() {
     private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private fun permissionStatus() = mapOf(
+        "notifications" to WatchCompanion.available(this),
         "contacts" to granted(Manifest.permission.READ_CONTACTS),
         "phone" to granted(Manifest.permission.CALL_PHONE),
         "sms" to SosSms.permitted(this),
@@ -159,6 +194,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 104) {
+            notificationReply?.success(WatchCompanion.available(this))
+            notificationReply = null
+        }
         if (code == 103) {
             locationReply?.success(granted(Manifest.permission.ACCESS_COARSE_LOCATION))
             locationReply = null
@@ -319,6 +358,9 @@ class MainActivity : FlutterActivity() {
         weatherLocation.finish(null)
         smsPermissionReply?.success(false)
         smsPermissionReply = null
+        WatchCompanion.onEvent = null
+        notificationReply?.success(false)
+        notificationReply = null
         tools.close()
         lookup.shutdown()
         permissionReply?.success(false)

@@ -105,7 +105,11 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pumpAndSettle();
     expect(find.textContaining('Granted · Find saved'), findsOneWidget);
-    await t.ensureVisible(find.text('Return after calls'));
+    await t.scrollUntilVisible(
+      find.text('Return after calls'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await t.tap(
       find.descendant(
         of: find.widgetWithText(ListTile, 'Return after calls'),

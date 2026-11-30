@@ -10,6 +10,7 @@ enum SettingsSection {
   speech(Icons.record_voice_over_outlined, 0xff41729a),
   board(Icons.bluetooth, 0xff327b93),
   sos(Icons.health_and_safety_outlined, 0xffbd4242),
+  watch(Icons.watch_outlined, 0xff12796e),
   permissions(Icons.verified_user_outlined, 0xff376985),
   weather(Icons.wb_sunny_outlined, 0xff96721c);
 
@@ -23,6 +24,7 @@ enum SettingsSection {
     speech => w.pick('Spoken Feedback', '語音播報', '语音播报'),
     board => w.pick('Call Stand & Call Controls', '通話底座與通話控制', '通话底座与通话控制'),
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
+    watch => w.pick('Smartwatch Companion', '智慧手錶連動', '智能手表联动'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
@@ -73,6 +75,7 @@ class SettingsHub extends StatelessWidget {
       SettingsSection.board => connectionLabel(w, connected),
       SettingsSection.sos =>
         sosName ?? w.pick('No contact selected', '未選擇聯絡人', '未选择联系人'),
+      SettingsSection.watch => w.pick('Experimental', '實驗功能', '实验功能'),
       SettingsSection.permissions => w.pick(
         'Manage Android access',
         '管理 Android 權限',

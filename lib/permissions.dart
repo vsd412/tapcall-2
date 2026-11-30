@@ -81,8 +81,13 @@ class _PermissionsPageState extends State<PermissionsPage>
           onPressed: () async {
             try {
               await deviceTools.invokeMethod(
-                service ? 'accessibility' : 'appSettings',
+                key == 'notifications'
+                    ? 'allowNotifications'
+                    : service
+                    ? 'accessibility'
+                    : 'appSettings',
               );
+              if (key == 'notifications' && mounted) await refresh();
             } on PlatformException {
               if (context.mounted) {
                 ScaffoldMessenger.of(
@@ -120,6 +125,11 @@ class _PermissionsPageState extends State<PermissionsPage>
           'sms',
           pick('SMS', '簡訊', '短信'),
           pick('Send an optional SOS text.', '可傳送緊急簡訊。', '可发送紧急短信。'),
+        ),
+        row(
+          'notifications',
+          pick('Notifications', '通知', '通知'),
+          pick('Post interactive watch alerts.', '發送互動手錶通知。', '发送交互手表通知。'),
         ),
         row(
           'location',
