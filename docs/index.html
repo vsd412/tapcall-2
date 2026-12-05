@@ -786,11 +786,11 @@
     const branches = [
       {
         name: 'experimental/ai-voice-assistant',
-        title: 'DeepSeek AI Voice Assistant',
+        title: 'LLM AI Voice Assistant',
         cat: 'ai',
         tests: '30/30 tests',
         doc: 'EXPERIMENTAL_VOICE_AI.md',
-        desc: 'Hands-free natural language control via Android SpeechRecognizer + DeepSeek JSON intent routing (call, time, weather, SOS, chat) with trilingual offline fallback.'
+        desc: 'Hands-free natural language control via Android SpeechRecognizer + OpenAI-compatible LLM JSON intent routing (call, time, weather, SOS, chat) with trilingual offline fallback.'
       },
       {
         name: 'experimental/dual-fall-detection',
@@ -1054,7 +1054,7 @@
         `;
       } else if (name === 'voice') {
         mockBody.innerHTML = `
-          <div style="font-weight:700;font-size:15px;">DeepSeek Voice Companion</div>
+          <div style="font-weight:700;font-size:15px;">LLM Voice Companion</div>
           <div style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
             <span class="tag exp" style="align-self:center;">Calls + Friendly AI Chat</span>
             <div>

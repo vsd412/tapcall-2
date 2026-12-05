@@ -151,7 +151,7 @@ All experimental features are isolated on their own tested branches so `main` st
 
 | Branch | Feature | Guide |
 | --- | --- | --- |
-| [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | DeepSeek AI voice control + trilingual offline fallback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/ai-voice-assistant/EXPERIMENTAL_VOICE_AI.md) |
+| [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | LLM voice control + trilingual offline fallback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/ai-voice-assistant/EXPERIMENTAL_VOICE_AI.md) |
 | [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | Dual-mode neural fall detection (Carried IMU + Call Stand Vision) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/dual-fall-detection/EXPERIMENTAL_FALL_DETECTION.md) |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (Huawei Watch ready) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
