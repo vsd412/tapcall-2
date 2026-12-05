@@ -19,9 +19,9 @@ A senior who remembers “Ricky” can ask for him without finding his tile. The
 
 For home access, go to **Contacts & Home Buttons → Add utility → Voice Assistant**. Drag the tile into the desired page and slot. Tap it or press that numbered stand button. Use **Type a command** on the sheet for the same keyboard demo. The experiment defaults to disabled and adding a tile is optional.
 
-## Connect DeepSeek
+## Connect an OpenAI-Compatible LLM
 
-In **Settings → AI Voice Assistant**, enter your DeepSeek API key, check the endpoint and model, then tap **Save**. The endpoint field takes the complete HTTPS chat-completions URL. The requested defaults are `https://api.deepseek.com/chat/completions` and `deepseek-chat`. If the provider rejects that model, enter an available JSON-capable model, such as `deepseek-flash`. To verify the online path, ask a general question and look for **Online assistant** above the reply. [DeepSeek model list](https://api-docs.deepseek.com/quick_start/pricing/) · [JSON mode](https://api-docs.deepseek.com/guides/json_mode/)
+In **Settings → AI Voice Assistant**, enter an API key for any OpenAI-compatible LLM chat-completions endpoint, verify the endpoint URL and model name, then tap **Save**. The endpoint field accepts any standard HTTPS `/chat/completions` URL supporting JSON-mode responses. To verify the online path, ask a general question and look for **Online assistant** above the reply.
 
 The key is obscured on screen and stored with the endpoint and model in the app's local SharedPreferences. This is ordinary app-private storage. Save an empty key to remove it. The selected provider receives the bearer key and the current transcript, which may contain a spoken contact name. The request omits the address book, phone numbers from saved contacts, and previous turns. TapCall keeps the displayed transcript in memory and does not log credentials, request bodies, or provider errors.
 

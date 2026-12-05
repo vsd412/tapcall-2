@@ -66,7 +66,7 @@ class _VoiceSettingsState extends State<VoiceSettings> {
             obscureText: true,
             enableSuggestions: false,
             autocorrect: false,
-            decoration: const InputDecoration(labelText: 'DeepSeek API Key'),
+            decoration: const InputDecoration(labelText: 'LLM API Key'),
           ),
           TextFormField(
             controller: url,
