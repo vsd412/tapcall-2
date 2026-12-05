@@ -713,7 +713,7 @@
           <h3>⏳ Pending Team Hardware &amp; Field Checks</h3>
           <ul class="check-list">
             <li><span class="tag wait">HARDWARE</span><span><strong>ESP32-S3 Call Stand End-to-End:</strong> Waiting for assembled physical board to verify live BLE auto-reconnect, volume knob, PIR motion wake, and physical Answer/End keys.</span></li>
-            <li><span class="tag wait">RETEST</span><span><strong>SOS GPS Indoors:</strong> <code>main</code> now pre-warms Android 12+ Fused location while Home is visible; needs a quick retest on the Redmi phone indoors &amp; outdoors.</span></li>
+            <li><span class="tag wait">RETEST</span><span><strong>SOS GPS Indoors:</strong> <code>main</code> now pre-warms Android 12+ Fused location while Home is visible; needs a quick retest on a physical Android phone indoors &amp; outdoors.</span></li>
             <li><span class="tag wait">PLATFORM</span><span><strong>SOS WhatsApp Text:</strong> Background SMS sends automatically; WhatsApp SOS saves a ready-to-send draft in SOS history so it never interrupts the simultaneous video call.</span></li>
             <li><span class="tag exp">AUDIT</span><span>Full engineering audit saved on <a href="https://github.com/vsd412/tapcall-2/blob/experimental/code-audit-report/AUDIT_REPORT.md" target="_blank" rel="noopener" style="text-decoration:underline;color:var(--accent);">experimental/code-audit-report</a>.</span></li>
           </ul>
@@ -790,7 +790,7 @@
         cat: 'ai',
         tests: '30/30 tests',
         doc: 'EXPERIMENTAL_VOICE_AI.md',
-        desc: 'Hands-free natural language control via Android SpeechRecognizer + OpenAI-compatible LLM JSON intent routing (call, time, weather, SOS, chat) with trilingual offline fallback.'
+        desc: 'Hands-free natural language control via Android SpeechRecognizer + cloud LLM JSON intent routing (call, time, weather, SOS, chat) with trilingual offline fallback.'
       },
       {
         name: 'experimental/dual-fall-detection',
@@ -802,11 +802,11 @@
       },
       {
         name: 'experimental/smartwatch-companion',
-        title: 'Smartwatch Companion (Huawei Ready)',
+        title: 'Smartwatch Companion',
         cat: 'companion',
         tests: '24/24 tests',
         doc: 'EXPERIMENTAL_SMARTWATCH.md',
-        desc: 'Zero-SDK-approval wrist controls via Android Notification Actions synced through Huawei Health: "I\'m OK" check-in, "Ring Phone" finder chime, and opt-in SOS.'
+        desc: 'Zero-SDK-approval wrist controls via standard Android Notification Actions synced to paired smartwatches: "I\'m OK" check-in, "Ring Phone" finder chime, and opt-in SOS.'
       },
       {
         name: 'experimental/caregiver-web-dashboard',
