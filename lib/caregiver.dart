@@ -382,20 +382,6 @@ class _Options extends State<CaregiverOptions> {
                 ),
                 CheckboxListTile(
                   title: Text(
-                    pick('WhatsApp message', 'WhatsApp 訊息', 'WhatsApp 消息'),
-                  ),
-                  subtitle: Text(
-                    pick(
-                      'Save a draft in SOS history. After the call, open it and tap Send in WhatsApp.',
-                      '將草稿儲存在 SOS 紀錄。通話後開啟草稿，再於 WhatsApp 按傳送。',
-                      '将草稿保存在 SOS 记录。通话后打开草稿，再在 WhatsApp 中点发送。',
-                    ),
-                  ),
-                  value: p.getBool('whatsappSos') ?? false,
-                  onChanged: (v) => savePreference('whatsappSos', v == true),
-                ),
-                CheckboxListTile(
-                  title: Text(
                     pick(
                       'Include phone location coordinates',
                       '附帶手機位置座標',

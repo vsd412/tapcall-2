@@ -38,7 +38,8 @@ class Home extends StatefulWidget {
 
 enum _Choice { lookup, chat }
 
-class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
+class _HomeState extends State<Home>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final handoff =
       AnimationController(
         vsync: this,
@@ -55,6 +56,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
     board.onMotion = () => hardware('wake', null);
     load();
@@ -67,10 +69,50 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     falls?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    warmTimer?.cancel();
     handoff.dispose();
     retry?.cancel();
     board.close();
     super.dispose();
+  }
+
+  Timer? warmTimer;
+  static const warmInterval = Duration(minutes: 2);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    scheduleWarm();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    scheduleWarm();
+  }
+
+  void scheduleWarm() {
+    if (warmTimer?.isActive == true) return;
+    if (!mounted ||
+        items == null ||
+        managing ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        preferences.value?.getBool('sosLocation') != true) {
+      return;
+    }
+    unawaited(warmLocation());
+    warmTimer = Timer(warmInterval, scheduleWarm);
+  }
+
+  Future<void> warmLocation() async {
+    try {
+      await deviceTools.invokeMethod<void>('warmSosLocation');
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
   }
 
   Timer? retry;
@@ -129,7 +171,16 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       connected = false;
       page = 0;
     });
+    armBoardRetry();
+  }
+
+  void armBoardRetry() {
     retry?.cancel();
+    if (!mounted ||
+        connected ||
+        (preferences.value?.getString('board') ?? '').isEmpty) {
+      return;
+    }
     retry = Timer(const Duration(seconds: 5), restoreBoard);
   }
 
@@ -199,7 +250,10 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     } catch (_) {
       if (mounted) notice(w.boardError);
     } finally {
-      if (mounted) setState(() => working = false);
+      if (mounted) {
+        setState(() => working = false);
+        armBoardRetry();
+      }
     }
   }
 
@@ -350,6 +404,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         falls ??= FallMonitor(preferences.value!, showFall);
         falls!.refresh();
         final history = FallHistory(preferences.value!);
+        scheduleWarm();
         restoreBoard();
         if (preferences.value!.containsKey(FallHistory.key)) {
           await history.prune();
@@ -477,32 +532,19 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   final launchClock = Stopwatch()..start();
   int? acceptedAt;
 
-  int? lastSmsAt;
-  String? lastSmsNumber;
+  final pendingSms = <String>{};
 
   Future<void> recordSos(String? number) async {
     final p = preferences.value!;
-    final text =
-        p.getString('smsMessage')?.trim() ?? Words(context).defaultSosMessage;
-    final draft = number != null && p.getBool('whatsappSos') == true;
-    final entry = SosEntry(
-      DateTime.now(),
-      number: draft ? number : null,
-      draft: draft ? text : null,
-    );
+    final w = Words(context);
+    final text = p.getString('smsMessage')?.trim() ?? w.defaultSosMessage;
+    final entry = SosEntry(DateTime.now());
     final history = SosHistory(p);
-    final now = launchClock.elapsedMilliseconds;
     final send =
         number != null &&
         p.getBool('smsEnabled') == true &&
         text.isNotEmpty &&
-        (lastSmsNumber != number ||
-            lastSmsAt == null ||
-            now - lastSmsAt! >= 30000);
-    if (send) {
-      lastSmsNumber = number;
-      lastSmsAt = now;
-    }
+        pendingSms.add(number);
     Future<void> persist(Future<bool> write) async {
       try {
         if (!await write) throw StateError('History write failed');
@@ -513,35 +555,48 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     }
 
     unawaited(persist(history.add(entry)));
-    String? coordinates;
-    if (p.getBool('sosLocation') == true) {
+    Future<String?> location() async {
       try {
-        coordinates = formatCoordinates(
+        return formatCoordinates(
           await deviceTools
-              .invokeListMethod<num>('sosLocation')
-              .timeout(const Duration(seconds: 2), onTimeout: () => null),
+              .invokeListMethod<num>('sosLocation', {'cacheOnly': false})
+              .timeout(const Duration(seconds: 3), onTimeout: () => null),
         );
       } on PlatformException {
-        coordinates = null;
+        return null;
       } on MissingPluginException {
-        coordinates = null;
-      }
-      if (coordinates != null) {
-        unawaited(persist(history.locate(entry, coordinates)));
+        return null;
       }
     }
-    if (!send) return;
+
+    final share = p.getBool('sosLocation') == true;
+    final coordinates = share ? await location() : null;
+    if (send) {
+      unawaited(submitSosSms(number, sosMessage(text, coordinates, words: w)));
+    }
+    if (coordinates != null) await persist(history.locate(entry, coordinates));
+  }
+
+  Future<void> submitSosSms(String number, String text) async {
     try {
-      await deviceTools.invokeMethod('sendSosSms', {
+      await deviceTools.invokeMethod<void>('sendSosSms', {
         'number': number,
-        'message': sosMessage(text, coordinates),
+        'message': text,
       });
     } on PlatformException {
       if (mounted) {
-        message(Words(context).pick('SMS unavailable.', '無法傳送短訊。', '无法发送短信。'));
+        notice(
+          Words(context).pick(
+            'SMS failed. You can retry SOS.',
+            '短訊傳送失敗，可重試緊急求助。',
+            '短信发送失败，可重试紧急求助。',
+          ),
+        );
       }
     } on MissingPluginException {
-      return;
+      if (mounted) notice(Words(context).error);
+    } finally {
+      pendingSms.remove(number);
     }
   }
 
@@ -702,6 +757,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
         managing = false;
       }
     });
+    scheduleWarm();
   }
 
   Widget settingsBody(Words w) {

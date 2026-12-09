@@ -14,9 +14,17 @@ final class UtilityItem extends HomeItem {
   final Utility action;
 }
 
-final class Person extends HomeItem {
-  const Person(this.name, this.number, [this.photo]);
+enum AvatarShape { circle, roundedSquare }
 
+final class Person extends HomeItem {
+  const Person(
+    this.name,
+    this.number, [
+    this.photo,
+    this.avatarShape = AvatarShape.circle,
+  ]);
+
+  final AvatarShape avatarShape;
   final Uint8List? photo;
 
   final String name;
@@ -50,6 +58,9 @@ class ContactBook {
         data['name'] as String,
         data['number'] as String,
         image == null ? null : base64Decode(image),
+        data['avatarShape'] == 'roundedSquare'
+            ? AvatarShape.roundedSquare
+            : AvatarShape.circle,
       );
     }).toList();
     if (legacy != null) await write(items);
@@ -63,6 +74,7 @@ class ContactBook {
         jsonEncode(switch (item) {
           Person() => {
             'name': item.name,
+            'avatarShape': item.avatarShape.name,
             'number': item.number,
             if (item.photo != null) 'photo': base64Encode(item.photo!),
           },

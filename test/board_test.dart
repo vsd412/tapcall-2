@@ -13,10 +13,10 @@ class FakeBoard extends TapBoard {
   late void Function(int) press;
   late void Function() loseConnection;
 
+  List<BluetoothDevice> devices = [BluetoothDevice.fromId('test')];
+
   @override
-  Future<List<BluetoothDevice>> scan() async => [
-    BluetoothDevice.fromId('test'),
-  ];
+  Future<List<BluetoothDevice>> scan() async => devices;
 
   @override
   Future<void> connect(
@@ -60,6 +60,50 @@ void main() {
       expect(boardButton(text.codeUnits), isNull);
     }
   });
+
+  for (final cancelPicker in [false, true]) {
+    testWidgets(
+      'abandoned pairing reconnects saved stand (picker: $cancelPicker)',
+      (t) async {
+        SharedPreferences.setMockInitialValues({
+          'lock': false,
+          'board': 'saved',
+        });
+        final board = FakeBoard();
+        board.devices = cancelPicker
+            ? [BluetoothDevice.fromId('a'), BluetoothDevice.fromId('b')]
+            : [];
+        await t.pumpWidget(
+          MaterialApp(
+            home: Home(
+              book: ContactBook(),
+              provider: RecordingCalls(),
+              board: board,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(board.connectedIds, ['saved']);
+        board.loseConnection();
+        await t.pump();
+        await t.tap(find.byTooltip('Settings'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Call Stand & Call Controls'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Connect Call Stand'));
+        await t.pumpAndSettle();
+        if (cancelPicker) {
+          await t.pump(const Duration(seconds: 6));
+          expect(board.connectedIds, ['saved']);
+          await t.tapAt(const Offset(3, 3));
+          await t.pumpAndSettle();
+        }
+        await t.pump(const Duration(seconds: 5));
+        await t.pump();
+        expect(board.connectedIds, ['saved', 'saved']);
+      },
+    );
+  }
 
   testWidgets(
     'board keys follow the visible page and ignore unavailable slots and rapid taps',

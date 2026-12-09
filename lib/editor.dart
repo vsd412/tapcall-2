@@ -1,13 +1,17 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'avatar.dart';
 import 'contacts.dart';
+import 'photo_cropper.dart';
 import 'words.dart';
 
 class ContactEditor extends StatefulWidget {
-  const ContactEditor({super.key, this.person});
+  const ContactEditor({super.key, this.person, this.picker});
   final Person? person;
+  final ImagePicker? picker;
   @override
   State<ContactEditor> createState() => _ContactEditorState();
 }
@@ -19,34 +23,39 @@ class _ContactEditorState extends State<ContactEditor> {
   );
   late Uint8List? photo = widget.person?.photo;
   bool invalid = false;
-  bool picking = false;
+  bool busy = false;
+  late AvatarShape shape = widget.person?.avatarShape ?? AvatarShape.circle;
 
   Future<void> choosePhoto() async {
-    setState(() => picking = true);
+    if (busy) return;
+    setState(() => busy = true);
     try {
-      final file = await ImagePicker().pickImage(
+      final file = await (widget.picker ?? ImagePicker()).pickImage(
         source: ImageSource.gallery,
-        maxWidth: 192,
-        maxHeight: 192,
+        maxWidth: 1200,
+        maxHeight: 1200,
         requestFullMetadata: false,
       );
       if (file == null) return;
-      // Store only a small thumbnail. An editor cancellation discards it.
-      final codec = await ui.instantiateImageCodec(
-        await file.readAsBytes(),
-        targetWidth: 96,
-        allowUpscaling: false,
-      );
-      final frame = await codec.getNextFrame();
+      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
       try {
-        final bytes = await frame.image.toByteData(
-          format: ui.ImageByteFormat.png,
+        final frame = await codec.getNextFrame();
+        if (!mounted) {
+          frame.image.dispose();
+          return;
+        }
+        final route = MaterialPageRoute<CropResult>(
+          builder: (_) => PhotoCropperPage(frame.image, shape),
         );
-        if (mounted && bytes != null) {
-          setState(() => photo = bytes.buffer.asUint8List());
+        final result = await Navigator.push(context, route);
+        unawaited(route.completed.whenComplete(frame.image.dispose));
+        if (result != null && mounted) {
+          setState(() {
+            photo = result.bytes;
+            shape = result.shape;
+          });
         }
       } finally {
-        frame.image.dispose();
         codec.dispose();
       }
     } catch (_) {
@@ -56,7 +65,7 @@ class _ContactEditorState extends State<ContactEditor> {
         ).showSnackBar(SnackBar(content: Text(Words(context).error)));
       }
     } finally {
-      if (mounted) setState(() => picking = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -68,12 +77,13 @@ class _ContactEditorState extends State<ContactEditor> {
   }
 
   void save() {
+    if (busy) return;
     final digits = Person.parseNumber(number.text);
     if (name.text.trim().isEmpty || digits == null) {
       setState(() => invalid = true);
       return;
     }
-    Navigator.pop(context, Person(name.text.trim(), digits, photo));
+    Navigator.pop(context, Person(name.text.trim(), digits, photo, shape));
   }
 
   @override
@@ -85,34 +95,63 @@ class _ContactEditorState extends State<ContactEditor> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (photo != null)
-                  ClipOval(
-                    child: Image.memory(
-                      photo!,
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.cover,
+            Center(
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: name,
+                builder: (_, value, _) {
+                  final initial = value.text.trim().characters;
+                  return clipAvatar(
+                    shape,
+                    88,
+                    SizedBox.square(
+                      dimension: 88,
+                      child: photo != null
+                          ? Image.memory(photo!, fit: BoxFit.cover)
+                          : ColoredBox(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.secondaryContainer,
+                              child: Center(
+                                child: initial.isEmpty
+                                    ? const Icon(Icons.person_outline, size: 42)
+                                    : Text(
+                                        initial.first,
+                                        style: const TextStyle(fontSize: 32),
+                                      ),
+                              ),
+                            ),
                     ),
-                  ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: AvatarShapeSelector(
+                shape,
+                busy ? null : (s) => setState(() => shape = s),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
                 OutlinedButton.icon(
-                  onPressed: picking ? null : choosePhoto,
+                  onPressed: busy ? null : choosePhoto,
                   icon: const Icon(Icons.add_a_photo_outlined),
                   label: Text(w.photo),
                 ),
                 if (photo != null)
-                  IconButton(
-                    tooltip: w.clearPhoto,
-                    onPressed: () => setState(() => photo = null),
-                    icon: const Icon(Icons.close),
+                  TextButton(
+                    onPressed: busy ? null : () => setState(() => photo = null),
+                    child: Text(w.clearPhoto),
                   ),
               ],
             ),
             const SizedBox(height: 20),
             TextField(
+              readOnly: busy,
               controller: name,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.next,
@@ -123,6 +162,7 @@ class _ContactEditorState extends State<ContactEditor> {
             ),
             const SizedBox(height: 20),
             TextField(
+              readOnly: busy,
               controller: number,
               keyboardType: TextInputType.phone,
               decoration: InputDecoration(
@@ -142,7 +182,7 @@ class _ContactEditorState extends State<ContactEditor> {
               ),
             const SizedBox(height: 32),
             FilledButton(
-              onPressed: picking ? null : save,
+              onPressed: busy ? null : save,
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(56),
               ),
