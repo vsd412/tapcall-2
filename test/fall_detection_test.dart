@@ -18,7 +18,7 @@ void main() {
   test('both deterministic fall sequences exceed even low sensitivity', () {
     for (final mode in FallMode.values) {
       final r = classifier.simulate(mode);
-      expect(r.features, hasLength(5));
+      expect(r.features, hasLength(mode == FallMode.carried ? 8 : 5));
       expect(r.score, inInclusiveRange(FallSensitivity.low.threshold, 1));
       expect(classifier.simulate(mode).score, r.score);
     }
@@ -30,20 +30,46 @@ void main() {
         final g = sit
             ? 1 + .3 * math.exp(-math.pow(i - 20, 2) / 10)
             : 1 + .22 * math.sin(i * .4);
-        return (
-          ax: g * math.sin(angle),
-          ay: 0.0,
-          az: g * math.cos(angle),
-          gx: .3,
-          gy: .1,
-          gz: .2,
-        );
+        return (ax: g * math.sin(angle), ay: 0.0, az: g * math.cos(angle));
       });
       expect(
         classifier.carried(samples).score,
         lessThan(FallSensitivity.high.threshold),
       );
     }
+  });
+  test('model v2 shares the native binary64 reference score', () {
+    final r = classifier.carried(
+      List.generate(
+        150,
+        (i) => (
+          ax: i > 65 ? 1.0 : 0.0,
+          ay: 0.0,
+          az: i > 65
+              ? 0.0
+              : i == 65
+              ? 2.0
+              : i >= 60
+              ? 0.5
+              : 1.0,
+        ),
+      ),
+    );
+    expect(FallModelWeights.version, 2);
+    expect(r.features, [0.5, 2.0, 2.25 / 11, 1.5, 90.0, 0.0, 0.0, 1.0]);
+    expect(
+      (ByteData(8)..setFloat64(0, r.score)).getUint64(0),
+      4603351004776600650,
+    );
+  });
+  test('shadow mode stores a detection silently', () async {
+    SharedPreferences.setMockInitialValues({'fall.shadow': true});
+    final prefs = await SharedPreferences.getInstance();
+    final monitor = FallMonitor(prefs, (_, _) => fail('unexpected alarm'));
+    monitor.simulate(FallMode.carried);
+    expect(FallHistory(prefs).events.single.outcome, 'shadow_detected');
+    expect(monitor.pending, false);
+    monitor.dispose();
   });
   test('standing, walking and low-quality collapses are suppressed', () {
     for (final scene in ['standing', 'walking', 'dark']) {
@@ -117,17 +143,18 @@ void main() {
       final monitor = FallMonitor(prefs, (r, demo) {
         if (!demo) triggered.add(r);
       });
+      expect(monitor.seconds, 30);
       monitor.refresh();
       await t.pump();
       expect(modes, isEmpty);
       await prefs.setBool('fall.enabled', true);
       monitor.refresh();
       await t.pump();
-      expect(modes, ['carried']);
+      expect(modes, isEmpty);
       await prefs.setString('fall.mode', FallMode.standVision.name);
       monitor.refresh();
       await t.pump();
-      expect(modes, ['carried', 'standVision']);
+      expect(modes, ['standVision']);
       void feed(int i) {
         final fallen = i >= 6;
         sink!.success([fallen ? 0.8 : .38, fallen ? 0.55 : 2.4, .96, i * .1]);
@@ -155,7 +182,50 @@ void main() {
       messenger.setMockStreamHandler(channel, null);
     },
   );
-  for (final seconds in [10, 15, 30]) {
+  testWidgets(
+    'cold launch recovers native remaining time and resolves the same ID once',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        'lock': false,
+        'sos': '85223456789',
+      });
+      final book = ContactBook();
+      await book.write([const Person('Test contact', '85223456789')]);
+      final calls = RecordingCalls(), resolved = <Object?>[];
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'pendingFallAlert' && resolved.isEmpty) {
+          return {
+            'id': 'test-event',
+            'remaining': 2400,
+            'score': 0.95,
+            'features': List.filled(8, 0.0),
+          };
+        }
+        if (call.method == 'resolveFallAlert') {
+          resolved.add(call.arguments);
+          return 'resolved';
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(book: book, provider: calls, board: FakeBoard()),
+        ),
+      );
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      expect(find.byType(FallAlert), findsOneWidget);
+      await t.pump(const Duration(seconds: 2));
+      await t.pump(const Duration(milliseconds: 401));
+      await t.pumpAndSettle();
+      expect(resolved, ['test-event']);
+      expect(calls.numbers, ['85223456789']);
+    },
+  );
+  for (final seconds in [15, 30, 45]) {
     testWidgets('timeout fires once at exactly ${seconds}s', (t) async {
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final results = <bool>[];
@@ -177,7 +247,7 @@ void main() {
     });
   }
   testWidgets(
-    'both demos share a cancelable 15s SOS route and stand button 1',
+    'both demos share a cancelable 30s SOS route and stand button 1',
     (t) async {
       const number = '85223456789';
       SharedPreferences.setMockInitialValues({
@@ -192,6 +262,14 @@ void main() {
       Completer<bool>? voiceReply;
       final messenger = t.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(deviceTools, (MethodCall c) async {
+        if (c.method == 'fallCapabilities') {
+          return {
+            'hasGyroscope': false,
+            'accelerometerName': 'Test accelerometer',
+            'hasAccelerometer': true,
+            'accelerometerWakeUp': false,
+          };
+        }
         if (c.method == 'speak') spoken.add(c.arguments['text'] as String);
         if (c.method == 'listenFallCancel') {
           return (voiceReply = Completer<bool>()).future;
@@ -223,6 +301,8 @@ void main() {
       }
 
       await tap('Fall Detection');
+      expect(find.text('Hardware & background readiness'), findsOneWidget);
+      expect(find.text('Not needed — accelerometer-only'), findsOneWidget);
       final h = FallHistory(await SharedPreferences.getInstance());
       for (final action in ['touch', 'stand', 'voice', 'timeout', 'now']) {
         await h.prefs.setBool('fall.voice', action == 'voice');

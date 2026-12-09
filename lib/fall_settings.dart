@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'fall_alert.dart';
@@ -13,6 +14,111 @@ class FallSettings extends StatefulWidget {
 }
 
 class _FallSettingsState extends State<FallSettings> {
+  Timer? refreshTimer;
+  @override
+  void initState() {
+    super.initState();
+    widget.monitor.checkHardware();
+    refreshTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => widget.monitor.checkHardware(),
+    );
+  }
+
+  @override
+  void dispose() {
+    refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Widget readiness(Words w, FallMonitor m) {
+    final c = m.capabilities;
+    String status(String key) => c[key] == null
+        ? '—'
+        : c[key] == true
+        ? w.pick('Ready', '就緒', '就绪')
+        : w.pick('Off', '關閉', '关闭');
+    Widget permission(String label, String key, String method) => ListTile(
+      title: Text(label),
+      subtitle: Text(status(key)),
+      trailing: c[key] == false
+          ? TextButton(
+              onPressed: () async {
+                try {
+                  await FallMonitor.device.invokeMethod(method);
+                } on PlatformException {
+                  return;
+                }
+                await m.checkHardware();
+              },
+              child: Text(w.pick('Settings', '設定', '设置')),
+            )
+          : null,
+    );
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            title: Text(
+              w.pick('Hardware & background readiness', '硬體與背景監測', '硬件与后台监测'),
+            ),
+          ),
+          ListTile(
+            title: Text(w.pick('Accelerometer', '加速度計', '加速度计')),
+            subtitle: Text(
+              [
+                c['hasAccelerometer'] == false
+                    ? w.pick('Unavailable', '不可用', '不可用')
+                    : c['accelerometerName'] ?? '—',
+                if (c['hasAccelerometer'] == true)
+                  c['accelerometerWakeUp'] == true
+                      ? w.pick('Wake-up', '可喚醒', '可唤醒')
+                      : w.pick('Non-wake-up', '不可喚醒', '不可唤醒'),
+                '${w.pick("Wake lock", "喚醒鎖", "唤醒锁")} · ${status("usingWakeLock")}',
+              ].join(' · '),
+            ),
+          ),
+          ListTile(
+            title: Text(w.pick('Gyroscope', '陀螺儀', '陀螺仪')),
+            subtitle: Text(
+              c['hasGyroscope'] == false
+                  ? w.pick(
+                      'Not needed — accelerometer-only',
+                      '僅需加速度計',
+                      '仅需加速度计',
+                    )
+                  : status('hasGyroscope'),
+            ),
+          ),
+          permission(
+            w.pick('Notifications', '通知', '通知'),
+            'notificationsGranted',
+            'requestNotifications',
+          ),
+          permission(
+            w.pick('Full-screen lock alert', '鎖定畫面全螢幕警示', '锁屏全屏提醒'),
+            'canUseFullScreenIntent',
+            'openFullScreenIntentSettings',
+          ),
+          permission(
+            w.pick('Battery optimization exemption', '電池最佳化豁免', '电池优化豁免'),
+            'ignoringBatteryOptimizations',
+            'requestIgnoreBatteryOptimizations',
+          ),
+          if (m.enabled && m.mode == FallMode.carried)
+            ListTile(
+              title: Text(
+                '${(c["liveG"] as num?)?.toStringAsFixed(2) ?? "—"} g · ${w.pick("Samples", "樣本", "样本")} ${c["sampleCount"] ?? 0} · ${w.pick("Gaps", "中斷", "中断")} ${c["gapCount"] ?? 0}',
+              ),
+              subtitle: Text(
+                '${w.pick("Score", "分數", "分数")} · ${(c["lastScore"] as num?)?.toStringAsFixed(3) ?? "—"} · ${status("serviceRunning")}',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   bool saving = false;
   Future<void> change(String key, Object value) async {
     final m = widget.monitor;
@@ -44,7 +150,11 @@ class _FallSettingsState extends State<FallSettings> {
         _ => false,
       };
       if (!ok) throw StateError('save');
-      if (key == 'enabled' || key == 'mode') m.refresh();
+      if (key == 'enabled' || key == 'mode') {
+        m.refresh(arm: true);
+      } else if (key != 'voice') {
+        await m.nativeConfig(update: true);
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -99,6 +209,19 @@ class _FallSettingsState extends State<FallSettings> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            readiness(w, m),
+            SwitchListTile(
+              title: Text(w.pick('Shadow mode', '靜默測試', '静默测试')),
+              subtitle: Text(
+                w.pick(
+                  'Save detections locally without alarms or SOS',
+                  '僅記錄偵測結果，不響鈴或呼救',
+                  '仅记录检测结果，不响铃或呼救',
+                ),
+              ),
+              value: m.shadowMode,
+              onChanged: saving ? null : (v) => change('shadow', v),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(w.pick('Enable fall detection', '開啟跌倒偵測', '开启摔倒检测')),
@@ -133,7 +256,7 @@ class _FallSettingsState extends State<FallSettings> {
             ),
             choices(
               w.pick('Countdown', '倒數', '倒计时'),
-              [10, 15, 30],
+              [15, 30, 45],
               m.seconds,
               (v) => '${v}s',
               (v) => change('seconds', v),
@@ -145,9 +268,9 @@ class _FallSettingsState extends State<FallSettings> {
               ),
               subtitle: Text(
                 w.pick(
-                  "Listen after the prompt using Android's offline recognizer",
-                  "提示後使用 Android 離線語音辨識",
-                  "提示后使用 Android 离线语音识别",
+                  "Listen after the prompt using the offline recognizer",
+                  "提示後使用離線語音辨識",
+                  "提示后使用离线语音识别",
                 ),
               ),
               value: m.prefs.getBool('fall.voice') ?? false,
@@ -172,7 +295,7 @@ class _FallSettingsState extends State<FallSettings> {
                     LinearProgressIndicator(value: r?.score ?? 0),
                     if (r != null)
                       Text(
-                        '${r.mode == FallMode.carried ? w.pick('Free fall / impact / spin / tilt / quiet', '失重／衝擊／轉速／傾角／靜止', '失重／冲击／转速／倾角／静止') : w.pick('Drop / shape / dwell / quiet / quality', '下降／形狀／停留／靜止／品質', '下降／形状／停留／静止／质量')}\n${r.features.map((v) => '${(v * 100).round()}%').join(' · ')}',
+                        '${r.mode == FallMode.carried ? w.pick('Unloading / peak / energy / jerk / tilt / stillness / pre-energy / vertical change', '卸載／峰值／能量／加加速度／傾角／靜止度／前段能量／垂直變化', '卸载／峰值／能量／加加速度／倾角／静止度／前段能量／垂直变化') : w.pick('Drop / shape / dwell / quiet / quality', '下降／形狀／停留／靜止／品質', '下降／形状／停留／静止／质量')}\n${r.features.map((v) => v.toStringAsFixed(2)).join(' · ')}',
                       ),
                     if (m.unavailable)
                       Text(
@@ -191,13 +314,14 @@ class _FallSettingsState extends State<FallSettings> {
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              w.pick(
-                'Demos start the real SOS countdown. Use a test contact.',
-                '示範會啟動真正的緊急呼叫倒數，請使用測試聯絡人。',
-                '演示会启动真正的紧急呼叫倒计时，请使用测试联系人。',
+            if (!m.shadowMode)
+              Text(
+                w.pick(
+                  'Demos start the real SOS countdown. Use a test contact.',
+                  '示範會啟動真正的緊急呼叫倒數，請使用測試聯絡人。',
+                  '演示会启动真正的紧急呼叫倒计时，请使用测试联系人。',
+                ),
               ),
-            ),
             for (final mode in FallMode.values)
               OutlinedButton(
                 onPressed: () => m.simulate(mode),
@@ -231,7 +355,11 @@ class _FallSettingsState extends State<FallSettings> {
             for (final e in events)
               ListTile(
                 title: Text(
-                  '${e.demo ? w.pick("Demo · ", "示範 · ", "演示 · ") : ""}${e.outcome == "canceled" ? w.pick("Canceled", "已取消", "已取消") : w.pick("SOS triggered", "已啟動緊急呼叫", "已启动紧急呼叫")}',
+                  '${e.demo ? w.pick("Demo · ", "示範 · ", "演示 · ") : ""}${e.outcome == "shadow_detected"
+                      ? w.pick("Shadow detection", "靜默偵測", "静默检测")
+                      : e.outcome == "canceled"
+                      ? w.pick("Canceled", "已取消", "已取消")
+                      : w.pick("SOS triggered", "已啟動緊急呼叫", "已启动紧急呼叫")}',
                 ),
                 subtitle: Text(
                   '${modeLabel(w, e.mode)} · ${(e.score * 100).round()}%\n${e.at.toLocal().toString().split(".").first}',

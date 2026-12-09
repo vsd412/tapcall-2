@@ -65,31 +65,157 @@ class FallMonitor extends ChangeNotifier {
     (v) => v.name == prefs.getString('fall.sensitivity'),
     orElse: () => FallSensitivity.balanced,
   );
-  int get seconds => [10, 30].contains(prefs.getInt('fall.seconds'))
+  int get seconds => [15, 30, 45].contains(prefs.getInt('fall.seconds'))
       ? prefs.getInt('fall.seconds')!
-      : 15;
+      : 30;
+  static const device = MethodChannel('tapcall/device');
+  bool get shadowMode => prefs.getBool('fall.shadow') ?? false;
+  String? eventId;
+  Duration? remaining;
+  bool polling = false;
+  Map<dynamic, dynamic> capabilities = {};
+  Future<void> checkHardware() async {
+    try {
+      final data = await device.invokeMapMethod('fallCapabilities');
+      if (_closed || data == null) return;
+      capabilities = data;
+      if (enabled &&
+          mode == FallMode.carried &&
+          data['serviceRunning'] == true &&
+          data['lastFeatures'] is List &&
+          !demoReading &&
+          !pending) {
+        reading = FallReading(
+          mode,
+          data['lastScore'] as double,
+          (data['lastFeatures'] as List).cast<double>(),
+        );
+      }
+      if (enabled && mode == FallMode.carried && data['stopped'] == true) {
+        await prefs.setBool('fall.enabled', false);
+      }
+      if (!_closed) notifyListeners();
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> nativeConfig({bool arm = false, bool update = false}) async {
+    try {
+      if (enabled && mode == FallMode.carried) {
+        await device.invokeMethod(
+          update ? 'updateCarriedFallConfig' : 'startCarriedFallService',
+          {
+            'threshold': sensitivity.threshold,
+            'seconds': seconds,
+            'shadow': shadowMode,
+            'arm': arm,
+          },
+        );
+      } else if (!update) {
+        await device.invokeMethod('stopCarriedFallService');
+      }
+    } on PlatformException {
+      if (!_closed) {
+        unavailable = true;
+        notifyListeners();
+      }
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> pollNative(
+    bool Function() ready,
+    void Function(bool) action,
+  ) async {
+    if (polling || !ready()) return;
+    polling = true;
+    try {
+      final data = await device.invokeMapMethod('pendingFallAlert');
+      if (_closed || !ready()) return;
+      if (data != null) {
+        if (!pending) {
+          eventId = data['id'] as String;
+          remaining = Duration(milliseconds: data['remaining'] as int);
+          pending = true;
+          alert(
+            FallReading(
+              FallMode.carried,
+              data['score'] as double,
+              (data['features'] as List).cast<double>(),
+            ),
+            false,
+          );
+        }
+        if (eventId == data['id'] && data['action'] != null) {
+          action(data['action'] == 'fall.sos');
+        } else if (eventId == data['id'] && data['remaining'] == 0) {
+          action(true);
+        }
+      } else if (!pending) {
+        final raw = await device.invokeMethod<String>('fallShadowEvents');
+        final rows = jsonDecode(raw ?? '[]') as List;
+        if (rows.isEmpty || _closed) return;
+        final history = FallHistory(prefs);
+        for (final row in rows) {
+          final at = DateTime.fromMillisecondsSinceEpoch(row['at'] as int);
+          if (!history.events.any(
+            (e) => e.at == at && e.outcome == 'shadow_detected',
+          )) {
+            if (!await history.add(
+              FallEvent(
+                at,
+                FallMode.carried,
+                (row['score'] as num).toDouble(),
+                'shadow_detected',
+                false,
+              ),
+            )) {
+              return;
+            }
+          }
+        }
+        await device.invokeMethod('fallShadowEvents', [
+          for (final row in rows) row['id'],
+        ]);
+        if (!_closed) notifyListeners();
+      }
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    } finally {
+      polling = false;
+    }
+  }
+
   FallReading? reading;
   bool demoReading = false;
   int _lastPaint = -250;
   bool unavailable = false, pending = false, _closed = false;
   final _clock = Stopwatch()..start();
   Duration? _last;
-  final _imu = <ImuSample>[], _poses = <Posture>[];
+  final _poses = <Posture>[];
   StreamSubscription<dynamic>? _source;
   int _generation = 0;
 
-  void refresh() {
+  void refresh({bool arm = false}) {
     if (_closed) return;
     final generation = ++_generation;
     reading = null;
+    demoReading = false;
     unavailable = false;
     notifyListeners();
     // EventChannel sends cancel and listen over the same FIFO method channel.
     _source?.cancel();
     _source = null;
-    _imu.clear();
+
     _poses.clear();
-    if (!enabled) return;
+    nativeConfig(arm: arm);
+    if (!enabled || mode == FallMode.carried) return;
     _source = const EventChannel('tapcall/fall')
         .receiveBroadcastStream(mode.name)
         .listen(
@@ -105,27 +231,13 @@ class FallMonitor extends ChangeNotifier {
 
   void _sample(List<double> values) {
     if (values.length < 4) {
-      _imu.clear();
       _poses.clear();
       reading = null;
       unavailable = values.isEmpty;
       notifyListeners();
       return;
     }
-    if (mode == FallMode.carried && values.length == 6) {
-      _imu.add((
-        ax: values[0],
-        ay: values[1],
-        az: values[2],
-        gx: values[3],
-        gy: values[4],
-        gz: values[5],
-      ));
-      if (_imu.length > FallNeuralClassifier.imuWindow) _imu.removeAt(0);
-      if (_imu.length == FallNeuralClassifier.imuWindow) {
-        _accept(classifier.carried(_imu), false);
-      }
-    } else if (mode == FallMode.standVision && values.length == 4) {
+    if (mode == FallMode.standVision && values.length == 4) {
       _poses.add((
         y: values[0],
         aspect: values[1],
@@ -155,12 +267,31 @@ class FallMonitor extends ChangeNotifier {
             _clock.elapsed - _last! < const Duration(seconds: 60))) {
       return;
     }
+    if (shadowMode) {
+      _last = _clock.elapsed;
+      FallHistory(prefs)
+          .add(
+            FallEvent(
+              DateTime.now(),
+              result.mode,
+              result.score,
+              'shadow_detected',
+              demo,
+            ),
+          )
+          .then((_) {
+            if (!_closed) notifyListeners();
+          });
+      return;
+    }
     pending = true;
     _last = _clock.elapsed;
     alert(result, demo);
   }
 
   void resolved() {
+    eventId = null;
+    remaining = null;
     pending = false;
     notifyListeners();
   }

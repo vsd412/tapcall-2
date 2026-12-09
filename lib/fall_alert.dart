@@ -21,9 +21,11 @@ class FallAlert extends StatefulWidget {
     required this.seconds,
     required this.finish,
     this.voice = false,
+    this.remaining,
   });
   final FallReading reading;
   final int seconds;
+  final Duration? remaining;
   final bool voice;
   final ValueChanged<bool> finish;
   @override
@@ -40,7 +42,7 @@ class _FallAlertState extends State<FallAlert>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final duration = Duration(seconds: widget.seconds);
+    final duration = widget.remaining ?? Duration(seconds: widget.seconds);
     ring = AnimationController(vsync: this, duration: duration)..forward();
     timer = Timer(duration, () {
       expired = true;
@@ -134,7 +136,7 @@ class _FallAlertState extends State<FallAlert>
                               ),
                               Center(
                                 child: Text(
-                                  '${((1 - ring.value) * widget.seconds).ceil()}',
+                                  '${((1 - ring.value) * (ring.duration!.inMilliseconds / 1000)).ceil()}',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 52,

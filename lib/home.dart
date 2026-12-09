@@ -68,6 +68,7 @@ class _HomeState extends State<Home>
 
   @override
   void dispose() {
+    fallPoll?.cancel();
     falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     warmTimer?.cancel();
@@ -89,6 +90,7 @@ class _HomeState extends State<Home>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     scheduleWarm();
+    if (state == AppLifecycleState.resumed) pollFall();
   }
 
   void scheduleWarm() {
@@ -257,6 +259,14 @@ class _HomeState extends State<Home>
     }
   }
 
+  Timer? fallPoll;
+  void pollFall() => falls?.pollNative(
+    () =>
+        mounted &&
+        !working &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    (sos) => finishFall?.call(sos),
+  );
   FallMonitor? falls;
   void Function(bool)? finishFall;
 
@@ -272,9 +282,24 @@ class _HomeState extends State<Home>
     late final MaterialPageRoute<void> route;
     final at = DateTime.now();
     var done = false;
-    void finish(bool trigger) {
+    void finish(bool trigger) async {
       if (done || !mounted) return;
       done = true;
+      final id = monitor.eventId;
+      if (id != null) {
+        try {
+          final claimed = await FallMonitor.device.invokeMethod<String>(
+            'resolveFallAlert',
+            id,
+          );
+          if (claimed == null || claimed == 'fall.ok') trigger = false;
+          if (claimed == 'fall.sos') trigger = true;
+        } on PlatformException {
+          done = false;
+          return;
+        }
+        if (!mounted) return;
+      }
       finishFall = null;
       if (monitor.prefs.getBool('fall.voice') == true) {
         hardware('stopFallVoice', null);
@@ -310,6 +335,7 @@ class _HomeState extends State<Home>
       builder: (_) => FallAlert(
         reading: reading,
         seconds: monitor.seconds,
+        remaining: monitor.remaining,
         finish: finish,
         voice: monitor.prefs.getBool("fall.voice") ?? false,
       ),
@@ -403,6 +429,13 @@ class _HomeState extends State<Home>
         });
         falls ??= FallMonitor(preferences.value!, showFall);
         falls!.refresh();
+        pollFall();
+        fallPoll ??= Timer.periodic(const Duration(seconds: 1), (_) {
+          final monitor = falls;
+          if (monitor != null && (monitor.enabled || monitor.pending)) {
+            pollFall();
+          }
+        });
         final history = FallHistory(preferences.value!);
         scheduleWarm();
         restoreBoard();

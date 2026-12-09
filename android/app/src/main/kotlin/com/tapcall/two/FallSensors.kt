@@ -17,15 +17,11 @@ import io.flutter.plugin.common.EventChannel
 import kotlin.math.*
 
 /** Foreground-only acquisition. Flutter receives scalar measurements only. */
-class FallSensors(private val activity: Activity) : EventChannel.StreamHandler, SensorEventListener {
-    private val sensors = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+class FallSensors(private val activity: Activity) : EventChannel.StreamHandler {
     private var sink: EventChannel.EventSink? = null
     private var mode: String? = null
     private var resumed = false
     private var generation = 0
-    private var gyro = FloatArray(3)
-    private var gyroTime = 0L
-    private var lastSample = 0L
     private var camera: CameraDevice? = null
     private var reader: ImageReader? = null
 
@@ -47,13 +43,10 @@ class FallSensors(private val activity: Activity) : EventChannel.StreamHandler, 
 
     private fun stop() {
         generation++
-        sensors.unregisterListener(this)
         camera?.close()
         reader?.close()
         camera = null
         reader = null
-        gyroTime = 0
-        lastSample = 0
     }
 
     private fun unavailable() {
@@ -66,29 +59,8 @@ class FallSensors(private val activity: Activity) : EventChannel.StreamHandler, 
         stop()
         sink?.success(listOf(-1.0)) // reset windows across interruptions
         try {
-            if (mode == "carried") {
-                for (type in listOf(Sensor.TYPE_GYROSCOPE, Sensor.TYPE_ACCELEROMETER)) {
-                    val sensor = sensors.getDefaultSensor(type)
-                    if (sensor == null || !sensors.registerListener(this, sensor, 20000)) {
-                        unavailable()
-                        return
-                    }
-                }
-            } else startCamera()
+            if (mode == "standVision") startCamera()
         } catch (_: Exception) { unavailable() }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-    override fun onSensorChanged(e: SensorEvent) {
-        if (e.sensor.type == Sensor.TYPE_GYROSCOPE) {
-            gyro = e.values.copyOf(3)
-            gyroTime = e.timestamp
-        } else if (abs(e.timestamp - gyroTime) < 120000000 && e.timestamp-lastSample >= 35000000) {
-            if (e.timestamp-lastSample > 180000000) sink?.success(listOf(-1.0))
-            lastSample = e.timestamp
-            sink?.success(e.values.take(3).map { it.toDouble()/SensorManager.GRAVITY_EARTH } +
-                gyro.map { it.toDouble() })
-        }
     }
 
     private fun startCamera() {
