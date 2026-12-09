@@ -31,7 +31,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 5. **Call Stand & Call Controls:** Pair, reconnect, or forget the Bluetooth Call Stand, with a quick link to the Permissions page.
 6. **SOS Emergency:**
    - Choose an SOS contact and customize the emergency text message.
-   - Delivery checkboxes for **SMS** (automatic background send) and **WhatsApp draft** (saved without interrupting the simultaneous video call, ready to open and send from SOS history).
+   - Delivery checkbox for **SMS** (automatic background send without interrupting the simultaneous video call).
    - Optional **phone location coordinates** checkbox (appends latitude/longitude and a tappable Google Maps link).
    - **SOS History Log** recording timestamp and location for each trigger, with configurable auto-clear retention (**7 days**, **30 days** [default], **90 days**, or **Never**) plus a confirmed **Clear now** action.
 7. **Permissions:** Centralized live status view and quick setup shortcuts for Contacts, Phone Calls, SMS, Location, Bluetooth / Nearby Devices, and optional Android Accessibility services.
@@ -54,7 +54,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 ### 3. SOS Call & Messaging
 - Triggering SOS immediately launches the WhatsApp video call to the configured SOS contact.
-- In parallel—without ever blocking or delaying the call—TapCall fetches the device's location (up to a 2-second timeout) if enabled, submits the preset **SMS** via Android's `SmsManager` (with 30-second duplicate suppression), saves a **WhatsApp message draft** if enabled, and logs the timestamp and coordinates in **SOS History**.
+- In parallel—without ever blocking or delaying the call—TapCall fetches the device's location (up to a 2.5-second live timeout, instant on cache hit) if enabled, submits the preset **SMS** via Android's `SmsManager`, and logs the timestamp and coordinates in **SOS History**.
 
 ---
 

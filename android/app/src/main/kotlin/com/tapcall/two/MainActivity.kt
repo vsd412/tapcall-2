@@ -83,19 +83,6 @@ class MainActivity : FlutterActivity() {
                 }
                 "warmSosLocation" -> if (resumed) sosLocation.value.request(reply, warm = true) else reply.success(null)
                 "sosLocation" -> sosLocation.value.request(reply, cacheOnly = call.argument<Boolean>("cacheOnly") == true)
-                "openSosDraft" -> {
-                    val number = call.argument<String>("number").orEmpty()
-                    val message = call.argument<String>("message").orEmpty()
-                    val uri = Uri.Builder().scheme("https").authority("wa.me").appendPath(number)
-                        .appendQueryParameter("text", message).build()
-                    reply.success(resumed && Regex("[1-9][0-9]{5,14}").matches(number) &&
-                        clients.any { client ->
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(client))
-                                true
-                            } catch (_: ActivityNotFoundException) { false }
-                        })
-                }
                 "sendSosSms" -> {
                     SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty()) { submitted ->
                         if (submitted) reply.success(null) else reply.error("sms_failed", "SMS submission failed", null)

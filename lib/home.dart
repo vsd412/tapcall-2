@@ -441,14 +441,9 @@ class _HomeState extends State<Home>
 
   Future<void> recordSos(String? number) async {
     final p = preferences.value!;
-    final text =
-        p.getString('smsMessage')?.trim() ?? Words(context).defaultSosMessage;
-    final draft = number != null && p.getBool('whatsappSos') == true;
-    final entry = SosEntry(
-      DateTime.now(),
-      number: draft ? number : null,
-      draft: draft ? text : null,
-    );
+    final w = Words(context);
+    final text = p.getString('smsMessage')?.trim() ?? w.defaultSosMessage;
+    final entry = SosEntry(DateTime.now());
     final history = SosHistory(p);
     final send =
         number != null &&
@@ -465,17 +460,12 @@ class _HomeState extends State<Home>
     }
 
     unawaited(persist(history.add(entry)));
-    Future<String?> location({required bool cacheOnly}) async {
+    Future<String?> location() async {
       try {
         return formatCoordinates(
           await deviceTools
-              .invokeListMethod<num>('sosLocation', {'cacheOnly': cacheOnly})
-              .timeout(
-                cacheOnly
-                    ? const Duration(milliseconds: 200)
-                    : const Duration(seconds: 2),
-                onTimeout: () => null,
-              ),
+              .invokeListMethod<num>('sosLocation', {'cacheOnly': false})
+              .timeout(const Duration(seconds: 3), onTimeout: () => null),
         );
       } on PlatformException {
         return null;
@@ -485,12 +475,9 @@ class _HomeState extends State<Home>
     }
 
     final share = p.getBool('sosLocation') == true;
-    String? coordinates = share ? await location(cacheOnly: send) : null;
+    final coordinates = share ? await location() : null;
     if (send) {
-      unawaited(submitSosSms(number, sosMessage(text, coordinates)));
-      if (share && coordinates == null) {
-        coordinates = await location(cacheOnly: false);
-      }
+      unawaited(submitSosSms(number, sosMessage(text, coordinates, words: w)));
     }
     if (coordinates != null) await persist(history.locate(entry, coordinates));
   }

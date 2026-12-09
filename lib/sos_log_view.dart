@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
-import 'caregiver.dart' show deviceTools;
 import 'preferences.dart';
 import 'sos_history.dart';
 import 'words.dart';
@@ -28,9 +26,9 @@ class _SosLogViewState extends State<SosLogView> {
         title: Text(w.pick('Clear SOS history?', '清空 SOS 紀錄？', '清空 SOS 记录？')),
         content: Text(
           w.pick(
-            'All entries and message drafts will be deleted.',
-            '所有紀錄和訊息草稿將被刪除。',
-            '所有记录和消息草稿将被删除。',
+            'All SOS history entries will be deleted.',
+            '所有 SOS 紀錄將被刪除。',
+            '所有 SOS 记录将被删除。',
           ),
         ),
         actions: [
@@ -48,23 +46,6 @@ class _SosLogViewState extends State<SosLogView> {
     if (confirmed == true) {
       await history.clear();
       if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> openDraft(SosEntry entry) async {
-    try {
-      final opened = await deviceTools.invokeMethod<bool>('openSosDraft', {
-        'number': entry.number,
-        'message': sosMessage(entry.draft!, entry.coordinates),
-      });
-      if (opened == true) return;
-    } on PlatformException {
-      // The caregiver can retry from this entry.
-    }
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(Words(context).error)));
     }
   }
 
@@ -113,25 +94,9 @@ class _SosLogViewState extends State<SosLogView> {
             title: Text(
               '${l10n.formatShortDate(entry.time)} · ${TimeOfDay.fromDateTime(entry.time).format(context)}',
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry.coordinates ??
-                      pick('Location unavailable', '無法取得位置', '位置不可用'),
-                ),
-                if (entry.draft != null)
-                  TextButton(
-                    onPressed: () => openDraft(entry),
-                    child: Text(
-                      pick(
-                        'Open WhatsApp draft',
-                        '開啟 WhatsApp 草稿',
-                        '打开 WhatsApp 草稿',
-                      ),
-                    ),
-                  ),
-              ],
+            subtitle: Text(
+              entry.coordinates ??
+                  pick('Location unavailable', '無法取得位置', '位置不可用'),
             ),
           ),
       ],

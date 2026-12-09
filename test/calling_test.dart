@@ -108,14 +108,14 @@ void main() {
   );
 
   testWidgets(
-    'SOS starts video before location resolves and saves a WhatsApp draft without opening chat',
+    'SOS starts video before location resolves and includes live fix in SMS and history',
     (t) async {
       final calls = await start(t, sos: true);
       calls.outcome = CallOutcome.opened;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('sos', '85223456789');
       await prefs.setString('smsMessage', 'Help');
-      for (final key in ['smsEnabled', 'sosLocation', 'whatsappSos']) {
+      for (final key in ['smsEnabled', 'sosLocation']) {
         await prefs.setBool(key, true);
       }
       final fix = Completer<List<double>>();
@@ -133,23 +133,27 @@ void main() {
       expect(calls.videoRequests, ['85223456789']);
       expect(find.text('Connecting…'), findsOneWidget);
       expect(commands.where((c) => c.method == 'sendSosSms'), isEmpty);
+      expect(
+        commands
+            .where((c) => c.method == 'sosLocation')
+            .map((c) => c.arguments['cacheOnly']),
+        [false],
+      );
       fix.complete([22.5, 114]);
       await t.pumpAndSettle();
       final entry = SosHistory(prefs).entries().single;
       expect(entry.coordinates, '22.50000,114.00000');
-      expect(entry.draft, 'Help');
       expect(
         commands
             .singleWhere((c) => c.method == 'sendSosSms')
             .arguments['message'],
         sosMessage('Help', entry.coordinates),
       );
-      expect(commands.where((c) => c.method == 'openSosDraft'), isEmpty);
       expect(calls.chats, isEmpty);
     },
   );
 
-  testWidgets('cache miss sends SMS while a live history fix is pending', (
+  testWidgets('SOS still sends plain-text SMS when location is unavailable', (
     t,
   ) async {
     final calls = await start(t, sos: true);
@@ -159,21 +163,16 @@ void main() {
     await prefs.setString('smsMessage', 'Help');
     await prefs.setBool('smsEnabled', true);
     await prefs.setBool('sosLocation', true);
-    final live = Completer<List<double>>();
     final commands = <MethodCall>[];
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(deviceTools, (call) async {
       commands.add(call);
-      if (call.method == 'sosLocation' &&
-          call.arguments['cacheOnly'] == false) {
-        return live.future;
-      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
     await t.tap(find.text('SOS'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(calls.videoRequests, ['85223456789']);
     expect(
       commands
@@ -181,18 +180,7 @@ void main() {
           .arguments['message'],
       'Help',
     );
-    expect(
-      commands
-          .where((c) => c.method == 'sosLocation')
-          .map((c) => c.arguments['cacheOnly']),
-      [true, false],
-    );
-    live.complete([22.5, 114]);
-    await t.pumpAndSettle();
-    expect(
-      SosHistory(prefs).entries().single.coordinates,
-      '22.50000,114.00000',
-    );
+    expect(SosHistory(prefs).entries().single.coordinates, isNull);
   });
 
   testWidgets(

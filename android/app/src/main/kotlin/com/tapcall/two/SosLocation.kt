@@ -94,7 +94,7 @@ class SosLocation(private val context: Context) {
                 } else if (!warm && replies.size == 1) {
                     // An SOS joining foreground pre-warm has a shorter deadline.
                     handler.removeCallbacks(timeout)
-                    handler.postDelayed(timeout, 1800)
+                    handler.postDelayed(timeout, 2500L)
                 }
                 return@post
             }
@@ -120,7 +120,7 @@ class SosLocation(private val context: Context) {
     }
 
     private fun startLive(providers: List<String>, level: String, warm: Boolean, start: Long) {
-        handler.postDelayed(timeout, if (warm) 10_000L else 1800L)
+        handler.postDelayed(timeout, if (warm) 10_000L else 2500L)
         for (provider in providers) {
             val token = CancellationSignal()
             signals.add(token)
