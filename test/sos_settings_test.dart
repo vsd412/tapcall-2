@@ -7,14 +7,31 @@ import 'package:tapcall_two/permissions.dart';
 import 'package:tapcall_two/preferences.dart';
 import 'package:tapcall_two/sos_history.dart';
 import 'package:tapcall_two/sos_log_view.dart';
+import 'package:tapcall_two/words.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('SOS coordinates produce a tappable maps link only for a valid fix', () {
+  test('SOS coordinates produce localized labels and a tappable maps link', () {
     final coordinates = formatCoordinates([22.123456, -0.5]);
     expect(
       sosMessage('Help', coordinates),
-      'Help\n22.12346,-0.50000\nhttps://maps.google.com/?q=22.12346,-0.50000',
+      'Help\nCurrent location: 22.12346,-0.50000\nView on map: https://maps.google.com/?q=22.12346,-0.50000',
+    );
+    expect(
+      sosMessage(
+        '我需要帮助，请给我打电话。',
+        coordinates,
+        words: const Words.forLocale(Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans')),
+      ),
+      '我需要帮助，请给我打电话。\n当前位置坐标：22.12346,-0.50000\n在地图上查看位置：https://maps.google.com/?q=22.12346,-0.50000',
+    );
+    expect(
+      sosMessage(
+        '我需要幫助，請致電給我。',
+        coordinates,
+        words: const Words.forLocale(Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')),
+      ),
+      '我需要幫助，請致電給我。\n目前位置座標：22.12346,-0.50000\n在地圖上查看位置：https://maps.google.com/?q=22.12346,-0.50000',
     );
     for (final invalid in [
       null,

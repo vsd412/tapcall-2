@@ -2,6 +2,8 @@ package com.tapcall.two
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Notification
+import android.app.PendingIntent
 import android.content.Intent
 import android.media.AudioManager
 import android.util.Log
@@ -28,6 +30,14 @@ internal fun internationalDigits(value: String): String? {
     }
     return digits.toString().removePrefix("00").takeIf { it.isNotEmpty() }
 }
+
+internal fun matchesRecipient(values: List<String>, number: String): Boolean {
+    val numbers = values.mapNotNull(::internationalDigits)
+    return numbers.isNotEmpty() && numbers.all { it == number }
+}
+
+internal fun ownedIncomingActions(owner: String, answerCreator: String?, declineCreator: String?) =
+    owner in clients && answerCreator == owner && declineCreator == owner
 
 // Prefer call-specific resource IDs. A chat message containing "end call"
 // must never count as a control or cause its parent row to be activated.
@@ -98,8 +108,6 @@ class ReturnService : AccessibilityService() {
     private data class VideoRequest(
         val target: String,
         val number: String,
-        val names: Set<String>,
-        val readyAt: Long,
         val deadline: Long,
         val complete: (Boolean) -> Unit
     )
@@ -129,12 +137,12 @@ class ReturnService : AccessibilityService() {
         }
     }
 
-    fun awaitVideo(target: String, number: String, names: Set<String>, complete: (Boolean) -> Unit) {
+    fun awaitVideo(target: String, number: String, complete: (Boolean) -> Unit) {
         cancelVideo()
         val start = SystemClock.elapsedRealtime()
         lastStage = ""
         stage("waiting_for_window")
-        pendingVideo = VideoRequest(target, number, names, start + 450, start + 6000, complete)
+        pendingVideo = VideoRequest(target, number, start + 6000, complete)
         handler.postDelayed(retryVideo, 500)
         handler.postDelayed(timeout, 6000)
     }
@@ -180,9 +188,7 @@ class ReturnService : AccessibilityService() {
 
         fun recipientMatches(): Boolean {
             val values = listOfNotNull(title.text, title.contentDescription).map { it.toString().trim() }
-            val numbers = values.mapNotNull(::internationalDigits)
-            if (numbers.isNotEmpty()) return numbers.all { it == request.number }
-            return now >= request.readyAt && values.any { it in request.names }
+            return matchesRecipient(values, request.number)
         }
         if (!recipientMatches()) return stage("waiting_for_recipient")
         val icon = find(toolbar, videoButton) ?: return stage(
@@ -283,21 +289,105 @@ class BoardCallService : AccessibilityService() {
             private set
     }
 
-    override fun onServiceConnected() { instance = this }
+    override fun onServiceConnected() {
+        instance = this
+        serviceInfo = serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            eventTypes = eventTypes or AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
+        }
+    }
     override fun onDestroy() {
         instance = null
         super.onDestroy()
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {}
-    override fun onInterrupt() {}
+    private data class CallAction(val intent: PendingIntent, val control: Control)
+    private data class Incoming(
+        val owner: String,
+        val accept: CallAction,
+        val reject: CallAction,
+        val expires: Long
+    )
+    private var incoming: Incoming? = null
 
-    fun press(accept: Boolean): Boolean {
-        val root = rootInActiveWindow ?: return false
+    @Suppress("DEPRECATION")
+    private fun notificationAction(notification: Notification, key: String, control: Control): CallAction? {
+        val actions = notification.actions.orEmpty()
+        val intent = notification.extras.getParcelable<PendingIntent>(key)
+            ?: actions.singleOrNull { it.title?.toString()?.trim()?.lowercase() in control.labels }?.actionIntent
+            ?: return null
+        // CallStyle can label its Answer button "Video" or use a localized title.
+        val titles = actions.filter { it.actionIntent == intent }
+            .mapNotNull { it.title?.toString()?.trim()?.lowercase()?.takeIf(String::isNotEmpty) }
+        return CallAction(intent, Control(control.ids, control.labels + titles))
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (event.eventType != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) return
+        val owner = event.packageName?.toString() ?: return
+        if (owner !in clients) return
+        val notification = event.parcelableData as? Notification ?: return
+        if (notification.category != Notification.CATEGORY_CALL) return
+        val pickUp = notificationAction(notification, Notification.EXTRA_ANSWER_INTENT, answer)
+        val reject = notificationAction(notification, Notification.EXTRA_DECLINE_INTENT, decline)
+        incoming = if (pickUp != null && reject != null && pickUp.intent != reject.intent &&
+            ownedIncomingActions(owner, pickUp.intent.creatorPackage, reject.intent.creatorPackage)) {
+            Incoming(owner, pickUp, reject, SystemClock.elapsedRealtime() + 60_000)
+        } else null
+    }
+
+    override fun onInterrupt() { incoming = null }
+
+    private fun pressInClient(root: AccessibilityNodeInfo, accept: Boolean, allowHangup: Boolean): Boolean {
         if (root.packageName?.toString() !in clients) return false
-        var node = if (accept) find(root, answer) else find(root, decline, hangup)
-        while (node != null) {
+        var node = when {
+            accept -> find(root, answer)
+            allowHangup -> find(root, decline, hangup)
+            else -> find(root, decline)
+        }
+        while (node != null && node.packageName == root.packageName) {
             if (node.isClickable && node.isEnabled) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             node = node.parent
+        }
+        return false
+    }
+
+    private fun visibleIncoming(root: AccessibilityNodeInfo, call: Incoming): Boolean {
+        val label = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(call.owner, 0)).toString()
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            return false
+        }
+        return root.findAccessibilityNodeInfosByViewId("android:id/app_name_text").any { header ->
+            if (!header.isVisibleToUser || header.text?.toString() != label) return@any false
+            var scope = header.parent
+            while (scope != null) {
+                when (scope.viewIdResourceName) {
+                    "android:id/status_bar_latest_event_content",
+                    "com.android.systemui:id/expandableNotificationRow" ->
+                        return@any find(scope, call.accept.control) != null && find(scope, call.reject.control) != null
+                }
+                scope = scope.parent
+            }
+            false
+        }
+    }
+
+    fun press(accept: Boolean): Boolean {
+        rootInActiveWindow?.let { if (pressInClient(it, accept, true)) return true }
+        for (window in windows) {
+            val root = window.root ?: continue
+            if (pressInClient(root, accept, false)) return true
+            if (root.packageName != "com.android.systemui") continue
+            val call = incoming ?: continue
+            if (SystemClock.elapsedRealtime() >= call.expires) continue
+            // Verify the rendered notification row, then invoke the original
+            // WhatsApp action. Never perform a click on a SystemUI node.
+            if (!visibleIncoming(root, call)) continue
+            incoming = null
+            return try {
+                (if (accept) call.accept else call.reject).intent.send()
+                true
+            } catch (_: PendingIntent.CanceledException) { false }
         }
         return false
     }
