@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'caregiver.dart' show deviceTools;
 import 'package:shared_preferences/shared_preferences.dart';
 
 sealed class HomeItem {
@@ -15,23 +14,21 @@ final class UtilityItem extends HomeItem {
   final Utility action;
 }
 
-final class Person extends HomeItem {
-  const Person(this.name, this.number, [this.photo]);
+enum AvatarShape { circle, roundedSquare }
 
+final class Person extends HomeItem {
+  const Person(
+    this.name,
+    this.number, [
+    this.photo,
+    this.avatarShape = AvatarShape.circle,
+  ]);
+
+  final AvatarShape avatarShape;
   final Uint8List? photo;
 
   final String name;
   final String number;
-
-  static Future<Uint8List?> contactPhoto(String digits) async {
-    try {
-      return await deviceTools
-          .invokeMethod<Uint8List>('contactPhoto', digits)
-          .timeout(const Duration(seconds: 2), onTimeout: () => null);
-    } on Exception {
-      return null;
-    }
-  }
 
   static String? parseNumber(String input) {
     final compact = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
@@ -61,6 +58,9 @@ class ContactBook {
         data['name'] as String,
         data['number'] as String,
         image == null ? null : base64Decode(image),
+        data['avatarShape'] == 'roundedSquare'
+            ? AvatarShape.roundedSquare
+            : AvatarShape.circle,
       );
     }).toList();
     if (legacy != null) await write(items);
@@ -74,6 +74,7 @@ class ContactBook {
         jsonEncode(switch (item) {
           Person() => {
             'name': item.name,
+            'avatarShape': item.avatarShape.name,
             'number': item.number,
             if (item.photo != null) 'photo': base64Encode(item.photo!),
           },

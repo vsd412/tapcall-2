@@ -5,18 +5,14 @@ import android.content.ActivityNotFoundException
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.provider.ContactsContract.Contacts
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.Data
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
@@ -61,12 +57,6 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             when (call.method) {
-                "contactPhoto" -> lookup.execute {
-                    val bytes = try {
-                        contactPhoto(call.arguments as? String)
-                    } catch (_: Exception) { null }
-                    runOnUiThread { reply.success(bytes) }
-                }
                 "weatherLocation" -> weatherLocation.request(reply)
                 "allowSms" -> {
                     if (SosSms.permitted(this)) reply.success(true)
@@ -223,41 +213,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun contactPhoto(number: String?): ByteArray? {
-        if (number.isNullOrEmpty() || !granted(Manifest.permission.READ_CONTACTS)) return null
-        for (phone in listOf("+$number", number)) {
-            val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(phone))
-            contentResolver.query(uri, arrayOf(PhoneLookup._ID), null, null, null)?.use { rows ->
-                while (rows.moveToNext()) {
-                    val contact = ContentUris.withAppendedId(Contacts.CONTENT_URI, rows.getLong(0))
-                    contactThumbnail(contact)?.let { return it }
-                }
-            }
-        }
-        return null
-    }
-
-    private fun contactThumbnail(contact: Uri): ByteArray? {
-        // Android falls back to the thumbnail when the high-resolution file is absent.
-        fun open() = Contacts.openContactPhotoInputStream(contentResolver, contact, true)
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open()?.use { BitmapFactory.decodeStream(it, null, options) }
-        if (options.outWidth <= 0 || options.outHeight <= 0) return null
-        val longest = maxOf(options.outWidth, options.outHeight)
-        options.inJustDecodeBounds = false
-        options.inSampleSize = 1
-        while (longest.toLong() > 512L * options.inSampleSize) {
-            options.inSampleSize *= 2
-        }
-        val bitmap = open()?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
-        return try {
-            val out = ByteArrayOutputStream()
-            if (bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out) && out.size() <= 512 * 1024)
-                out.toByteArray() else null
-        } finally {
-            bitmap.recycle()
-        }
-    }
     private fun findVideoShortcut(number: String): Shortcut? {
         var best: Shortcut? = null
         var scanned = 0

@@ -31,12 +31,6 @@ class Words {
     '请检查蓝牙和附近设备权限后重试。',
   );
   String get photo => pick('Choose photo', '選擇相片', '选择照片');
-  String get contactsPhoto => pick('Contacts photo', '聯絡人頭像', '通讯录头像');
-  String get noContactPhoto => pick(
-    'No photo found. Check the number and Contacts permission.',
-    '找不到相片。請檢查號碼及聯絡人權限。',
-    '未找到照片。请检查号码和通讯录权限。',
-  );
   String get clearPhoto => pick('Remove', '移除', '移除');
   String get add => pick('Add a person', '新增聯絡人', '添加联系人');
   String get manage => pick('Settings', '設定', '设置');

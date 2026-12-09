@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'avatar.dart';
 import 'contacts.dart';
+import 'photo_cropper.dart';
 import 'words.dart';
 
 class ContactEditor extends StatefulWidget {
@@ -21,34 +24,7 @@ class _ContactEditorState extends State<ContactEditor> {
   late Uint8List? photo = widget.person?.photo;
   bool invalid = false;
   bool busy = false;
-  bool photoChanged = false;
-
-  void setPhoto(Uint8List? bytes) => setState(() {
-    photo = bytes;
-    photoChanged = true;
-  });
-
-  Future<void> fetchPhoto() async {
-    if (busy) return;
-    final digits = Person.parseNumber(number.text);
-    if (digits == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(Words(context).hint)));
-      return;
-    }
-    setState(() => busy = true);
-    final bytes = await Person.contactPhoto(digits);
-    if (!mounted) return;
-    setState(() => busy = false);
-    if (bytes != null) {
-      setPhoto(bytes);
-    } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(Words(context).noContactPhoto)));
-    }
-  }
+  late AvatarShape shape = widget.person?.avatarShape ?? AvatarShape.circle;
 
   Future<void> choosePhoto() async {
     if (busy) return;
@@ -56,27 +32,30 @@ class _ContactEditorState extends State<ContactEditor> {
     try {
       final file = await (widget.picker ?? ImagePicker()).pickImage(
         source: ImageSource.gallery,
-        maxWidth: 192,
-        maxHeight: 192,
+        maxWidth: 1200,
+        maxHeight: 1200,
         requestFullMetadata: false,
       );
       if (file == null) return;
-      // Store only a small thumbnail. An editor cancellation discards it.
-      final codec = await ui.instantiateImageCodec(
-        await file.readAsBytes(),
-        targetWidth: 96,
-        allowUpscaling: false,
-      );
-      final frame = await codec.getNextFrame();
+      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
       try {
-        final bytes = await frame.image.toByteData(
-          format: ui.ImageByteFormat.png,
+        final frame = await codec.getNextFrame();
+        if (!mounted) {
+          frame.image.dispose();
+          return;
+        }
+        final route = MaterialPageRoute<CropResult>(
+          builder: (_) => PhotoCropperPage(frame.image, shape),
         );
-        if (mounted && bytes != null) {
-          setPhoto(bytes.buffer.asUint8List());
+        final result = await Navigator.push(context, route);
+        unawaited(route.completed.whenComplete(frame.image.dispose));
+        if (result != null && mounted) {
+          setState(() {
+            photo = result.bytes;
+            shape = result.shape;
+          });
         }
       } finally {
-        frame.image.dispose();
         codec.dispose();
       }
     } catch (_) {
@@ -97,21 +76,14 @@ class _ContactEditorState extends State<ContactEditor> {
     super.dispose();
   }
 
-  Future<void> save() async {
+  void save() {
     if (busy) return;
     final digits = Person.parseNumber(number.text);
     if (name.text.trim().isEmpty || digits == null) {
       setState(() => invalid = true);
       return;
     }
-    final label = name.text.trim();
-    setState(() => busy = true);
-    final avatar = widget.person == null && !photoChanged
-        ? await Person.contactPhoto(digits)
-        : photo;
-    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.pop(context, Person(label, digits, avatar));
-    }
+    Navigator.pop(context, Person(name.text.trim(), digits, photo, shape));
   }
 
   @override
@@ -128,19 +100,36 @@ class _ContactEditorState extends State<ContactEditor> {
                 valueListenable: name,
                 builder: (_, value, _) {
                   final initial = value.text.trim().characters;
-                  return CircleAvatar(
-                    radius: 44,
-                    backgroundImage: photo == null ? null : MemoryImage(photo!),
-                    child: photo != null
-                        ? null
-                        : initial.isEmpty
-                        ? const Icon(Icons.person_outline, size: 42)
-                        : Text(
-                            initial.first,
-                            style: const TextStyle(fontSize: 32),
-                          ),
+                  return clipAvatar(
+                    shape,
+                    88,
+                    SizedBox.square(
+                      dimension: 88,
+                      child: photo != null
+                          ? Image.memory(photo!, fit: BoxFit.cover)
+                          : ColoredBox(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.secondaryContainer,
+                              child: Center(
+                                child: initial.isEmpty
+                                    ? const Icon(Icons.person_outline, size: 42)
+                                    : Text(
+                                        initial.first,
+                                        style: const TextStyle(fontSize: 32),
+                                      ),
+                              ),
+                            ),
+                    ),
                   );
                 },
+              ),
+            ),
+            const SizedBox(height: 12),
+            Center(
+              child: AvatarShapeSelector(
+                shape,
+                busy ? null : (s) => setState(() => shape = s),
               ),
             ),
             const SizedBox(height: 8),
@@ -153,14 +142,9 @@ class _ContactEditorState extends State<ContactEditor> {
                   icon: const Icon(Icons.add_a_photo_outlined),
                   label: Text(w.photo),
                 ),
-                OutlinedButton.icon(
-                  onPressed: busy ? null : fetchPhoto,
-                  icon: const Icon(Icons.contacts_outlined),
-                  label: Text(w.contactsPhoto),
-                ),
                 if (photo != null)
                   TextButton(
-                    onPressed: busy ? null : () => setPhoto(null),
+                    onPressed: busy ? null : () => setState(() => photo = null),
                     child: Text(w.clearPhoto),
                   ),
               ],
@@ -202,12 +186,7 @@ class _ContactEditorState extends State<ContactEditor> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(56),
               ),
-              child: busy
-                  ? const SizedBox.square(
-                      dimension: 24,
-                      child: CircularProgressIndicator(),
-                    )
-                  : Text(w.save, style: const TextStyle(fontSize: 20)),
+              child: Text(w.save, style: const TextStyle(fontSize: 20)),
             ),
           ],
         ),
