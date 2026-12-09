@@ -33,6 +33,11 @@ class TestCalls implements CallProvider {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (_) async => null);
+  });
   test('local and international contacts retain the intended number', () {
     expect(Person.parseNumber('2345 6789'), '85223456789');
     expect(Person.parseNumber('+44 (20) 7123-4567'), '442071234567');

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'avatar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'contacts.dart';
 import 'words.dart';
@@ -85,54 +87,78 @@ class HomeActionTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                if (photo == null)
-                  IconBadge(icon, color, size: 58)
-                else
-                  ClipOval(
-                    child: Image.memory(
-                      photo,
-                      width: 58,
-                      height: 58,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, bounds) => FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
-                        width: bounds.maxWidth,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title(w),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 32,
-                                fontWeight: FontWeight.w700,
-                              ),
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final wTile = bounds.maxWidth;
+              final hTile = bounds.hasBoundedHeight ? bounds.maxHeight : 78.0;
+              final limit = math.max(0.0, math.min(hTile - 20, wTile * .42));
+              final avatarShape = item is Person
+                  ? (item as Person).avatarShape
+                  : AvatarShape.circle;
+              final size = math
+                  .sqrt(
+                    .25 *
+                        wTile *
+                        hTile /
+                        (avatarShape == AvatarShape.circle ? math.pi / 4 : 1),
+                  )
+                  .clamp(math.min(58.0, limit), limit)
+                  .toDouble();
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    if (photo == null)
+                      IconBadge(icon, color, size: 58)
+                    else
+                      clipAvatar(
+                        avatarShape,
+                        size,
+                        Image.memory(
+                          photo,
+                          width: size,
+                          height: size,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, bounds) => FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(
+                            width: bounds.maxWidth,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.title(w),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (item is Person) Text(w.video),
+                                if (item case UtilityItem(
+                                  action: Utility.weather,
+                                ))
+                                  if (weatherReading != null)
+                                    Text(weatherReading!),
+                                if (item case UtilityItem(action: Utility.time))
+                                  const _Clock(),
+                              ],
                             ),
-                            if (item is Person) Text(w.video),
-                            if (item case UtilityItem(action: Utility.weather))
-                              if (weatherReading != null) Text(weatherReading!),
-                            if (item case UtilityItem(action: Utility.time))
-                              const _Clock(),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       ),

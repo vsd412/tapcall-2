@@ -11,6 +11,11 @@ import 'package:tapcall_two/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (_) async => null);
+  });
 
   test(
     'upgrade preserves ordered contacts, photos and SOS selection exactly once',
@@ -26,6 +31,7 @@ void main() {
       final migrated = (await book.read()).cast<Person>();
       expect(migrated.map((p) => p.name), ['家人', 'Family']);
       expect(migrated.first.photo, [1, 2, 3]);
+      expect(migrated.first.avatarShape, AvatarShape.circle);
       expect(migrated.first.number, '85212345678');
       expect(
         (await SharedPreferences.getInstance()).getString('sos'),

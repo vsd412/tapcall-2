@@ -22,7 +22,7 @@ All contacts, photos, preferences, and SOS history stay locally on the phone.
 ### Caregiver Settings (Multi-Layer Menu)
 Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short taps show a quiet visual hint without triggering voice chatter). Settings are organized into dedicated sub-pages:
 
-1. **Contacts & Home Buttons:** Add, edit, or remove contacts (with optional photo thumbnails), add or remove utility tiles (Time, Weather, SOS), and **press-and-hold drag-and-drop** to reorder tiles with clear page/slot badges (`P1 · 1`, `P1 · 2`, etc.).
+1. **Contacts & Home Buttons:** Add, edit, or remove contacts (with an interactive zoom/pan photo cropper, round vs. rounded-square avatar shape selector, and ~25%-area home button photos), add or remove utility tiles (Time, Weather, SOS), and **press-and-hold drag-and-drop** to reorder tiles with clear page/slot badges (`P1 · 1`, `P1 · 2`, etc.).
 2. **Elderly Lock:** Enable or disable long-press protection and adjust the required hold duration from **1 to 5 seconds**.
 3. **Appearance & Language:**
    - **Theme:** Follow System (default), Light, or Dark / Night.
@@ -162,5 +162,4 @@ All experimental features are isolated on their own tested branches so `main` st
 | [`experimental/family-voice-notes`](https://github.com/vsd412/tapcall-2/tree/experimental/family-voice-notes) | Family messages with big unread popup & TTS playback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/family-voice-notes/EXPERIMENTAL_VOICE_NOTES.md) |
 | [`experimental/morning-briefing`](https://github.com/vsd412/tapcall-2/tree/experimental/morning-briefing) | One-tap Morning Voice Briefing tile + auto-morning option | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/morning-briefing/EXPERIMENTAL_MORNING_BRIEFING.md) |
 | [`experimental/joystick-navigation`](https://github.com/vsd412/tapcall-2/tree/experimental/joystick-navigation) | 5-way joystick navigation, virtual D-pad & opt-in ESP32 code | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/joystick-navigation/EXPERIMENTAL_JOYSTICK.md) |
-| [`experimental/contact-avatars`](https://github.com/vsd412/tapcall-2/tree/experimental/contact-avatars) | Auto-import Android Contacts photos + custom photo picker | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/contact-avatars/EXPERIMENTAL_CONTACT_AVATARS.md) |
 | [`experimental/code-audit-report`](https://github.com/vsd412/tapcall-2/tree/experimental/code-audit-report) | Engineering code audit & SOS GPS diagnosis report | [Report](https://github.com/vsd412/tapcall-2/blob/experimental/code-audit-report/AUDIT_REPORT.md) |
