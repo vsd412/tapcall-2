@@ -1,0 +1,1766 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TapCall — Interactive Project Film</title>
+<style>
+  :root {
+    --bg: #090b0f;
+    --bg-elev: #11151d;
+    --ink: #f4f4f5;
+    --muted: #a1a8b3;
+    --line: rgba(255, 255, 255, 0.14);
+    --line-strong: rgba(255, 255, 255, 0.28);
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --accent: #10b981;
+    --glow: rgba(16, 185, 129, 0.13);
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font);
+    font-variant-numeric: tabular-nums;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    transition: background-color 0.65s var(--ease), color 0.65s var(--ease);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body.ivory {
+    --bg: #f4f1ea;
+    --bg-elev: #ebe6dc;
+    --ink: #121417;
+    --muted: #525962;
+    --line: rgba(18, 20, 23, 0.14);
+    --line-strong: rgba(18, 20, 23, 0.30);
+  }
+
+  body.slate {
+    --bg: #0c0f15;
+    --bg-elev: #141923;
+  }
+
+  /* Subtle studio ambient spotlight & grain */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 68% 58% at 82% 38%, var(--glow), transparent 68%),
+      radial-gradient(ellipse 46% 42% at 16% 82%, rgba(255, 255, 255, 0.03), transparent 70%);
+    transition: background 0.8s var(--ease);
+  }
+
+  /* Floating Cinema Header & Footer HUD */
+  header, footer {
+    position: fixed;
+    left: 4.5vw;
+    right: 4.5vw;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  header > *, footer > * { pointer-events: auto; }
+  header { top: 2.8vh; }
+  footer {
+    bottom: 2.6vh;
+    gap: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .brand svg { width: 24px; height: 24px; }
+
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(128, 128, 128, 0.09);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.52em 1.05em;
+    cursor: pointer;
+    transition: transform 0.2s var(--ease), background-color 0.25s, border-color 0.25s, color 0.25s;
+  }
+  button:hover { border-color: var(--line-strong); }
+  button:active { transform: scale(0.97); }
+  button:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+
+  .hud button {
+    border: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 0.45em 0.85em;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .hud button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .hud .divider {
+    width: 1px;
+    height: 16px;
+    background: var(--line);
+    margin: 0 3px;
+  }
+
+  /* Sound visualizer bars inside audio button */
+  .eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+    width: 12px;
+  }
+  .eq span {
+    display: block;
+    width: 2px;
+    height: 4px;
+    background: currentColor;
+    border-radius: 2px;
+    transition: height 0.2s;
+  }
+  .audio-on .eq span:nth-child(1) { animation: eq 0.85s ease-in-out infinite alternate; }
+  .audio-on .eq span:nth-child(2) { animation: eq 0.62s 0.18s ease-in-out infinite alternate; }
+  .audio-on .eq span:nth-child(3) { animation: eq 0.74s 0.34s ease-in-out infinite alternate; }
+  @keyframes eq { from { height: 3px; } to { height: 12px; } }
+
+  /* Full-Viewport Stage & Cinematic Scene Transitions */
+  main {
+    position: relative;
+    z-index: 1;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  section.scene {
+    position: absolute;
+    inset: 0;
+    padding: 9.5vh 6vw 12vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  section.scene.enter-fwd { animation: cutFwd 0.78s var(--ease) both; }
+  section.scene.enter-rev { animation: cutRev 0.78s var(--ease) both; }
+  section.scene.exit-fwd { pointer-events: none; animation: awayFwd 0.56s var(--ease) both; }
+  section.scene.exit-rev { pointer-events: none; animation: awayRev 0.56s var(--ease) both; }
+
+  @keyframes cutFwd {
+    from { opacity: 0; clip-path: inset(5% 0 0 0); transform: translateY(22px) scale(0.985); }
+    to { opacity: 1; clip-path: inset(0 0 0 0); transform: translateY(0) scale(1); }
+  }
+  @keyframes cutRev {
+    from { opacity: 0; clip-path: inset(0 0 5% 0); transform: translateY(-22px) scale(0.985); }
+    to { opacity: 1; clip-path: inset(0 0 0 0); transform: translateY(0) scale(1); }
+  }
+  @keyframes awayFwd {
+    to { opacity: 0; transform: scale(1.035) translateY(-10px); filter: blur(6px); }
+  }
+  @keyframes awayRev {
+    to { opacity: 0; transform: scale(0.965) translateY(10px); filter: blur(6px); }
+  }
+
+  .enter-fwd .rise, .enter-rev .rise {
+    animation: riseIn 0.85s var(--ease) both;
+    animation-delay: var(--d, 80ms);
+  }
+  @keyframes riseIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Typography */
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font: 600 11px/1.4 var(--mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .kicker::before {
+    content: "";
+    width: 28px;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  h1, h2 {
+    margin: 0.28em 0 0.22em;
+    font-size: clamp(2.1rem, 4.9vw, 4.3rem);
+    font-weight: 740;
+    letter-spacing: -0.036em;
+    line-height: 1.06;
+  }
+  .compact h2 { font-size: clamp(1.85rem, 3.8vw, 3.35rem); }
+
+  h3 {
+    margin: 0.35em 0 0.25em;
+    font-size: clamp(17px, 1.55vw, 24px);
+    font-weight: 680;
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    margin: 0.45em 0;
+    color: var(--muted);
+    font-size: clamp(14px, 1.12vw, 18px);
+    line-height: 1.55;
+    max-width: 62ch;
+  }
+
+  .mono-label {
+    font: 600 11px/1.4 var(--mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* Buttons */
+  .primary {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: transparent;
+    font-weight: 650;
+    padding: 0.8em 1.55em;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .primary:hover { opacity: 0.9; border-color: transparent; }
+
+  .cta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 1.3em;
+  }
+  .hint { font-size: 12.5px; color: var(--muted); }
+
+  /* Layout Grids */
+  .split {
+    display: grid;
+    grid-template-columns: 1.12fr 0.88fr;
+    align-items: center;
+    gap: 4.5vw;
+  }
+
+  /* Scene 1: Opening Emblem */
+  .emblem-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .plate { width: min(100%, 420px); max-height: 46vh; }
+  .draw {
+    stroke-dasharray: 560;
+    stroke-dashoffset: 560;
+    animation: drawMark 2.1s var(--ease) forwards;
+  }
+  .draw-delay { animation-delay: 0.28s; }
+  @keyframes drawMark { to { stroke-dashoffset: 0; } }
+
+  .verify-strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 14px 24px;
+    margin-top: 4vh;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .verify-strip span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .verify-strip span::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+  .footnote { font-size: 11.5px; margin-top: 8px; opacity: 0.72; }
+
+  /* Scene 2: Realistic Interactive Android Phone */
+  .feature-rule {
+    border-top: 1px solid var(--line);
+    padding: 0.75em 0;
+    margin-top: 0.5em;
+  }
+  .phone-stage { display: flex; flex-direction: column; align-items: center; }
+  .phone {
+    width: clamp(205px, 19vw, 276px);
+    background: #1b1f26;
+    border: 3px solid #4d5560;
+    border-radius: 34px;
+    padding: 9px;
+    box-shadow: 0 28px 60px rgba(10, 12, 16, 0.26);
+    transition: transform 0.5s var(--ease);
+  }
+  .screen {
+    background: #faf9f5;
+    color: #121417;
+    border-radius: 25px;
+    padding: 12px 12px 14px;
+    transition: background-color 0.4s var(--ease), color 0.4s var(--ease);
+  }
+  .phone.night .screen { background: #11151d; color: #f4f4f5; }
+  .screen-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding: 0 2px;
+  }
+  .notch {
+    width: 44px;
+    height: 5px;
+    border-radius: 99px;
+    background: rgba(120, 126, 134, 0.45);
+    margin: 0 auto 10px;
+  }
+  .tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    height: clamp(64px, 9.2vh, 88px);
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid rgba(18, 20, 23, 0.1);
+    box-shadow: 0 2px 8px rgba(18, 20, 23, 0.05);
+    transition: background-color 0.35s, border-color 0.35s;
+  }
+  .phone.night .tile {
+    background: #1a202c;
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .tile.sos-tile {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.28);
+  }
+  .avatar {
+    height: 88%;
+    aspect-ratio: 1;
+    flex-shrink: 0;
+    border-radius: 50%;
+    overflow: hidden;
+    transition: border-radius 0.42s var(--ease);
+  }
+  .phone.square .avatar { border-radius: 22%; }
+  .tile-text strong { display: block; font-size: 16px; letter-spacing: -0.02em; }
+  .tile-text span { display: block; font-size: 11px; opacity: 0.65; margin-top: 2px; }
+
+  .phone-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .shape-seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    gap: 2px;
+  }
+  .shape-seg button {
+    border: 0;
+    padding: 7px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .shape-seg button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .shape-glyph {
+    width: 15px;
+    height: 15px;
+    border: 2px solid currentColor;
+    display: block;
+  }
+  .shape-glyph.round { border-radius: 50%; }
+  .shape-glyph.sq { border-radius: 4px; }
+
+  /* Scene 3: Animated Call Handoff Pipeline */
+  .signal-svg { width: 100%; height: 34px; margin: 1.6vh 0 0.8vh; overflow: visible; }
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.8vw;
+  }
+  .pipe-node {
+    border-top: 2px solid var(--line);
+    padding-top: 12px;
+    transition: border-color 0.35s var(--ease), transform 0.35s var(--ease);
+  }
+  .pipe-node.hot {
+    border-top-color: var(--green);
+    transform: translateY(-4px);
+  }
+  .pipe-node.hot .mono-label { color: var(--green); }
+  .pipe-node p { font-size: clamp(13px, 0.98vw, 15.5px); }
+
+  .mini-phone {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px;
+    border-radius: 16px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg-elev);
+    min-width: 230px;
+  }
+  .mini-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 12px var(--green);
+  }
+
+  /* Scene 4: Parallel SOS Rails & SMS Preview */
+  .rail {
+    border-left: 2px solid var(--green);
+    padding: 2px 0 2px 18px;
+    margin: 1.4em 0;
+  }
+  .rail.b { border-left-color: var(--red); }
+  .sms-card {
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: clamp(18px, 2.2vw, 30px);
+    background: rgba(255, 255, 255, 0.72);
+    box-shadow: 0 22px 50px rgba(18, 20, 23, 0.08);
+  }
+  .sms-card pre {
+    margin: 12px 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 500 clamp(14px, 1.15vw, 17px)/1.65 var(--font);
+    color: var(--ink);
+  }
+  .sms-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 14px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* Scene 5 & 8: 3-Column Editorial Tracks */
+  .tracks {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.2vw;
+    margin-top: 2.2vh;
+  }
+  .track {
+    border-top: 1px solid var(--line-strong);
+    padding: 18px 0 8px;
+    transition: transform 0.35s var(--ease), border-color 0.35s;
+  }
+  .track svg {
+    width: 100%;
+    height: 64px;
+    color: var(--amber);
+    margin-bottom: 6px;
+  }
+  .future .track:hover {
+    transform: translateY(-6px);
+    border-top-color: var(--green);
+  }
+  .track p { font-size: clamp(13.5px, 1.02vw, 16px); }
+
+  /* Scene 6: Live 50 Hz Oscilloscope */
+  .scenario-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 0.4em;
+  }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pills button { font-size: 13px; font-weight: 600; padding: 0.48em 1.05em; }
+  .pills button.active-fall { background: var(--red); color: #fff; border-color: var(--red); }
+  .pills button.active-walk { background: var(--green); color: #09120e; border-color: var(--green); }
+  .pills button.active-drop { background: var(--amber); color: #12100a; border-color: var(--amber); }
+
+  .plot-box {
+    height: clamp(128px, 21vh, 230px);
+    margin: 12px 0;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.025);
+    overflow: hidden;
+  }
+  .plot-box canvas { width: 100%; height: 100%; display: block; }
+
+  .meters {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.8vw;
+    margin-top: 6px;
+  }
+  .meter {
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .meter b { float: right; color: var(--ink); font-weight: 650; }
+  .meter-track {
+    height: 4px;
+    border-radius: 99px;
+    background: var(--line);
+    margin-top: 8px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--amber);
+    transition: width 0.25s var(--ease), background-color 0.25s;
+  }
+
+  .cascade {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.6vw;
+    margin-top: 14px;
+  }
+  .stage-box {
+    border-top: 2px solid var(--line);
+    padding-top: 10px;
+    transition: border-color 0.3s;
+  }
+  .stage-box.ok { border-top-color: var(--green); }
+  .stage-box.warn { border-top-color: var(--amber); }
+  .stage-box.danger { border-top-color: var(--red); }
+  .stage-box b { display: block; font-size: 13px; margin-bottom: 4px; }
+  .stage-box p { font-size: 12.5px; margin: 0; }
+  .alert-txt { color: var(--red) !important; font-weight: 650; }
+
+  /* Scene 7: Benchmark KPIs & Bars */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.2vw;
+    margin: 1.4vh 0 2vh;
+  }
+  .stat {
+    border-top: 1px solid var(--line-strong);
+    padding-top: 12px;
+  }
+  .stat strong {
+    display: block;
+    font-size: clamp(34px, 4.3vw, 68px);
+    font-weight: 760;
+    letter-spacing: -0.05em;
+    line-height: 1.05;
+  }
+  .stat b { display: block; font-size: 14px; margin-top: 6px; }
+  .stat p { font-size: 12.5px; margin-top: 3px; }
+
+  .bars { margin-top: 8px; }
+  .bar-row {
+    display: grid;
+    grid-template-columns: minmax(190px, 1.2fr) 2fr 64px;
+    align-items: center;
+    gap: 16px;
+    padding: 7px 0;
+    font-size: 13.5px;
+  }
+  .bar-bg {
+    height: 10px;
+    border-radius: 99px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .bar-bg i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: #6b7280;
+    transform-origin: left;
+    animation: growBar 1.3s var(--ease) both;
+  }
+  .bar-row.highlight .bar-bg i { background: var(--green); }
+  .bar-row.highlight span { font-weight: 680; }
+  @keyframes growBar { from { transform: scaleX(0); } }
+
+  /* Bottom Cinema Progress Dock */
+  .segments {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+  }
+  .segments button {
+    flex: 1;
+    border: 0;
+    border-radius: 0;
+    padding: 10px 0;
+    position: relative;
+  }
+  .segments button::before {
+    content: "";
+    display: block;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--line);
+  }
+  .segments button i {
+    position: absolute;
+    left: 0;
+    top: 10px;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--accent);
+    transition: width 0.08s linear;
+  }
+
+  .controls { display: flex; align-items: center; gap: 4px; }
+  .controls button {
+    border: 0;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (max-width: 820px) {
+    section.scene { justify-content: flex-start; padding: 84px 6vw 94px; }
+    .split, .tracks, .pipeline, .stats, .cascade { grid-template-columns: 1fr; gap: 16px; }
+    .meters { grid-template-columns: 1fr 1fr; }
+    .bar-row { grid-template-columns: 1fr 1fr 54px; font-size: 12px; }
+    .plate { max-height: 24vh; }
+    footer { background: var(--bg); bottom: 0; padding: 10px 4.5vw; left: 0; right: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="ambient" id="ambient"></div>
+
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M26 9a13 13 0 1 0 3 10M10 11q-2 7 9 12l4-4-5-3-2 2-4-5 2-2-3-4z"/>
+      </svg>
+      <span>TapCall</span>
+    </div>
+    <div class="hud">
+      <button id="en" aria-pressed="true">EN</button>
+      <button id="zh" aria-pressed="false">中文</button>
+      <span class="divider" aria-hidden="true"></span>
+      <button id="audio" aria-pressed="false">
+        <span class="eq" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span id="audio-label">Sound</span>
+      </button>
+      <span class="divider" aria-hidden="true"></span>
+      <button id="full" aria-label="Toggle fullscreen">
+        <svg width="15" height="13" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M1 6V1h6m6 0h6v5m0 4v5h-6m-6 0H1v-5"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="stage"></main>
+
+  <footer>
+    <span class="mono-label" id="chapter">01 / 08</span>
+    <nav class="segments" id="segments" aria-label="Scene navigation"></nav>
+    <div class="controls">
+      <button id="prev" aria-label="Previous scene">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 2L4 7l5 5"/></svg>
+      </button>
+      <button id="play" aria-label="Play promo film"></button>
+      <button id="next" aria-label="Next scene">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 2l5 5-5 5"/></svg>
+      </button>
+    </div>
+  </footer>
+
+<script>
+'use strict';
+
+/* ============================================================================
+   1. PROCEDURAL WEB AUDIO CINEMA SOUNDTRACK & TRANSITION-LOCKED SFX ENGINE
+   Zero external audio dependencies — works 100% offline in any modern browser.
+   ============================================================================ */
+class CinemaAudio {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.musicGain = null;
+    this.sfxGain = null;
+    this.delay = null;
+    this.enabled = false;
+    this.stepTimer = null;
+    this.step = 0;
+    this.sceneIdx = 0;
+    this.noiseBuffer = null;
+
+    // Harmonic palettes per scene (frequencies in Hz) — warm, modern launch-film mood
+    this.palettes = [
+      { bass: 65.41, chord: [130.81, 196.00, 246.94, 293.66, 329.63], tempo: 660 }, // 01 Cmaj9 Opening
+      { bass: 87.31, chord: [174.61, 220.00, 261.63, 329.63, 392.00], tempo: 640 }, // 02 Fmaj9 Warm Senior UI
+      { bass: 82.41, chord: [164.81, 196.00, 246.94, 293.66, 369.99], tempo: 520 }, // 03 Em9 Tech Handoff
+      { bass: 73.42, chord: [146.83, 220.00, 261.63, 329.63, 349.23], tempo: 500 }, // 04 Dm9 Parallel SOS
+      { bass: 55.00, chord: [110.00, 164.81, 196.00, 246.94, 261.63], tempo: 680 }, // 05 Am9 Hardware Physics
+      { bass: 61.74, chord: [123.47, 185.00, 220.00, 293.66, 329.63], tempo: 480 }, // 06 Bm11 Live Oscilloscope
+      { bass: 98.00, chord: [196.00, 246.94, 293.66, 369.99, 440.00], tempo: 540 }, // 07 Gmaj9 Benchmark Lift
+      { bass: 65.41, chord: [130.81, 196.00, 261.63, 329.63, 392.00], tempo: 680 }, // 08 Cmaj9 Inspiring Finale
+    ];
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    this.ctx = new AudioCtx();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.0001;
+    this.master.connect(this.ctx.destination);
+
+    // Subtle stereo-like feedback echo for lush studio space
+    this.delay = this.ctx.createDelay(1.0);
+    this.delay.delayTime.value = 0.34;
+    const fb = this.ctx.createGain();
+    fb.gain.value = 0.28;
+    const damp = this.ctx.createBiquadFilter();
+    damp.type = 'lowpass';
+    damp.frequency.value = 1800;
+    this.delay.connect(damp);
+    damp.connect(fb);
+    fb.connect(this.delay);
+    damp.connect(this.master);
+
+    this.musicGain = this.ctx.createGain();
+    this.musicGain.gain.value = 0.42;
+    this.musicGain.connect(this.master);
+    this.musicGain.connect(this.delay);
+
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = 0.52;
+    this.sfxGain.connect(this.master);
+
+    // Pre-build 1.2s pink-ish noise buffer for buttery transition whooshes
+    const len = Math.floor(this.ctx.sampleRate * 1.2);
+    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = this.noiseBuffer.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.02) * 1.4;
+    }
+  }
+
+  setEnabled(on) {
+    this.init();
+    if (!this.ctx) return;
+    this.enabled = on;
+    if (on && this.ctx.state === 'suspended') this.ctx.resume();
+    const t = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(t);
+    this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), t);
+    this.master.gain.linearRampToValueAtTime(on ? 0.72 : 0.0001, t + 0.35);
+    if (on) {
+      this.startLoop();
+      this.playPadSwell(this.sceneIdx);
+    } else {
+      this.stopLoop();
+    }
+  }
+
+  setScene(idx, playWhoosh) {
+    this.sceneIdx = idx;
+    if (!this.enabled || !this.ctx) return;
+    if (playWhoosh) this.playTransition(idx);
+    this.playPadSwell(idx);
+    this.restartLoop();
+  }
+
+  startLoop() {
+    this.stopLoop();
+    const tick = () => {
+      if (!this.enabled || !this.ctx) return;
+      const pal = this.palettes[this.sceneIdx] || this.palettes[0];
+      const note = pal.chord[this.step % pal.chord.length];
+      // Soft felt-piano arpeggio note
+      this.playFeltNote(note * (this.step % 4 === 3 ? 2 : 1), 0.11, 1.35);
+      // Warm sub-bass pulse every 4 steps
+      if (this.step % 4 === 0) {
+        this.playBassPulse(pal.bass, 0.16, 1.8);
+      }
+      this.step++;
+      this.stepTimer = setTimeout(tick, pal.tempo);
+    };
+    this.stepTimer = setTimeout(tick, 180);
+  }
+
+  restartLoop() {
+    if (this.enabled) this.startLoop();
+  }
+
+  stopLoop() {
+    if (this.stepTimer) {
+      clearTimeout(this.stepTimer);
+      this.stepTimer = null;
+    }
+  }
+
+  playPadSwell(idx) {
+    if (!this.enabled || !this.ctx) return;
+    const pal = this.palettes[idx] || this.palettes[0];
+    const t = this.ctx.currentTime;
+    [pal.chord[0], pal.chord[2]].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.detune.setValueAtTime(i === 0 ? -5 : 5, t);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(320, t);
+      filter.frequency.exponentialRampToValueAtTime(1100, t + 1.4);
+      filter.frequency.exponentialRampToValueAtTime(420, t + 3.6);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.07, t + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.8);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this.musicGain);
+      osc.start(t);
+      osc.stop(t + 3.9);
+    });
+  }
+
+  playFeltNote(freq, vol, dur) {
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1600, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  playBassPulse(freq, vol, dur) {
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  /* Cinema transition whoosh + harmonic lock-in drop */
+  playTransition(idx) {
+    if (!this.enabled || !this.ctx || !this.noiseBuffer) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(220, t);
+    bp.frequency.exponentialRampToValueAtTime(1550, t + 0.28);
+    bp.frequency.exponentialRampToValueAtTime(260, t + 0.72);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.linearRampToValueAtTime(0.24, t + 0.22);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.74);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.sfxGain);
+    src.start(t);
+    src.stop(t + 0.78);
+
+    // Subtle sub-drop hitting right as the new scene lands
+    const pal = this.palettes[idx] || this.palettes[0];
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(pal.bass * 1.9, t + 0.14);
+    sub.frequency.exponentialRampToValueAtTime(pal.bass, t + 0.45);
+    sg.gain.setValueAtTime(0.0001, t + 0.14);
+    sg.gain.linearRampToValueAtTime(0.18, t + 0.20);
+    sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.62);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(t + 0.14);
+    sub.stop(t + 0.65);
+  }
+
+  /* Interactive UI SFX (handoff ticks, fall alert, suppression click) */
+  playCue(kind) {
+    if (!this.enabled || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (kind === 'tick') {
+      this.playFeltNote(660, 0.12, 0.18);
+    } else if (kind === 'success') {
+      this.playFeltNote(523.25, 0.14, 0.35);
+      setTimeout(() => this.enabled && this.playFeltNote(659.25, 0.14, 0.55), 110);
+    } else if (kind === 'fall') {
+      // Impact thud + urgent 2-tone alert chime
+      this.playBassPulse(72, 0.28, 0.4);
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(784, t + 0.08);
+      osc.frequency.setValueAtTime(1046.5, t + 0.24);
+      g.gain.setValueAtTime(0.0001, t + 0.08);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.11);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t + 0.08);
+      osc.stop(t + 0.68);
+    } else if (kind === 'suppress') {
+      this.playFeltNote(330, 0.11, 0.24);
+      setTimeout(() => this.enabled && this.playFeltNote(261.6, 0.10, 0.28), 90);
+    }
+  }
+}
+
+/* ============================================================================
+   2. DECK STATE, BILINGUAL CONTENT & SCENE TEMPLATES
+   ============================================================================ */
+const $ = s => document.querySelector(s);
+const audio = new CinemaAudio();
+
+let chinese = false;
+let index = 0;
+let playing = false;
+let elapsed = 0;
+let age = 0;
+let lastFrame = 0;
+let squareAvatar = false;
+let nightPhone = false;
+let scenario = 0; // 0: Real Fall, 1: Walking/Sitting, 2: Phone Drop
+let simTime = 0;
+let handoffTime = 0;
+let lastHandoffStep = -1;
+let lastAlertCue = false;
+
+const T = (en, zh) => (chinese ? zh : en);
+
+const SCENE_META = [
+  { name: ['Opening', '开场'], theme: '', accent: 'var(--green)', glow: 'rgba(16,185,129,0.14)', dur: 9.5 },
+  { name: ['Senior UI', '长者界面'], theme: 'ivory', accent: 'var(--green)', glow: 'rgba(16,185,129,0.10)', dur: 9.5 },
+  { name: ['Video Call', '一键视频'], theme: '', accent: 'var(--green)', glow: 'rgba(16,185,129,0.14)', dur: 10.0 },
+  { name: ['Parallel SOS', '并行求救'], theme: 'ivory', accent: 'var(--red)', glow: 'rgba(239,68,68,0.10)', dur: 9.5 },
+  { name: ['Hardware', '硬件真相'], theme: '', accent: 'var(--amber)', glow: 'rgba(245,158,11,0.14)', dur: 10.0 },
+  { name: ['Fall AI', '跌倒检测'], theme: 'slate', accent: 'var(--amber)', glow: 'rgba(245,158,11,0.14)', dur: 11.0 },
+  { name: ['Benchmark', '实测指标'], theme: 'ivory', accent: 'var(--green)', glow: 'rgba(16,185,129,0.11)', dur: 9.5 },
+  { name: ['Next Phase', '后续方向'], theme: '', accent: 'var(--green)', glow: 'rgba(16,185,129,0.14)', dur: 10.0 },
+];
+
+const HANDOFF_NODES = [
+  ['Tap a tile', '轻触大按钮', 'Offline Android speech announces the contact name cleanly.', '离线语音立刻清晰播报联系人姓名。'],
+  ['Resolve shortcut', '查找原生捷径', 'Normalizes the international number and queries Contacts for the WhatsApp video URI.', '规范化国际号码，直接查询系统通讯录中的视频通话 URI。'],
+  ['Direct OS handoff', '系统原生拉起', 'Launches ACTION_VIEW with CALL_PHONE and temporary URI permission behind an anti-flash cover.', '通过 ACTION_VIEW 与 CALL_PHONE 授权直接拉起视频响铃，遮罩消除闪屏。'],
+  ['Auto-return home', '挂断自动返回', 'Optional return-only Accessibility watches call audio exit and brings TapCall back automatically.', '可选的仅返回无障碍服务监听通话音频结束，挂断后自动回到主页。'],
+];
+
+const FALL_CASES = [
+  ['Real Fall', '真实摔倒', 'active-fall'],
+  ['Walking / Sitting', '走路 / 坐下', 'active-walk'],
+  ['Phone Drop', '手机掉落', 'active-drop'],
+];
+
+function heroArt() {
+  return `
+    <div class="emblem-wrap rise" style="--d:180ms">
+      <svg class="plate" viewBox="0 0 340 320" fill="none" aria-hidden="true">
+        <defs>
+          <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+            <circle cx="1.2" cy="1.2" r="0.8" fill="rgba(255,255,255,0.22)"/>
+          </pattern>
+        </defs>
+        <rect width="340" height="320" fill="url(#dots)"/>
+        <g stroke="rgba(255,255,255,0.16)" stroke-width="1">
+          <circle cx="164" cy="164" r="124" stroke-dasharray="3 7"/>
+          <path d="M12 164h304M164 16v296"/>
+        </g>
+        <g stroke="#f4f4f5" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+          <path class="draw" d="M243 116a102 102 0 1 0 18 78"/>
+          <path class="draw draw-delay" d="M116 122q-14 20 18 58t56 36l18-22-30-21-12 12q-22-14-30-35l12-10-17-28z"/>
+        </g>
+        <g stroke="#10b981" stroke-width="1.8">
+          <circle cx="244" cy="103" r="9"/>
+          <circle cx="244" cy="103" r="18" opacity="0.4"/>
+          <path d="m257 90 26-26h38"/>
+        </g>
+      </svg>
+    </div>`;
+}
+
+function avatarSvg(i) {
+  if (i === 2) {
+    return `<svg class="avatar" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" fill="#ef4444"/>
+      <path d="M27 15h10v12h12v10H37v12H27V37H15V27h12z" fill="#ffffff"/>
+    </svg>`;
+  }
+  const bg = i === 0 ? '#b7cbbd' : '#c0cad1';
+  const coat = i === 0 ? '#3f594c' : '#2d3f4d';
+  return `<svg class="avatar" viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" fill="${bg}"/>
+    <path d="M8 66q2-22 24-22t24 22" fill="${coat}"/>
+    <ellipse cx="32" cy="28" rx="13" ry="15" fill="#e0b999"/>
+    <path d="M17 30q-4-24 15-23 17 0 15 22-6-3-10-12-5 9-20 13" fill="#2e2d2c"/>
+  </svg>`;
+}
+
+function phoneMockup() {
+  const rows = [
+    [T('Mom', '妈妈'), T('WhatsApp video call', 'WhatsApp 视频通话'), ''],
+    [T('Doctor Chen', '陈医生'), T('WhatsApp video call', 'WhatsApp 视频通话'), ''],
+    ['SOS', T('Emergency call & SMS', '紧急视频 + 定位短信'), 'sos-tile'],
+  ];
+  return `
+    <div class="phone-stage rise" style="--d:220ms">
+      <div class="phone ${squareAvatar ? 'square' : ''} ${nightPhone ? 'night' : ''}">
+        <div class="screen">
+          <div class="notch"></div>
+          <div class="screen-bar">
+            <span class="mono-label">TapCall</span>
+            <span class="mono-label">1 / 2</span>
+          </div>
+          ${rows.map(([name, sub, cls], i) => `
+            <div class="tile ${cls}">
+              ${avatarSvg(i)}
+              <div class="tile-text">
+                <strong>${name}</strong>
+                <span>${sub}</span>
+              </div>
+            </div>`).join('')}
+        </div>
+      </div>
+      <div class="phone-controls">
+        <div class="shape-seg" role="group" aria-label="${T('Avatar shape', '头像形状')}">
+          <button id="shape-round" aria-pressed="${!squareAvatar}" title="${T('Round avatar', '圆形头像')}">
+            <span class="shape-glyph round"></span>
+          </button>
+          <button id="shape-square" aria-pressed="${squareAvatar}" title="${T('Rounded square avatar', '圆角方形头像')}">
+            <span class="shape-glyph sq"></span>
+          </button>
+        </div>
+        <button id="phone-theme">${nightPhone ? T('Dark UI', '深色模式') : T('Light UI', '浅色模式')}</button>
+      </div>
+    </div>`;
+}
+
+function renderSceneMarkup() {
+  switch (index) {
+    case 0:
+      return `
+        <div class="split">
+          <div>
+            <div class="kicker rise" style="--d:60ms">${T('Project Showcase · Assistive Engineering', '项目宣传短片 · 适老辅助工程')}</div>
+            <h1 class="rise" style="--d:140ms">${T('One tap to see family. Built to watch over them.', '一键与家人相见，用工程守护日常。')}</h1>
+            <p class="rise" style="--d:220ms">${T('An Android calling and safety companion built for seniors — pairing zero-friction video calls with a 50 Hz on-device neural fall detector.', '专为长者打造的 Android 一键视频与安全守护应用：极简大按钮直拨，加上 50 Hz 端侧神经网络随身摔倒监测。')}</p>
+            <div class="cta-row rise" style="--d:300ms">
+              <button class="primary" id="start-film">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3 1l10 6-10 6z"/></svg>
+                ${T('Play Promo Film', '播放宣传短片（含配乐）')}
+              </button>
+              <span class="hint">${T('Space to play · ← → to explore', '空格播停 · 方向键手动切页')}</span>
+            </div>
+          </div>
+          ${heroArt()}
+        </div>
+        <div class="verify-strip mono-label rise" style="--d:360ms">
+          <span>${T('Verified on physical Android phone', '已通过 Android 真机实测')}</span>
+          <span>${T('50 Hz pure-accelerometer neural net', '50 Hz 纯加速度计神经网络')}</span>
+          <span>${T('100% local motion inference', '动作推理 100% 本地离线')}</span>
+        </div>
+        <p class="footnote">${T('Note: On-device motion analysis runs offline; video calls and maps use standard phone connectivity.', '注：动作分析与离线语音全程本地运行；视频通话与地图链接使用手机常规网络。')}</p>`;
+
+    case 1:
+      return `
+        <div class="split">
+          <div>
+            <div class="kicker rise" style="--d:60ms">${T('Verified Today · Main Branch', '已实机落地 · Main 主分支')}</div>
+            <h2 class="rise" style="--d:140ms">${T('Three giant tiles. Zero visual clutter.', '每页三大键，一眼认清。')}</h2>
+            <p class="rise" style="--d:200ms">${T('Familiar faces fill roughly 25% of each contact button, with interactive zoom-and-pan photo cropping, round or rounded-square frames, and drag-and-drop ordering.', '联系人头像占按钮面积约 25%，支持自由缩放拖动裁剪、圆形/圆角方形切换以及长按拖动排序。')}</p>
+            <div class="feature-rule rise" style="--d:260ms">
+              <span class="mono-label">${T('Elderly Lock', '老人防误触锁')}</span>
+              <p>${T('Settings stay hidden behind a configurable 1–5 second long press on the gear icon.', '设置入口默认需长按齿轮 1–5 秒才可解锁，彻底避免日常误触。')}</p>
+            </div>
+            <div class="feature-rule rise" style="--d:320ms">
+              <span class="mono-label">${T('Trilingual + Offline Speech', '三语界面 + 离线语音')}</span>
+              <p>${T('English, Traditional & Simplified Chinese, Light/Dark themes, offline Android TTS, and a centralized Permissions hub.', '支持英/繁/简三语、深浅色主题、免联网离线语音播报与集中权限管理页。')}</p>
+            </div>
+          </div>
+          ${phoneMockup()}
+        </div>`;
+
+    case 2:
+      return `
+        <div class="kicker rise" style="--d:60ms">${T('Core Mechanism 01 · Video Calling', '核心机制 01 · 一键视频通话')}</div>
+        <h2 class="rise" style="--d:140ms">${T('Why naive macros break — and how TapCall hands off natively.', '拒绝脆弱的模拟点击，走系统原生捷径直拨。')}</h2>
+        <p class="rise" style="--d:200ms">${T('Instead of blindly tapping screen coordinates, TapCall queries Android’s synced Contacts database for the exact WhatsApp video shortcut and hands off natively.', 'UI 一更新，坐标模拟点击就会失效。TapCall 直接向 Android 通讯录查询联系人的原生视频捷径 URI 并交由系统直拨。')}</p>
+        <svg class="signal-svg rise" style="--d:240ms" viewBox="0 0 1000 34" preserveAspectRatio="none" aria-hidden="true">
+          <line x1="60" y1="17" x2="940" y2="17" stroke="rgba(16,185,129,0.28)" stroke-width="2"/>
+          <line id="sig-fill" x1="60" y1="17" x2="60" y2="17" stroke="#10b981" stroke-width="2.5"/>
+          <circle id="sig-pulse" cx="60" cy="17" r="6" fill="#10b981"/>
+        </svg>
+        <div class="pipeline rise" style="--d:280ms">
+          ${HANDOFF_NODES.map(([a, b, c, d], i) => `
+            <div class="pipe-node" data-node="${i}">
+              <span class="mono-label">0${i + 1}</span>
+              <h3>${T(a, b)}</h3>
+              <p>${T(c, d)}</p>
+            </div>`).join('')}
+        </div>
+        <div class="cta-row rise" style="--d:340ms">
+          <button class="primary" id="run-handoff">${T('Simulate 1-Tap Handoff', '现场演示一键呼叫流转')}</button>
+          <div class="mini-phone">
+            <span class="mini-dot"></span>
+            <strong id="mini-state"></strong>
+          </div>
+        </div>`;
+
+    case 3:
+      return `
+        <div class="kicker rise" style="--d:60ms">${T('Verified Safety Net · Parallel SOS', '已实机验证 · 并行 SOS 求救')}</div>
+        <h2 class="rise" style="--d:140ms">${T('One SOS tap. Two non-blocking paths.', '按下 SOS，两路并行互不阻塞。')}</h2>
+        <div class="split" style="margin-top:1vh">
+          <div>
+            <div class="rail rise" style="--d:200ms">
+              <span class="mono-label">0 ms · ${T('Track A', '通道 A')}</span>
+              <h3>${T('Immediate SOS video call', '零延迟发起紧急视频通话')}</h3>
+              <p>${T('Launches the configured emergency contact’s video call at 0 ms. GPS acquisition never delays dialing.', '按下瞬间立刻发起紧急联系人视频通话，绝不等待定位结果而拖慢拨号。')}</p>
+            </div>
+            <div class="rail b rise" style="--d:280ms">
+              <span class="mono-label">0 ms · ${T('Track B (Parallel)', '通道 B（后台并行）')}</span>
+              <h3>${T('Fused GPS + localized background SMS', '融合定位预热 + 本地化自动短信')}</h3>
+              <p>${T('Pre-warmed Android Fused, Network, and GPS location returns cached fixes in milliseconds or waits up to 2.5 s live, then sends localized coordinates + map link via background SMS and logs SOS History.', '前台预热的 Android 融合/网络/GPS 定位有缓存毫秒命中，无缓存最多等 2.5 秒实时获取，后台自动发送带坐标与地图链接的短信并写入 SOS 历史。')}</p>
+            </div>
+          </div>
+          <aside class="sms-card rise" style="--d:340ms">
+            <span class="mono-label">${T('Verified Background SMS Output', '真机实测发出的求救短信')}</span>
+            <pre>${T(
+              'I need help. Please call me.\nCurrent location: 22.36137,114.12518\nView on map: https://maps.google.com/?q=22.36137,114.12518',
+              '我需要帮助，请给我打电话。\n当前位置坐标：22.36137,114.12518\n在地图上查看位置：https://maps.google.com/?q=22.36137,114.12518'
+            )}</pre>
+            <div class="sms-badge">${T('Indoor Fused GPS verified on physical Android phone', '已在 Android 真机室内实测拿准坐标并送达')}</div>
+          </aside>
+        </div>`;
+
+    case 4:
+      return `
+        <div class="kicker rise" style="--d:60ms">${T('Core Mechanism 02A · Hardware Reality', '核心机制 02A · 真机硬件真相')}</div>
+        <h2 class="rise" style="--d:140ms">${T('What breaks when the screen turns off?', '熄屏放进裤兜后，手机传感器面临什么？')}</h2>
+        <p class="rise" style="--d:190ms">${T('Real senior phones teach lessons that lab emulators hide. Here are the three hardware realities we solved directly in native Kotlin.', '实验室里看不到的真机坑，必须用原生 Android 工程解决。')}</p>
+        <div class="tracks">
+          <article class="track rise" style="--d:240ms">
+            <svg viewBox="0 0 180 60" fill="none" stroke="currentColor" stroke-width="2"><path d="M90 48V12m0 36 38 10m-38-10-32 10M82 20l8-8 8 8"/></svg>
+            <span class="mono-label">01 · ${T('No Hardware Gyro', '无硬件陀螺仪')}</span>
+            <h3>${T('3 axes are enough', '纯 3 轴加速度计方案')}</h3>
+            <p>${T('Our physical test phone has a 200 Hz Bosch accelerometer but zero hardware gyroscope. We engineered a 50 Hz accelerometer-only pipeline instead of padding fake zeros.', '实测老人定位手机配有 200 Hz 加速度计但无独立陀螺仪芯片。我们专门构建纯 3 轴 50 Hz 算法，绝不硬填假零。')}</p>
+          </article>
+          <article class="track rise" style="--d:310ms">
+            <svg viewBox="0 0 180 60" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 42h28l8-26 10 32 10-20 8 14h24m10-28h64v32h-64zM118 22v16m11-16v16m11-16v16m11-16v16"/></svg>
+            <span class="mono-label">02 · ${T('Non-Wake-Up FIFO', '非唤醒缓冲覆盖')}</span>
+            <h3>${T('2 seconds before data drops', '休眠 2 秒就会丢数据')}</h3>
+            <p>${T('A 100-sample non-wake-up FIFO overwrites silently in sleep. Our native Kotlin Health Foreground Service holds a scoped Partial Wake Lock while armed so 50 Hz monitoring never goes blind.', '100 点非唤醒 FIFO 锁屏 2 秒即被覆盖。原生 Kotlin 健康前台服务在开启监测时持有局部唤醒锁，确保熄屏仍持续 50 Hz 采样。')}</p>
+          </article>
+          <article class="track rise" style="--d:380ms">
+            <svg viewBox="0 0 180 60" fill="none" stroke="currentColor" stroke-width="2"><rect x="66" y="25" width="48" height="28" rx="6"/><path d="M78 25v-7a12 12 0 0 1 24 0v7M90 36v8"/></svg>
+            <span class="mono-label">03 · ${T('Honest OS Boundary', '真实系统边界')}</span>
+            <h3>${T('Detect locked, call unlocked', '锁屏可检测，拨号待突破')}</h3>
+            <p>${T('Verified on device: lock-screen detection and the cancelable 30 s alert work reliably; auto-placing a third-party video call over a locked screen remains an Android security boundary for next phase.', '真机实测：锁屏状态下可稳定触发检测与 30 秒倒计时；越过锁屏自动拉起第三方视频通话受 Android 安全策略限制，留待下阶段攻关。')}</p>
+          </article>
+        </div>`;
+
+    case 5:
+      return `
+        <div class="kicker rise" style="--d:60ms">${T('Core Mechanism 02B · Live Interactive Pipeline', '核心机制 02B · 实时端侧神经管道')}</div>
+        <div class="scenario-bar rise" style="--d:130ms">
+          <h2 style="margin:0">${T('Read the motion. Decide in 0.05 ms.', '读懂波形，本地瞬时决策。')}</h2>
+          <div class="pills">
+            ${FALL_CASES.map(([en, zh, cls], i) => `
+              <button data-case="${i}" class="${i === scenario ? cls : ''}" aria-pressed="${i === scenario}">${T(en, zh)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="plot-box rise" style="--d:200ms"><canvas id="scope-canvas"></canvas></div>
+        <div class="meters rise" style="--d:250ms" id="meters"></div>
+        <div class="cascade rise" style="--d:300ms" id="cascade"></div>
+        <p class="footnote">${T('150-sample (3.0 s) sliding window @ 50 Hz · Illustrative scenario replay · Shadow Mode logs detections silently during field tests.', '150 帧（3.0 秒）@ 50 Hz 滑动窗口 · 场景原理演示 · 影子模式（Shadow Mode）可在实测时静默记录不打扰用户。')}</p>`;
+
+    case 6:
+      return `
+        <div class="kicker rise" style="--d:60ms">${T('Google Colab Training Run · Strict Subject-Wise Split', 'Google Colab 真实训练结果 · 严格按人隔离测试')}</div>
+        <h2 class="rise" style="--d:130ms">${T('18,542 windows. 67 subjects.', '18,542 个候选窗口，67 名受试者。')}</h2>
+        <p class="rise" style="--d:190ms">${T('Trained on UMAFall pocket-phone data, SisFall (including 15 older adults), and synthetic phone drops. Evaluated on 3,146 windows from 14 completely unseen subjects.', '融合 UMAFall 裤兜手机、SisFall（含 15 位真实长者）及合成手机掉落负样本；在 14 位从未参与训练的独立测试人（3,146 个窗口）上评估。')}</p>
+        <div class="stats rise" style="--d:240ms">
+          <div class="stat">
+            <strong data-kpi="0">0.0000</strong>
+            <b>${T('Held-Out ROC-AUC', '独立测试人 ROC-AUC')}</b>
+            <p>${T('Zero overfitting between train & val loss', '训练与验证 Loss 同步平滑收敛，无过拟合')}</p>
+          </div>
+          <div class="stat">
+            <strong data-kpi="1">0.0%</strong>
+            <b>${T('Specificity (@ 0.80)', '特异度（平衡阈值 0.80）')}</b>
+            <p>${T('Only 11 false alarms in 2,189 hard non-falls', '2,189 个剧烈非摔倒动作中仅误报 11 次')}</p>
+          </div>
+          <div class="stat">
+            <strong data-kpi="2">0.0%</strong>
+            <b>${T('Sensitivity (@ 0.80)', '灵敏度（平衡阈值 0.80）')}</b>
+            <p>${T('906 / 957 falls caught (97.7% at 0.50)', '抓到 906 / 957 次摔倒（0.50 阈值达 97.7%）')}</p>
+          </div>
+        </div>
+        <span class="mono-label">${T('Model Comparison on Same 14 Unseen Subjects (ROC-AUC · Scale 0.990–1.000)', '同 14 位测试人三模型对比（ROC-AUC · 缩放区间 0.990–1.000）')}</span>
+        <div class="bars rise" style="--d:300ms">
+          <div class="bar-row">
+            <span>${T('Logistic Regression (Baseline)', '逻辑回归（线性基线）')}</span>
+            <div class="bar-bg"><i style="width:61%"></i></div>
+            <b>0.9961</b>
+          </div>
+          <div class="bar-row highlight">
+            <span>${T('TapCall 8->8->1 MLP (Shipped in Kotlin · 0 KB ML runtime)', 'TapCall 8->8->1 MLP（已装进 Kotlin · 零额外推理库）')}</span>
+            <div class="bar-bg"><i style="width:85%"></i></div>
+            <b>0.9985</b>
+          </div>
+          <div class="bar-row">
+            <span>${T('Tiny 1D-CNN Raw 50 Hz (Colab Benchmark)', '轻量 1D-CNN 原始波形（Colab 进阶基准）')}</span>
+            <div class="bar-bg"><i style="width:99%"></i></div>
+            <b>0.9999</b>
+          </div>
+        </div>
+        <p class="footnote">${T('Engineering note: Lab falls differ from real senior walking trips and sofa drops — Shadow Mode field trials bridge that gap.', '工程说明：实验室摔倒与真实日常绊倒/手机掉沙发仍有差异，影子模式实机日志将用于持续校准。')}</p>`;
+
+    case 7:
+      return `
+        <div class="kicker rise" style="--d:60ms">${T('Team Handover · Next Cohort Opportunities', '项目交接 · 留给低年级同学的进阶舞台')}</div>
+        <h2 class="rise" style="--d:140ms">${T('Built as a clean foundation. Ready for your ideas.', '扎实底座已就绪，等你来接棒突破。')}</h2>
+        <p class="rise" style="--d:200ms">${T('The tracks below are intentionally open — clearly separated from what is shipped today so your team knows exactly where to create real impact.', '以下三个方向为下一阶段开放课题（尚未合并进主线），欢迎低年级同学直接基于现有工程与 Colab 流水线展开探索。')}</p>
+        <div class="tracks">
+          <article class="track rise" style="--d:260ms">
+            <span class="mono-label">Track 01</span>
+            <h3>${T('Deeper Edge AI Models', '更强端侧神经网络')}</h3>
+            <p>${T('Plug MobiAct, KFall, or real pocket logs into tools/fall_detection_colab.ipynb. Benchmark 1D-CNN and CNN-LSTM, then explore quantized LiteRT deployment.', '在现成的 tools/fall_detection_colab.ipynb 里接入 MobiAct、KFall 或真实日常数据，对比 1D-CNN / CNN-LSTM 并探索量化端侧部署。')}</p>
+          </article>
+          <article class="track rise" style="--d:320ms">
+            <span class="mono-label">Track 02</span>
+            <h3>${T('Lock-Screen & Wearables', '锁屏求救与穿戴联动')}</h3>
+            <p>${T('Explore lock-screen emergency call escalation, companion alerts on paired smartwatches, and multi-day Shadow Mode battery & false-alarm field studies.', '探索锁屏紧急呼叫策略、配对智能手表联动提醒，以及多日影子模式实机续航与误报评估。')}</p>
+          </article>
+          <article class="track rise" style="--d:380ms">
+            <span class="mono-label">Track 03</span>
+            <h3>${T('Physical Call Stand & Edge Vision', '实体通话底座与端侧视觉')}</h3>
+            <p>${T('Bring up the ESP32-S3 physical stand (BLE buttons, volume knob, PIR motion wake) and prototype room-level fall vision on an edge AI camera module.', '联调 ESP32-S3 实体底座（蓝牙实体键、音量旋钮、红外唤醒），并在端侧 AI 摄像头模组上探索室内视觉守护。')}</p>
+          </article>
+        </div>
+        <div class="cta-row rise" style="--d:400ms">
+          <button class="primary" id="replay-film">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true"><path d="M3 1l10 6-10 6z"/></svg>
+            ${T('Replay Promo Film', '重播宣传短片')}
+          </button>
+          <span class="hint">${T('Space: Play/Pause · ←/→: Navigate · Sound & EN/中文 in top bar', '空格播放/暂停 · 方向键切换 · 右上角可切换音效与中英文')}</span>
+        </div>`;
+  }
+}
+
+/* ============================================================================
+   3. RENDER ENGINE, TRANSITIONS & INTERACTIVE ANIMATIONS
+   ============================================================================ */
+function syncHud() {
+  $('#en').setAttribute('aria-pressed', String(!chinese));
+  $('#zh').setAttribute('aria-pressed', String(chinese));
+  const audioBtn = $('#audio');
+  audioBtn.setAttribute('aria-pressed', String(audio.enabled));
+  audioBtn.classList.toggle('audio-on', audio.enabled);
+  $('#audio-label').textContent = audio.enabled ? T('Sound On', '配乐开') : T('Sound', '配乐');
+  const playBtn = $('#play');
+  playBtn.innerHTML = playing
+    ? '<svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg>'
+    : '<svg width="13" height="13" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1l10 6-10 6z"/></svg>';
+  playBtn.title = playing ? T('Pause film', '暂停短片') : T('Play film', '播放短片');
+  playBtn.setAttribute('aria-label', playBtn.title);
+  document.documentElement.lang = chinese ? 'zh-CN' : 'en';
+}
+
+function render(direction = 0) {
+  const meta = SCENE_META[index];
+  const stage = $('#stage');
+  const old = stage.querySelector('section.scene:last-child');
+
+  document.body.className = meta.theme;
+  document.documentElement.style.setProperty('--accent', meta.accent);
+  document.documentElement.style.setProperty('--glow', meta.glow);
+
+  const section = document.createElement('section');
+  const enterCls = direction > 0 ? 'enter-fwd' : direction < 0 ? 'enter-rev' : '';
+  const extraCls = [index === 5 || index === 6 ? 'compact' : '', index === 7 ? 'future' : ''].join(' ');
+  section.className = `scene ${enterCls} ${extraCls}`.trim();
+  section.setAttribute('aria-label', T(...meta.name));
+  section.innerHTML = renderSceneMarkup();
+
+  if (old) {
+    if (direction !== 0) {
+      old.inert = true;
+      old.classList.remove('enter-fwd', 'enter-rev');
+      old.classList.add(direction > 0 ? 'exit-fwd' : 'exit-rev');
+      setTimeout(() => old.remove(), 580);
+    } else {
+      old.remove();
+    }
+  }
+  stage.append(section);
+
+  $('#chapter').textContent = `${String(index + 1).padStart(2, '0')} / 08`;
+  $('#segments').innerHTML = SCENE_META.map((m, i) => `
+    <button data-go="${i}" title="${T(...m.name)}" aria-label="${T(...m.name)}" aria-current="${i === index ? 'step' : 'false'}">
+      <i style="width:${i < index ? 100 : 0}%"></i>
+    </button>`).join('');
+
+  lastHandoffStep = -1;
+  lastAlertCue = false;
+  syncHud();
+  updateFrame();
+}
+
+function go(nextIdx, auto = false) {
+  if (nextIdx < 0 || nextIdx >= SCENE_META.length) return;
+  const dir = nextIdx >= index ? 1 : -1;
+  if (!auto) playing = false;
+  index = nextIdx;
+  elapsed = 0;
+  age = 0;
+  handoffTime = 0;
+  simTime = 0;
+  audio.setScene(index, true);
+  render(dir);
+}
+
+function togglePlay() {
+  if (!playing && index === SCENE_META.length - 1 && elapsed >= SCENE_META[index].dur - 0.1) {
+    go(0, true);
+  }
+  playing = !playing;
+  if (playing && !audio.enabled) audio.setEnabled(true);
+  syncHud();
+}
+
+/* Live 50 Hz Oscilloscope Waveform Generator */
+function waveValue(i) {
+  if (scenario === 1) {
+    return 1.0 + 0.24 * Math.sin(i * 0.27) + 0.04 * Math.cos(i * 0.65);
+  }
+  if (scenario === 2) {
+    if (i < 55) return 1.0 + 0.015 * Math.sin(i);
+    if (i < 66) return 0.14;
+    if (i === 66) return 4.6;
+    if (i === 69) return 2.8;
+    return 1.0 + 0.9 * Math.exp(-(i - 66) / 10) * Math.abs(Math.sin((i - 66) * 0.95));
+  }
+  // Real fall: gentle gait -> unloading dip -> 80ms body impact -> settled stillness
+  return 1.0
+    - 0.65 * Math.exp(-(((i - 54) / 6.2) ** 2))
+    + 3.25 * Math.exp(-(((i - 67) / 2.9) ** 2))
+    + 0.04 * Math.sin(i * 0.7) * Math.exp(-Math.max(0, i - 76) / 10);
+}
+
+function drawOscilloscope(section) {
+  const cv = section.querySelector('#scope-canvas');
+  if (!cv) return;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  const dpi = Math.min(window.devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(w * dpi) || cv.height !== Math.round(h * dpi)) {
+    cv.width = Math.round(w * dpi);
+    cv.height = Math.round(h * dpi);
+  }
+  const c = cv.getContext('2d');
+  c.setTransform(dpi, 0, 0, dpi, 0, 0);
+  c.clearRect(0, 0, w, h);
+
+  const x = i => 40 + (i * (w - 54)) / 149;
+  const y = g => h - 14 - (g * (h - 38)) / 5.0;
+
+  // Shaded physiological phases
+  c.font = '600 10.5px ui-monospace, monospace';
+  const zones = [
+    [0, 25, T('PRE · 0.5 s', '摔前 · 0.5 s'), 'rgba(255,255,255,0.035)'],
+    [61, 73, T('IMPACT WINDOW', '撞击窗口'), 'rgba(245,158,11,0.14)'],
+    [110, 149, T('STILLNESS · 0.8 s', '静止窗口 · 0.8 s'), 'rgba(16,185,129,0.10)'],
+  ];
+  for (const [a, b, lbl, fill] of zones) {
+    c.fillStyle = fill;
+    c.fillRect(x(a), 0, x(b) - x(a), h);
+    c.fillStyle = 'rgba(244,244,245,0.62)';
+    c.fillText(lbl, x(a) + 6, 16);
+  }
+
+  // Horizontal G-force grid
+  for (let g = 0; g <= 4; g++) {
+    c.strokeStyle = 'rgba(255,255,255,0.09)';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(36, y(g));
+    c.lineTo(w - 10, y(g));
+    c.stroke();
+    c.fillStyle = 'rgba(161,168,179,0.75)';
+    c.fillText(`${g}g`, 8, y(g) + 3);
+  }
+
+  const pos = Math.min(149, simTime * 50);
+  const strokeColor = scenario === 0 ? '#ef4444' : scenario === 1 ? '#10b981' : '#f59e0b';
+  const fillGrad = c.createLinearGradient(0, 0, 0, h);
+  fillGrad.addColorStop(0, scenario === 0 ? 'rgba(239,68,68,0.28)' : scenario === 1 ? 'rgba(16,185,129,0.24)' : 'rgba(245,158,11,0.26)');
+  fillGrad.addColorStop(1, 'rgba(0,0,0,0)');
+
+  c.beginPath();
+  for (let i = 0; i <= pos; i++) {
+    const px = x(i), py = y(waveValue(i));
+    if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+  }
+  c.strokeStyle = strokeColor;
+  c.lineWidth = 2.4;
+  c.stroke();
+
+  // Area gradient fill
+  c.lineTo(x(pos), h - 14);
+  c.lineTo(x(0), h - 14);
+  c.closePath();
+  c.fillStyle = fillGrad;
+  c.fill();
+
+  // Glowing playhead dot
+  const tipX = x(pos), tipY = y(waveValue(Math.floor(pos)));
+  c.beginPath();
+  c.arc(tipX, tipY, 7, 0, Math.PI * 2);
+  c.fillStyle = scenario === 0 ? 'rgba(239,68,68,0.28)' : 'rgba(244,244,245,0.22)';
+  c.fill();
+  c.beginPath();
+  c.arc(tipX, tipY, 3.2, 0, Math.PI * 2);
+  c.fillStyle = '#ffffff';
+  c.fill();
+}
+
+function updateFrame() {
+  const s = $('#stage section.scene:last-child');
+  if (!s) return;
+
+  // Update active segment progress bar
+  const seg = $('#segments').children[index];
+  if (seg) {
+    const pct = Math.min(100, Math.max(3, (elapsed / SCENE_META[index].dur) * 100));
+    seg.firstElementChild.style.width = `${pct}%`;
+  }
+
+  // Scene 3: Call Handoff animation
+  if (index === 2) {
+    const step = Math.min(3, Math.floor(handoffTime / 1.85));
+    if (step !== lastHandoffStep) {
+      lastHandoffStep = step;
+      if (step > 0) audio.playCue(step === 3 ? 'success' : 'tick');
+    }
+    s.querySelectorAll('.pipe-node').forEach((n, i) => n.classList.toggle('hot', i === step));
+    const px = Math.min(900, 120 + (handoffTime / 1.85) * 260);
+    const pulse = s.querySelector('#sig-pulse');
+    const fill = s.querySelector('#sig-fill');
+    if (pulse) pulse.setAttribute('cx', px);
+    if (fill) fill.setAttribute('x2', px);
+    const states = [
+      T('Speaking: "Calling Mom"', '语音播报：“正在呼叫妈妈”'),
+      T('WhatsApp video URI matched', '已匹配原生视频捷径 URI'),
+      handoffTime < 4.5 ? T('Connecting… (anti-flash)', '正在连接…（防闪屏遮罩）') : T('Direct video ringing', '视频通话直接响铃'),
+      T('Call ended -> TapCall Home', '通话结束 -> 自动返回主页'),
+    ];
+    const mini = s.querySelector('#mini-state');
+    if (mini) mini.textContent = states[step];
+  }
+
+  // Scene 6: Live 50 Hz Oscilloscope & 3-stage cascade
+  if (index === 5) {
+    drawOscilloscope(s);
+    const ready = simTime >= 3.0;
+    const scored = simTime >= 3.35;
+    const alerted = simTime >= 3.7;
+    if (alerted && !lastAlertCue) {
+      lastAlertCue = true;
+      audio.playCue(scenario === 0 ? 'fall' : 'suppress');
+    }
+    const countdown = Math.max(0, 30 - Math.floor(simTime - 3.7));
+    const key = [scenario, ready, scored, alerted, countdown].join('/');
+    if (s.dataset.frame !== key) {
+      s.dataset.frame = key;
+      const peak = [4.2, 1.25, 4.6][scenario];
+      const tilt = [90, 6, 28][scenario];
+      const still = [0.02, 0.85, 0.34][scenario];
+      const score = [99.8, 0.0, 18.0][scenario];
+      const scoreColor = scenario === 0 ? 'var(--red)' : scenario === 1 ? 'var(--green)' : 'var(--amber)';
+
+      s.querySelector('#meters').innerHTML = [
+        [T('Peak G', '撞击峰值'), `${peak.toFixed(2)} g`, peak / 5, 'var(--amber)'],
+        [T('Post-Tilt', '姿态倾角'), `${tilt} deg`, tilt / 180, 'var(--amber)'],
+        [T('Post Variance', '静止方差'), `${still.toFixed(2)} g²`, Math.min(1, still), 'var(--green)'],
+        [T('MLP Score', '神经网络得分'), `${score.toFixed(1)}%`, score / 100, scoreColor],
+      ].map(([label, val, ratio, col], i) => {
+        const show = i === 3 ? scored : ready;
+        return `<div class="meter">${label}<b>${show ? val : '--'}</b>
+          <div class="meter-track"><span class="meter-fill" style="width:${show ? ratio * 100 : 0}%;background:${col}"></span></div>
+        </div>`;
+      }).join('');
+
+      const s1Cls = ready ? (scenario === 1 ? 'ok' : 'warn') : '';
+      const s2Cls = scored ? (scenario === 0 ? 'danger' : 'ok') : '';
+      const s3Cls = alerted ? (scenario === 0 ? 'danger' : 'ok') : '';
+      const s3Txt = alerted
+        ? (scenario === 0
+            ? `${T('Lock-screen countdown:', '锁屏倒计时：')} ${countdown} s`
+            : T('Suppressed — zero false alarm', '已抑制 — 零误报'))
+        : T('Waiting for window verdict…', '等待窗口判定…');
+
+      s.querySelector('#cascade').innerHTML = `
+        <div class="stage-box ${s1Cls}">
+          <b>${T('Stage 1 · Physics Gate', '一级 · 物理快速门控')}</b>
+          <p>${ready
+            ? (scenario === 1
+                ? T('Rejected immediately (0 ms ML compute).', '直接过滤（0 ms 零推理功耗）。')
+                : T('Candidate passed -> extracting 8 features.', '命中候选 -> 提取 8 维特征。'))
+            : T('Buffering 150 samples @ 50 Hz…', '缓冲 150 帧 @ 50 Hz…')}</p>
+        </div>
+        <div class="stage-box ${s2Cls}">
+          <b>${T('Stage 2 · 8->8->1 On-Device MLP', '二级 · 8->8->1 端侧神经网络')}</b>
+          <p>${scenario === 1 && ready
+            ? T('Skipped to save battery.', '跳过推理，省电休眠。')
+            : T('Pure Kotlin inference (<0.05 ms, 0 KB TFLite).', '纯 Kotlin 本地推理（<0.05 ms，零额外推理库）。')}</p>
+        </div>
+        <div class="stage-box ${s3Cls}">
+          <b>${T('Stage 3 · Escalation / Shadow Mode', '三级 · 倒计时 / 影子模式')}</b>
+          <p class="${alerted && scenario === 0 ? 'alert-txt' : ''}">${s3Txt}</p>
+        </div>`;
+    }
+  }
+
+  // Scene 7: Animated KPI counters
+  if (index === 6) {
+    const easeOut = 1 - (1 - Math.min(1, age / 1.35)) ** 3;
+    const targets = [
+      { v: 0.9985, fmt: x => x.toFixed(4) },
+      { v: 99.5, fmt: x => `${x.toFixed(1)}%` },
+      { v: 94.7, fmt: x => `${x.toFixed(1)}%` },
+    ];
+    s.querySelectorAll('[data-kpi]').forEach((el, i) => {
+      el.textContent = targets[i].fmt(targets[i].v * easeOut);
+    });
+  }
+}
+
+/* ============================================================================
+   4. EVENTS & MAIN ANIMATION LOOP
+   ============================================================================ */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+
+  if (b.id === 'full') {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {}
+    return;
+  }
+  if (b.id === 'audio') {
+    audio.setEnabled(!audio.enabled);
+    syncHud();
+    return;
+  }
+  if (b.id === 'en' || b.id === 'zh') {
+    chinese = b.id === 'zh';
+    render(0);
+    return;
+  }
+  if (b.id === 'play') {
+    togglePlay();
+    return;
+  }
+  if (b.id === 'start-film' || b.id === 'replay-film') {
+    audio.setEnabled(true);
+    playing = true;
+    if (b.id === 'replay-film') {
+      go(0, true);
+    } else {
+      go(1, true);
+    }
+    syncHud();
+    return;
+  }
+
+  // Any manual navigation/interaction pauses auto-play cleanly
+  playing = false;
+  syncHud();
+
+  if (b.dataset.go !== undefined) return go(Number(b.dataset.go), false);
+  if (b.id === 'next') return go(index + 1, false);
+  if (b.id === 'prev') return go(index - 1, false);
+  if (b.id === 'run-handoff') {
+    handoffTime = 0;
+    lastHandoffStep = -1;
+    audio.playCue('tick');
+    updateFrame();
+    return;
+  }
+  if (b.id === 'shape-round') { squareAvatar = false; audio.playCue('tick'); render(0); return; }
+  if (b.id === 'shape-square') { squareAvatar = true; audio.playCue('tick'); render(0); return; }
+  if (b.id === 'phone-theme') { nightPhone = !nightPhone; audio.playCue('tick'); render(0); return; }
+  if (b.dataset.case !== undefined) {
+    scenario = Number(b.dataset.case);
+    simTime = 0;
+    lastAlertCue = false;
+    audio.playCue('tick');
+    render(0);
+  }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    go(index + (e.key === 'ArrowRight' ? 1 : -1), false);
+  } else if (e.code === 'Space' && !e.repeat) {
+    e.preventDefault();
+    togglePlay();
+  } else if (e.key === 'm' || e.key === 'M') {
+    audio.setEnabled(!audio.enabled);
+    syncHud();
+  }
+});
+
+let wheelAt = -1000, touchX = 0, touchY = 0;
+document.addEventListener('wheel', e => {
+  const s = $('#stage section.scene:last-child');
+  if (s && s.scrollHeight > s.clientHeight + 4 && Math.abs(e.deltaY) > Math.abs(e.deltaX)) return;
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (Math.abs(delta) > 14 && performance.now() - wheelAt > 750) {
+    wheelAt = performance.now();
+    go(index + Math.sign(delta), false);
+  }
+}, { passive: true });
+
+document.addEventListener('touchstart', e => {
+  touchX = e.touches[0].clientX;
+  touchY = e.touches[0].clientY;
+}, { passive: true });
+
+document.addEventListener('touchend', e => {
+  const dx = touchX - e.changedTouches[0].clientX;
+  const dy = touchY - e.changedTouches[0].clientY;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+    go(index + Math.sign(dx), false);
+  }
+}, { passive: true });
+
+function tick(now) {
+  const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+  lastFrame = now;
+  age += dt;
+  simTime += dt;
+  handoffTime += dt;
+
+  if (playing) {
+    elapsed += dt;
+    if (elapsed >= SCENE_META[index].dur) {
+      if (index < SCENE_META.length - 1) {
+        go(index + 1, true);
+      } else {
+        elapsed = SCENE_META[index].dur;
+        playing = false;
+        syncHud();
+      }
+    }
+  }
+  updateFrame();
+  requestAnimationFrame(tick);
+}
+
+render(1);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
