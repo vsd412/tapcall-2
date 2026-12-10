@@ -61,6 +61,10 @@ class FallMonitor extends ChangeNotifier {
   FallMode get mode => prefs.getString('fall.mode') == FallMode.standVision.name
       ? FallMode.standVision
       : FallMode.carried;
+  FallDetector get detector =>
+      prefs.getString('fall.detector') == FallDetector.threshold.name
+      ? FallDetector.threshold
+      : FallDetector.neural;
   FallSensitivity get sensitivity => FallSensitivity.values.firstWhere(
     (v) => v.name == prefs.getString('fall.sensitivity'),
     orElse: () => FallSensitivity.balanced,
@@ -111,6 +115,7 @@ class FallMonitor extends ChangeNotifier {
             'threshold': sensitivity.threshold,
             'seconds': seconds,
             'shadow': shadowMode,
+            'neural': detector == FallDetector.neural,
             'arm': arm,
           },
         );
@@ -251,7 +256,8 @@ class FallMonitor extends ChangeNotifier {
     }
   }
 
-  void simulate(FallMode mode) => _accept(classifier.simulate(mode), true);
+  void simulate(FallMode mode) =>
+      _accept(classifier.simulate(mode, detector: detector), true);
   void _accept(FallReading result, bool demo) {
     if (pending) return;
     reading = result;

@@ -36,6 +36,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
    - **SOS History Log** recording timestamp and location for each trigger, with configurable auto-clear retention (**7 days**, **30 days** [default], **90 days**, or **Never**) plus a confirmed **Clear now** action.
 7. **Permissions:** Centralized live status view and quick setup shortcuts for Contacts, Phone Calls, SMS, Location, Bluetooth / Nearby Devices, and optional Android Accessibility services.
 8. **Time & Weather:** Defaults to Hong Kong Observatory readings, with an optional approximate-location forecast via Open-Meteo.
+9. **Fall Detection (Experimental):** Off by default. Supports **Carried Mode** (50 Hz pure-accelerometer background/lock-screen monitoring via an Android `health` foreground service — no gyroscope required) with a real-time toggle between the Colab-trained **Neural Network (v2)** (`8 → 8 → 1` MLP) and **Phone Threshold Only (No NN)** for direct on-device A/B comparison, **Shadow mode** (silent local logging without SOS), configurable sensitivity and 15/30/45s cancellation countdown, plus an early **Call Stand Vision** front-camera prototype. See [EXPERIMENTAL_FALL_DETECTION.md](EXPERIMENTAL_FALL_DETECTION.md) and [tools/fall_detection_colab.ipynb](tools/fall_detection_colab.ipynb).
 
 ---
 
@@ -58,12 +59,18 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 ---
 
+## Current Known Issues & Limitations
+
+- **Fall detection cannot auto-place a video call while the screen is black / locked:** Carried-mode fall detection continues running in the background and with the screen locked or off, firing the alarm notification/countdown when a fall is detected. However, **Android lock-screen security blocks automatically placing a third-party video call (such as WhatsApp) while the device is locked / on a black screen** — the phone must be unlocked for the video call to go through.
+- **Fall detection is experimental (not clinically validated):** The carried `v2` neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
+- **Standby battery & OEM background restrictions (Carried fall detection):** On phones whose accelerometer is `non-wakeUp`, TapCall holds a scoped `PARTIAL_WAKE_LOCK` while fall monitoring is armed so 50 Hz sampling does not drop during sleep. Aggressive OEM battery savers may still restrict background monitoring unless battery optimization exemption and background autostart are enabled.
+- **Call Stand Vision & ESP32-S3 hardware still pending:** The built-in front-camera Stand Vision mode is an early silhouette prototype (dedicated external edge-vision camera integration has not started yet), and end-to-end testing with the physical ESP32-S3 Call Stand hardware is still pending.
+
+---
+
 ## ESP32-S3 Call Stand Hardware & Firmware
 
-> **Project & Testing Status:** Mainline development is currently **on hold** while waiting for hardware progress from other group members. The Android app's core calling, auto-return, SOS SMS, and UI flows have been verified on a physical Android phone. The following items remain open for later verification:
-> - **ESP32-S3 hardware integration:** End-to-end testing with the physical Call Stand firmware (buttons, volume knob, motion-to-wake, and BLE auto-reconnect) is still pending.
-> - **SOS GPS coordinates:** Location lookup during SOS did not return coordinates in initial phone testing (likely dependent on device GPS/location settings) and needs further verification.
-> - **SOS WhatsApp messaging:** Background SMS sends automatically, whereas WhatsApp SOS currently saves a draft for manual sending rather than auto-sending alongside the video call.
+> **Verification Status:** Core Android calling, auto-return, SOS fused-location SMS + history, contact photo cropping, and carried-mode background/lock-screen fall detection (initial pass) have been tested on a physical Android phone. End-to-end testing with the physical **ESP32-S3 Call Stand** firmware (buttons, volume knob, motion-to-wake, and BLE auto-reconnect) and external **Call Stand Vision** hardware remain pending.
 
 The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`).
 
@@ -93,6 +100,12 @@ tapcall-2/
 │   ├── settings_hub.dart    # Multi-layer Settings hub
 │   ├── permissions.dart     # Centralized Permissions management sub-page
 │   ├── sos_log_view.dart    # SOS history storage, retention pruning, and UI
+│   ├── fall_detection.dart  # Carried 50Hz MLP v2 / threshold-only classifier & vision prototype
+│   ├── fall_monitor.dart    # Fall detection state, native bridge & 30-day history
+│   ├── fall_settings.dart   # Fall Detection (Experimental) settings, readiness & telemetry UI
+│   ├── fall_alert.dart      # Full-screen cancelable SOS countdown overlay
+│   ├── avatar.dart          # Contact avatar display & geometric shape selector
+│   ├── photo_cropper.dart   # Interactive pan/zoom contact photo cropper
 │   ├── calling.dart         # WhatsApp call bridge & provider interface
 │   ├── board.dart           # Bluetooth Call Stand protocol & reconnect logic
 │   ├── contacts.dart        # Local contact storage & number normalization
@@ -103,8 +116,14 @@ tapcall-2/
 │   ├── MainActivity.kt      # WhatsApp shortcut lookup, permissions, and method channels
 │   ├── CallServices.kt      # Optional Accessibility services (Answer/End & auto-return)
 │   ├── DeviceTools.kt       # Offline TTS engine, volume, wake, and permission checks
+│   ├── FallClassifier.kt    # Native 50Hz accel-only MLP v2 & threshold-only classifier
+│   ├── FallMonitorService.kt# Native Android health foreground service for background/lock-screen IMU
+│   ├── FallSensors.kt       # Front-camera silhouette adapter for Stand Vision prototype
+│   ├── FallVoice.kt         # On-device voice cancellation recognizer ("I'm OK")
 │   ├── SosSms.kt            # Background SMS submission
 │   └── WeatherLocation.kt   # Device location lookup for SOS & local weather
+├── tools/
+│   └── fall_detection_colab.ipynb # Shareable Colab pipeline for training & exporting MLP weights
 ├── firmware/
 │   ├── platformio.ini       # ESP32-S3 PlatformIO configuration
 │   ├── src/main.cpp         # Call Stand BLE firmware & pin mappings
@@ -152,7 +171,7 @@ All experimental features are isolated on their own tested branches so `main` st
 | Branch | Feature | Guide |
 | --- | --- | --- |
 | [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | LLM voice control + trilingual offline fallback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/ai-voice-assistant/EXPERIMENTAL_VOICE_AI.md) |
-| [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | Dual-mode neural fall detection (Carried IMU + Call Stand Vision) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/dual-fall-detection/EXPERIMENTAL_FALL_DETECTION.md) |
+| [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | *(Merged to `main` as Experimental)* Carried 50 Hz IMU fall detection (Neural Network v2 + Threshold Only) & Stand Vision prototype | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (check-in, ring phone, opt-in SOS) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
 | [`experimental/caregiver-companion-mode`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-companion-mode) | In-app Senior / Caregiver role switch + Demo Preview | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-companion-mode/EXPERIMENTAL_COMPANION_MODE.md) |

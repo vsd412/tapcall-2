@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 enum FallMode { carried, standVision }
 
+enum FallDetector { neural, threshold }
+
 enum FallSensitivity {
   low(.9),
   balanced(.8),
@@ -211,7 +213,10 @@ class FallNeuralClassifier {
     return FallReading(mode, 1 / (1 + math.exp(-logit)), List.unmodifiable(x));
   }
 
-  FallReading carried(List<ImuSample> samples) {
+  FallReading carried(
+    List<ImuSample> samples, {
+    FallDetector detector = FallDetector.neural,
+  }) {
     const mode = FallMode.carried;
     final invalid = FallReading(mode, 0, List.filled(8, 0));
     if (samples.length != imuWindow) return invalid;
@@ -258,6 +263,15 @@ class FallNeuralClassifier {
       avg(0, 24, (i) => sq(g[i] - 1)),
       (b[0] * (a[0] / n) + b[1] * (a[1] / n) + b[2] * (a[2] / n) - n).abs(),
     ];
+    if (detector == FallDetector.threshold) {
+      final score = f[1] < 1.8
+          ? ((f[1] - 1.0) / 1.6).clamp(0.0, 0.35)
+          : (0.50 * _unit((f[1] - 1.8) / 1.8) +
+                    0.25 * _unit(f[0] / 0.45) +
+                    0.25 * _unit(f[4] / 60.0))
+                .clamp(0.0, 1.0);
+      return FallReading(mode, score, f);
+    }
     if (!(f[1] >= 2 && (f[0] >= .22 || f[4] >= 35) ||
         f[1] >= 1.55 && f[4] >= 50 && f[5] <= .08)) {
       return FallReading(mode, 0, f);
@@ -310,7 +324,10 @@ class FallNeuralClassifier {
     ]);
   }
 
-  FallReading simulate(FallMode mode) {
+  FallReading simulate(
+    FallMode mode, {
+    FallDetector detector = FallDetector.neural,
+  }) {
     if (mode == FallMode.carried) {
       return carried(
         List.generate(imuWindow, (i) {
@@ -334,6 +351,7 @@ class FallNeuralClassifier {
             az: g * math.cos(rotation),
           );
         }),
+        detector: detector,
       );
     }
     return vision(

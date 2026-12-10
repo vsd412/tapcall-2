@@ -62,6 +62,31 @@ void main() {
       4603351004776600650,
     );
   });
+  test('threshold-only mode triggers on impact+tilt without NN suppression', () {
+    final dropAndPickUp = List.generate(FallNeuralClassifier.imuWindow, (i) {
+      final angle = i > 65 ? 70 * math.pi / 180 : 0.0;
+      final g = i >= 60 && i <= 64
+          ? 0.5
+          : i == 65
+          ? 3.2
+          : i >= 110
+          ? 1 + (i.isEven ? 1.2 : -1.2)
+          : 1.0;
+      return (ax: g * math.sin(angle), ay: 0.0, az: g * math.cos(angle));
+    });
+    expect(
+      classifier.carried(dropAndPickUp, detector: FallDetector.neural).score,
+      lessThan(0.45),
+    );
+    expect(
+      classifier.carried(dropAndPickUp, detector: FallDetector.threshold).score,
+      greaterThanOrEqualTo(0.80),
+    );
+    expect(
+      classifier.simulate(FallMode.carried, detector: FallDetector.threshold).score,
+      greaterThanOrEqualTo(FallSensitivity.low.threshold),
+    );
+  });
   test('shadow mode stores a detection silently', () async {
     SharedPreferences.setMockInitialValues({'fall.shadow': true});
     final prefs = await SharedPreferences.getInstance();
@@ -300,9 +325,16 @@ void main() {
         await t.pump(const Duration(milliseconds: 350));
       }
 
-      await tap('Fall Detection');
+      await tap('Fall Detection (Experimental)');
       expect(find.text('Hardware & background readiness'), findsOneWidget);
       expect(find.text('Not needed — accelerometer-only'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Phone Threshold Only (No NN)'),
+        180,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Detection engine'), findsOneWidget);
+      expect(find.text('Phone Threshold Only (No NN)'), findsOneWidget);
       final h = FallHistory(await SharedPreferences.getInstance());
       for (final action in ['touch', 'stand', 'voice', 'timeout', 'now']) {
         await h.prefs.setBool('fall.voice', action == 'voice');

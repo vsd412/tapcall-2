@@ -235,6 +235,38 @@ class _FallSettingsState extends State<FallSettings> {
               (v) => modeLabel(w, v),
               (v) => change('mode', v.name),
             ),
+            if (m.mode == FallMode.carried) ...[
+              choices(
+                w.pick('Detection engine', '偵測引擎', '检测引擎'),
+                FallDetector.values,
+                m.detector,
+                (v) => v == FallDetector.neural
+                    ? w.pick('Neural Network (v2)', '神經網路 (v2)', '神经网络 (v2)')
+                    : w.pick(
+                        'Phone Threshold Only (No NN)',
+                        '純手機閾值（無神經網路）',
+                        '纯手机阈值（无神经网络）',
+                      ),
+                (v) => change('detector', v.name),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text(
+                  m.detector == FallDetector.neural
+                      ? w.pick(
+                          'Uses the trained 8-feature MLP to separate real falls from drops and daily motion.',
+                          '使用已訓練的 8 特徵神經網路區分真實跌倒、手機掉落與日常動作。',
+                          '使用已训练的 8 特征神经网络区分真实摔倒、手机掉落与日常动作。',
+                        )
+                      : w.pick(
+                          'Uses raw accelerometer impact, unloading, and tilt rules without the neural network (for A/B comparison).',
+                          '僅使用手機加速度計衝擊、失重與傾角規則，不使用神經網路（方便對比差異）。',
+                          '仅使用手机加速度计冲击、失重与倾角规则，不使用神经网络（方便对比差异）。',
+                        ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
             if (m.mode == FallMode.standVision)
               Text(
                 w.pick(
@@ -288,7 +320,11 @@ class _FallSettingsState extends State<FallSettings> {
                           : w.pick('Live telemetry', '即時數據', '实时数据'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Text(modeLabel(w, r?.mode ?? m.mode)),
+                    Text(
+                      (r?.mode ?? m.mode) == FallMode.carried
+                          ? '${modeLabel(w, FallMode.carried)} · ${m.detector == FallDetector.neural ? w.pick("Neural Network (v2)", "神經網路 (v2)", "神经网络 (v2)") : w.pick("Threshold Only (No NN)", "純閾值（無神經網路）", "纯阈值（无神经网络）")}'
+                          : modeLabel(w, r?.mode ?? m.mode),
+                    ),
                     Text(
                       '${w.pick("Fall score", "跌倒分數", "摔倒分数")} · ${((r?.score ?? 0) * 100).round()}%',
                     ),

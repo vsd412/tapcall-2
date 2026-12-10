@@ -80,7 +80,8 @@ class MainActivity : FlutterActivity() {
             "ignoringBatteryOptimizations" to getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
             "serviceRunning" to running,"usingWakeLock" to locked,"sampleCount" to samples,"gapCount" to gaps,
             "maxDeliveryDelayMs" to delayMs,"liveG" to liveG,"lastScore" to last.score,"lastFeatures" to last.features.toList(),
-            "lastSampleElapsedMs" to sampleMs,"stopped" to fallState.getBoolean("stopped", false))
+            "lastSampleElapsedMs" to sampleMs,"stopped" to fallState.getBoolean("stopped", false),
+            "useNeural" to fallState.getBoolean("neural", true))
         }
     }
 
@@ -145,6 +146,7 @@ class MainActivity : FlutterActivity() {
                             .putExtra("threshold", call.argument<Double>("threshold") ?: 0.8)
                             .putExtra("seconds", call.argument<Int>("seconds") ?: 30)
                             .putExtra("shadow", call.argument<Boolean>("shadow") ?: false)
+                            .putExtra("neural", call.argument<Boolean>("neural") ?: true)
                         androidx.core.content.ContextCompat.startForegroundService(this, service)
                     }
                     reply.success(null)

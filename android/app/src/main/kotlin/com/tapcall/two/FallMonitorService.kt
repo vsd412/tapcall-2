@@ -69,7 +69,8 @@ class FallMonitorService : Service(), SensorEventListener {
             .addAction(0, getString(R.string.fall_stop), stop).build()
         ServiceCompat.startForeground(this, 7401, ongoing, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0)
         if (intent != null) state.edit().putLong("threshold", intent.getDoubleExtra("threshold", 0.8).toBits())
-            .putInt("seconds", intent.getIntExtra("seconds", 30)).putBoolean("shadow", intent.getBooleanExtra("shadow", false)).apply()
+            .putInt("seconds", intent.getIntExtra("seconds", 30)).putBoolean("shadow", intent.getBooleanExtra("shadow", false))
+            .putBoolean("neural", intent.getBooleanExtra("neural", true)).apply()
         if (!running) {
             val accel = sensor(sm)
             if (accel == null || state.getBoolean("stopped", false)) { stopSelf(); return START_NOT_STICKY }
@@ -115,7 +116,7 @@ class FallMonitorService : Service(), SensorEventListener {
     private var nextTime = 0L
     private fun evaluate(now: Long) {
         if (!running || ring.size<150) return
-        val reading = FallClassifier.classify(ring.map { it.axes })
+        val reading = FallClassifier.classify(ring.map { it.axes }, state.getBoolean("neural", true))
         last = reading
         val previousDetection = state.getLong("detected", -60000)
         if (reading.score < Double.fromBits(state.getLong("threshold", 0.8.toBits())) || now - previousDetection in 0L..59999L || state.contains("pending")) return

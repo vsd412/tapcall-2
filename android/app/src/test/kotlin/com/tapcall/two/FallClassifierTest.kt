@@ -40,7 +40,12 @@ class FallClassifierTest {
             assertEquals(0.0, FallClassifier.classify(activity).score, 0.0)
         }
         assertTrue(FallClassifier.classify(trace(3.0, 0.0)).score < 0.05)
-        // High post-fall movement (resumed running/walking variance) suppresses score.
-        assertTrue(FallClassifier.classify(trace(3.2, 70.0, 1.2)).score < 0.45)
+        // High post-fall movement (resumed running/walking variance) suppresses NN score,
+        // while classic threshold-only mode still triggers because it ignores post-impact stillness.
+        assertTrue(FallClassifier.classify(trace(3.2, 70.0, 1.2), useNeural = true).score < 0.45)
+        assertTrue(FallClassifier.classify(trace(3.2, 70.0, 1.2), useNeural = false).score >= 0.80)
+        // Walking remains low in threshold-only mode as well.
+        val walk = List(150) { i -> val g = 1 + 0.22 * sin(i * 0.4); doubleArrayOf(0.0, 0.0, g) }
+        assertTrue(FallClassifier.classify(walk, useNeural = false).score < 0.35)
     }
 }

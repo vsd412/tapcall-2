@@ -50,7 +50,7 @@ object FallClassifier {
         return if (value<0) e / (1 + e) else 1 / (1 + e)
     }
 
-    fun classify(samples: List<DoubleArray>): Reading {
+    fun classify(samples: List<DoubleArray>, useNeural: Boolean = true): Reading {
         val invalid = Reading(0.0, DoubleArray(8))
         if (samples.size != window || samples.any { it.size != 3 }) return invalid
         fun sq(x: Double) = x * x
@@ -72,6 +72,17 @@ object FallClassifier {
             angle(dot / (n * m)),
             (110..149).sumOf { i -> b.indices.sumOf { sq(samples[i][it] - b[it]) } } / 40,
             (0..24).sumOf { sq(g[it] - 1) } / 25, abs(b.indices.sumOf { b[it] * (a[it] / n) }-n))
+        if (!useNeural) {
+            val score = if (f[1] < 1.8) {
+                ((f[1] - 1.0) / 1.6).coerceIn(0.0, 0.35)
+            } else {
+                val impactTerm = ((f[1] - 1.8) / 1.8).coerceIn(0.0, 1.0)
+                val unloadTerm = (f[0] / 0.45).coerceIn(0.0, 1.0)
+                val tiltTerm = (f[4] / 60.0).coerceIn(0.0, 1.0)
+                (0.50 * impactTerm + 0.25 * unloadTerm + 0.25 * tiltTerm).coerceIn(0.0, 1.0)
+            }
+            return Reading(score, f)
+        }
         if (!(f[1] >= 2 && (f[0] >= 0.22 || f[4] >= 35) || f[1] >= 1.55 && f[4] >= 50 && f[5] <= 0.08)) return Reading(0.0, f)
         return with(FallModelWeights) {
             var logit = b2
