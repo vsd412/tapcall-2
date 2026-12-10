@@ -1,0 +1,7 @@
+<resources>
+    <string name="fall_monitor">摔倒监测</string>
+    <string name="fall_alert">可能发生摔倒</string>
+    <string name="fall_stop">停止</string>
+    <string name="fall_ok">我没事</string>
+    <string name="fall_call">立即紧急呼叫</string>
+</resources>

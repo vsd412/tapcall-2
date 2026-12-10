@@ -1,0 +1,312 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'fall_detection.dart';
+
+class FallEvent {
+  const FallEvent(this.at, this.mode, this.score, this.outcome, this.demo);
+  final DateTime at;
+  final FallMode mode;
+  final double score;
+  final String outcome;
+  final bool demo;
+  String encode() =>
+      jsonEncode([at.millisecondsSinceEpoch, mode.name, score, outcome, demo]);
+  static FallEvent? decode(String data) {
+    try {
+      final v = jsonDecode(data) as List;
+      return FallEvent(
+        DateTime.fromMillisecondsSinceEpoch(v[0] as int),
+        FallMode.values.byName(v[1] as String),
+        (v[2] as num).toDouble(),
+        v[3] as String,
+        v[4] as bool,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class FallHistory {
+  FallHistory(this.prefs);
+  final SharedPreferences prefs;
+  static const key = 'fall.events';
+  List<FallEvent> get events => (prefs.getStringList(key) ?? [])
+      .map(FallEvent.decode)
+      .whereType<FallEvent>()
+      .where(
+        (e) =>
+            !e.at.isBefore(DateTime.now().subtract(const Duration(days: 30))),
+      )
+      .toList();
+  Future<bool> prune() =>
+      prefs.setStringList(key, events.map((e) => e.encode()).toList());
+  Future<bool> add(FallEvent event) => prefs.setStringList(key, [
+    event.encode(),
+    ...events.map((e) => e.encode()),
+  ]);
+  Future<bool> clear() => prefs.remove(key);
+}
+
+class FallMonitor extends ChangeNotifier {
+  FallMonitor(this.prefs, this.alert);
+  final SharedPreferences prefs;
+  final void Function(FallReading, bool) alert;
+  final classifier = FallNeuralClassifier();
+  bool get enabled => prefs.getBool('fall.enabled') ?? false;
+  FallMode get mode => prefs.getString('fall.mode') == FallMode.standVision.name
+      ? FallMode.standVision
+      : FallMode.carried;
+  FallDetector get detector =>
+      prefs.getString('fall.detector') == FallDetector.threshold.name
+      ? FallDetector.threshold
+      : FallDetector.neural;
+  FallSensitivity get sensitivity => FallSensitivity.values.firstWhere(
+    (v) => v.name == prefs.getString('fall.sensitivity'),
+    orElse: () => FallSensitivity.balanced,
+  );
+  int get seconds => [15, 30, 45].contains(prefs.getInt('fall.seconds'))
+      ? prefs.getInt('fall.seconds')!
+      : 30;
+  static const device = MethodChannel('tapcall/device');
+  bool get shadowMode => prefs.getBool('fall.shadow') ?? false;
+  String? eventId;
+  Duration? remaining;
+  bool polling = false;
+  Map<dynamic, dynamic> capabilities = {};
+  Future<void> checkHardware() async {
+    try {
+      final data = await device.invokeMapMethod('fallCapabilities');
+      if (_closed || data == null) return;
+      capabilities = data;
+      if (enabled &&
+          mode == FallMode.carried &&
+          data['serviceRunning'] == true &&
+          data['lastFeatures'] is List &&
+          !demoReading &&
+          !pending) {
+        reading = FallReading(
+          mode,
+          data['lastScore'] as double,
+          (data['lastFeatures'] as List).cast<double>(),
+        );
+      }
+      if (enabled && mode == FallMode.carried && data['stopped'] == true) {
+        await prefs.setBool('fall.enabled', false);
+      }
+      if (!_closed) notifyListeners();
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> nativeConfig({bool arm = false, bool update = false}) async {
+    try {
+      if (enabled && mode == FallMode.carried) {
+        await device.invokeMethod(
+          update ? 'updateCarriedFallConfig' : 'startCarriedFallService',
+          {
+            'threshold': sensitivity.threshold,
+            'seconds': seconds,
+            'shadow': shadowMode,
+            'neural': detector == FallDetector.neural,
+            'arm': arm,
+          },
+        );
+      } else if (!update) {
+        await device.invokeMethod('stopCarriedFallService');
+      }
+    } on PlatformException {
+      if (!_closed) {
+        unavailable = true;
+        notifyListeners();
+      }
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> pollNative(
+    bool Function() ready,
+    void Function(bool) action,
+  ) async {
+    if (polling || !ready()) return;
+    polling = true;
+    try {
+      final data = await device.invokeMapMethod('pendingFallAlert');
+      if (_closed || !ready()) return;
+      if (data != null) {
+        if (!pending) {
+          eventId = data['id'] as String;
+          remaining = Duration(milliseconds: data['remaining'] as int);
+          pending = true;
+          alert(
+            FallReading(
+              FallMode.carried,
+              data['score'] as double,
+              (data['features'] as List).cast<double>(),
+            ),
+            false,
+          );
+        }
+        if (eventId == data['id'] && data['action'] != null) {
+          action(data['action'] == 'fall.sos');
+        } else if (eventId == data['id'] && data['remaining'] == 0) {
+          action(true);
+        }
+      } else if (!pending) {
+        final raw = await device.invokeMethod<String>('fallShadowEvents');
+        final rows = jsonDecode(raw ?? '[]') as List;
+        if (rows.isEmpty || _closed) return;
+        final history = FallHistory(prefs);
+        for (final row in rows) {
+          final at = DateTime.fromMillisecondsSinceEpoch(row['at'] as int);
+          if (!history.events.any(
+            (e) => e.at == at && e.outcome == 'shadow_detected',
+          )) {
+            if (!await history.add(
+              FallEvent(
+                at,
+                FallMode.carried,
+                (row['score'] as num).toDouble(),
+                'shadow_detected',
+                false,
+              ),
+            )) {
+              return;
+            }
+          }
+        }
+        await device.invokeMethod('fallShadowEvents', [
+          for (final row in rows) row['id'],
+        ]);
+        if (!_closed) notifyListeners();
+      }
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    } finally {
+      polling = false;
+    }
+  }
+
+  FallReading? reading;
+  bool demoReading = false;
+  int _lastPaint = -250;
+  bool unavailable = false, pending = false, _closed = false;
+  final _clock = Stopwatch()..start();
+  Duration? _last;
+  final _poses = <Posture>[];
+  StreamSubscription<dynamic>? _source;
+  int _generation = 0;
+
+  void refresh({bool arm = false}) {
+    if (_closed) return;
+    final generation = ++_generation;
+    reading = null;
+    demoReading = false;
+    unavailable = false;
+    notifyListeners();
+    // EventChannel sends cancel and listen over the same FIFO method channel.
+    _source?.cancel();
+    _source = null;
+
+    _poses.clear();
+    nativeConfig(arm: arm);
+    if (!enabled || mode == FallMode.carried) return;
+    _source = const EventChannel('tapcall/fall')
+        .receiveBroadcastStream(mode.name)
+        .listen(
+          (event) {
+            if (generation != _generation || _closed) return;
+            if (event is List) _sample(event.cast<double>());
+          },
+          onError: (_) {
+            if (!_closed && generation == _generation) _sample([]);
+          },
+        );
+  }
+
+  void _sample(List<double> values) {
+    if (values.length < 4) {
+      _poses.clear();
+      reading = null;
+      unavailable = values.isEmpty;
+      notifyListeners();
+      return;
+    }
+    if (mode == FallMode.standVision && values.length == 4) {
+      _poses.add((
+        y: values[0],
+        aspect: values[1],
+        quality: values[2],
+        seconds: values[3],
+      ));
+      if (_poses.length > FallNeuralClassifier.visionWindow) _poses.removeAt(0);
+      if (_poses.length == FallNeuralClassifier.visionWindow) {
+        _accept(classifier.vision(_poses), false);
+      }
+    }
+  }
+
+  void simulate(FallMode mode) =>
+      _accept(classifier.simulate(mode, detector: detector), true);
+  void _accept(FallReading result, bool demo) {
+    if (pending) return;
+    reading = result;
+    demoReading = demo;
+    // Score every window, but a caregiver only needs four UI updates per second.
+    if (demo || _clock.elapsedMilliseconds - _lastPaint >= 250) {
+      _lastPaint = _clock.elapsedMilliseconds;
+      notifyListeners();
+    }
+    if (result.score < sensitivity.threshold ||
+        (!demo &&
+            _last != null &&
+            _clock.elapsed - _last! < const Duration(seconds: 60))) {
+      return;
+    }
+    if (shadowMode) {
+      _last = _clock.elapsed;
+      FallHistory(prefs)
+          .add(
+            FallEvent(
+              DateTime.now(),
+              result.mode,
+              result.score,
+              'shadow_detected',
+              demo,
+            ),
+          )
+          .then((_) {
+            if (!_closed) notifyListeners();
+          });
+      return;
+    }
+    pending = true;
+    _last = _clock.elapsed;
+    alert(result, demo);
+  }
+
+  void resolved() {
+    eventId = null;
+    remaining = null;
+    pending = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    _generation++;
+    _source?.cancel();
+    super.dispose();
+  }
+}

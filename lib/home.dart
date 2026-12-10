@@ -6,6 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
 import 'sos_history.dart';
+import 'fall_monitor.dart';
+import 'fall_detection.dart';
+import 'fall_settings.dart';
+import 'fall_alert.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
@@ -64,6 +68,8 @@ class _HomeState extends State<Home>
 
   @override
   void dispose() {
+    fallPoll?.cancel();
+    falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     warmTimer?.cancel();
     handoff.dispose();
@@ -84,6 +90,7 @@ class _HomeState extends State<Home>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     scheduleWarm();
+    if (state == AppLifecycleState.resumed) pollFall();
   }
 
   void scheduleWarm() {
@@ -140,8 +147,9 @@ class _HomeState extends State<Home>
     String text, {
     String Function(Words)? translate,
     bool clock = false,
+    bool fall = false,
   }) async {
-    if (preferences.value?.getBool('speech') == false) return;
+    if (!fall && preferences.value?.getBool('speech') == false) return;
     try {
       await deviceTools.invokeMethod('speak', {
         'text': text,
@@ -251,9 +259,116 @@ class _HomeState extends State<Home>
     }
   }
 
+  Timer? fallPoll;
+  void pollFall() => falls?.pollNative(
+    () =>
+        mounted &&
+        !working &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    (sos) => finishFall?.call(sos),
+  );
+  FallMonitor? falls;
+  void Function(bool)? finishFall;
+
+  void showFall(FallReading reading, bool demo) {
+    final monitor = falls!;
+    if (!mounted ||
+        working ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      monitor.resolved();
+      return;
+    }
+    final nav = Navigator.of(context);
+    late final MaterialPageRoute<void> route;
+    final at = DateTime.now();
+    var done = false;
+    void finish(bool trigger) async {
+      if (done || !mounted) return;
+      done = true;
+      final id = monitor.eventId;
+      if (id != null) {
+        try {
+          final claimed = await FallMonitor.device.invokeMethod<String>(
+            'resolveFallAlert',
+            id,
+          );
+          if (claimed == null || claimed == 'fall.ok') trigger = false;
+          if (claimed == 'fall.sos') trigger = true;
+        } on PlatformException {
+          done = false;
+          return;
+        }
+        if (!mounted) return;
+      }
+      finishFall = null;
+      if (monitor.prefs.getBool('fall.voice') == true) {
+        hardware('stopFallVoice', null);
+      }
+      nav.removeRoute(route);
+      final saved = FallHistory(monitor.prefs).add(
+        FallEvent(
+          at,
+          reading.mode,
+          reading.score,
+          trigger ? 'sos_triggered' : 'canceled',
+          demo,
+        ),
+      );
+      monitor.resolved();
+      if (trigger) {
+        sos();
+      } else {
+        speak(reassurance(Words(context)), translate: reassurance, fall: true);
+      }
+      saved.then(
+        (ok) {
+          if (!ok && mounted) notice(Words(context).error);
+        },
+        onError: (Object _) {
+          if (mounted) notice(Words(context).error);
+        },
+      );
+    }
+
+    route = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => FallAlert(
+        reading: reading,
+        seconds: monitor.seconds,
+        remaining: monitor.remaining,
+        finish: finish,
+        voice: monitor.prefs.getBool("fall.voice") ?? false,
+      ),
+    );
+    finishFall = finish;
+    nav.push(route);
+    final words = Words(context);
+    final voice = monitor.prefs.getBool('fall.voice') == true;
+    speak(fallPrompt(words), translate: fallPrompt, fall: true).then((_) async {
+      if (!mounted || done || !voice) return;
+      try {
+        if (await deviceTools.invokeMethod<bool>(
+              'listenFallCancel',
+              words.locale.toLanguageTag(),
+            ) ==
+            true) {
+          finish(false);
+        }
+      } on PlatformException {
+        return;
+      } on MissingPluginException {
+        return;
+      }
+    });
+  }
+
   void handleButton(int slot) {
     if (mounted && connected && (slot == 251 || slot == 252)) {
       hardware('control', slot);
+      return;
+    }
+    if (mounted && connected && finishFall != null) {
+      if (slot == 1 || slot == 253) finishFall!(slot == 253);
       return;
     }
     if (!mounted ||
@@ -312,8 +427,21 @@ class _HomeState extends State<Home>
           items = rows;
           loadFailed = false;
         });
+        falls ??= FallMonitor(preferences.value!, showFall);
+        falls!.refresh();
+        pollFall();
+        fallPoll ??= Timer.periodic(const Duration(seconds: 1), (_) {
+          final monitor = falls;
+          if (monitor != null && (monitor.enabled || monitor.pending)) {
+            pollFall();
+          }
+        });
+        final history = FallHistory(preferences.value!);
         scheduleWarm();
         restoreBoard();
+        if (preferences.value!.containsKey(FallHistory.key)) {
+          await history.prune();
+        }
       }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
@@ -676,6 +804,7 @@ class _HomeState extends State<Home>
         open: (value) => setState(() => section = value),
       );
     }
+    if (current == SettingsSection.fall) return FallSettings(monitor: falls!);
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
       return TileManager(
