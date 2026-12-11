@@ -37,7 +37,7 @@ class PoseApp(AIBase):
         self.ai2d.build([1,3,480,640], [1,3,320,320])
 
     def postprocess(self, results):
-        return aidemo.person_kp_postprocess(results[0], [480,640], [320,320], 0.2, 0.5)
+        return aidemo.person_kp_postprocess(results[0], [480,640], [320,320], 0.35, 0.40)
 
 
 def draw(osd, persons, frame, fps, last, disp_size):

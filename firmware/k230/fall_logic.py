@@ -7,7 +7,7 @@ class FallConfig:
     min_conf = 0.25
     min_points = 5
     max_tracks = 4
-    stale_sec = 1.5
+    stale_sec = 2.5
     window_sec = 0.50
     descent_window_sec = 1.80
     min_velocity = 0.46
@@ -50,7 +50,7 @@ def _pose(raw, cfg):
         return
     xs, ys = zip(*good)
     return (pts, ((a[0]+b[0])/2, (a[1]+b[1])/2), torso,
-            math.atan2(abs(dx), abs(dy))*180/math.pi, max(xs)-min(xs), max(ys)-min(ys))
+            math.atan2(abs(dx), abs(dy))*180/math.pi, max(xs)-min(xs), max(ys)-min(ys), len(good))
 
 
 class _Track:
@@ -64,9 +64,10 @@ class _Track:
         self.sent = -1e20
         self.since = t
         self.strength = 0
+        self.upright_streak = 0
 
     def observe(self, pose, t, cfg):
-        pts, center, torso, angle, width, height = pose
+        pts, center, torso, angle, width, height, _ = pose
         if angle < 30 and height > 2.1*torso and pts[15:17] != [None, None]:
             self.height += 0.12*(height-self.height)
         ref = self.height
@@ -106,13 +107,21 @@ class _Track:
             or (ang_vel >= cfg.min_ang_vel and delta_angle >= cfg.min_angle_delta
                 and distance >= cfg.min_drop_ang)
         )
-        if self.state == "FALL_CONFIRMED" and low:
-            pass
+        if self.state == "FALL_CONFIRMED":
+            if not low and angle < 32:
+                self.upright_streak += 1
+                if self.upright_streak >= 3:
+                    self.state = "UPRIGHT"
+                    self.upright_streak = 0
+            else:
+                self.upright_streak = 0
         elif not collapsed:
+            self.upright_streak = 0
             self.state = "BENDING_OR_LOW" if low else "UPRIGHT"
         elif self.state == "FALL_CANDIDATE":
             if t-self.since >= cfg.confirm_sec and movement <= cfg.max_stillness:
                 self.state = "FALL_CONFIRMED"
+                self.upright_streak = 0
                 if t-self.sent >= cfg.cooldown_sec:
                     self.sent = t
                     score = int(min(100, 60+15*self.strength+15*(1-movement/cfg.max_stillness)))
@@ -147,13 +156,31 @@ class PoseFallDetector:
             raise ValueError("timestamps must increase")
         self.time = t
         self.tracks = [tr for tr in self.tracks if t-tr.last <= cfg.stale_sec]
-        poses = [_pose(p, cfg) for p in persons]
+        raw_poses = [_pose(p, cfg) for p in persons]
+        # Suppress duplicate overlapping detections on the same person (e.g. while lying down).
+        ranked = sorted([(i, p) for i, p in enumerate(raw_poses) if p],
+                        key=lambda item: item[1][6], reverse=True)
+        poses = [None] * len(persons)
+        kept = []
+        for i, pose in ranked:
+            dup = False
+            for kp in kept:
+                dx = pose[1][0] - kp[1][0]
+                dy = pose[1][1] - kp[1][1]
+                span = max(pose[2], kp[2]) * 2.7
+                if dx*dx + dy*dy < (0.35 * span) ** 2:
+                    dup = True
+                    break
+            if not dup:
+                poses[i] = pose
+                kept.append(pose)
         pairs = []
         for i, pose in enumerate(poses):
             if pose:
                 for j, tr in enumerate(self.tracks):
                     d = sum((x-y)**2 for x, y in zip(tr.center, pose[1]))
-                    if d < (0.85*tr.height)**2:
+                    radius = (1.15 if tr.state in ("FALL_CANDIDATE", "FALL_CONFIRMED") else 0.85) * tr.height
+                    if d < radius * radius:
                         pairs.append((d, i, j))
         matches, used = {}, []
         for _, i, j in sorted(pairs):
