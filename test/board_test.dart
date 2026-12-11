@@ -45,6 +45,25 @@ class RecordingCalls implements CallProvider {
 }
 
 void main() {
+  test('fall notifications require one complete score from 0 to 100', () {
+    for (final score in [0, 88, 100]) {
+      expect(boardFall('FALL:$score\n'.codeUnits), score);
+    }
+    expect(boardFall('FALL:009\n'.codeUnits), 9);
+    for (final line in [
+      'FALL:101\n',
+      'FALL:abc\n',
+      'FALL:\n',
+      'FALL:0001\n',
+      'FALL:88',
+      'FALL:88\r\n',
+      'xFALL:88\n',
+      'FALL:88\n\n',
+      'BTN:1\n',
+    ]) {
+      expect(boardFall(line.codeUnits), isNull);
+    }
+  });
   test('only complete supported button presses trigger an action', () {
     for (final slot in [1, 2, 3, 251, 252, 253, 254, 255]) {
       expect(boardButton('BTN:$slot\n'.codeUnits), slot);

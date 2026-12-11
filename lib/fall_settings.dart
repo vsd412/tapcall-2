@@ -124,10 +124,13 @@ class _FallSettingsState extends State<FallSettings> {
     final m = widget.monitor;
     setState(() => saving = true);
     try {
-      if ((key == 'enabled' &&
-              value == true &&
-              m.mode == FallMode.standVision) ||
-          (key == 'mode' && value == FallMode.standVision.name && m.enabled)) {
+      if (!m.standConnected &&
+          ((key == 'enabled' &&
+                  value == true &&
+                  m.mode == FallMode.standVision) ||
+              (key == 'mode' &&
+                  value == FallMode.standVision.name &&
+                  m.enabled))) {
         if (await const MethodChannel(
               'tapcall/device',
             ).invokeMethod<bool>('allowFallCamera') !=
@@ -267,7 +270,9 @@ class _FallSettingsState extends State<FallSettings> {
                 ),
               ),
             ],
-            if (m.mode == FallMode.standVision)
+            if (m.standConnected || m.mode == FallMode.standVision)
+              Text(w.standVisionStatus(m.standConnected)),
+            if (!m.standConnected && m.mode == FallMode.standVision)
               Text(
                 w.pick(
                   'Aim the front camera at an empty, well-lit room before enabling. Keep the stand still.',
@@ -329,7 +334,7 @@ class _FallSettingsState extends State<FallSettings> {
                       '${w.pick("Fall score", "跌倒分數", "摔倒分数")} · ${((r?.score ?? 0) * 100).round()}%',
                     ),
                     LinearProgressIndicator(value: r?.score ?? 0),
-                    if (r != null)
+                    if (r != null && r.features.isNotEmpty)
                       Text(
                         '${r.mode == FallMode.carried ? w.pick('Unloading / peak / energy / jerk / tilt / stillness / pre-energy / vertical change', '卸載／峰值／能量／加加速度／傾角／靜止度／前段能量／垂直變化', '卸载／峰值／能量／加加速度／倾角／静止度／前段能量／垂直变化') : w.pick('Drop / shape / dwell / quiet / quality', '下降／形狀／停留／靜止／品質', '下降／形状／停留／静止／质量')}\n${r.features.map((v) => v.toStringAsFixed(2)).join(' · ')}',
                       ),

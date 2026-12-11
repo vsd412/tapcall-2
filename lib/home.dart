@@ -111,12 +111,19 @@ class _HomeState extends State<Home>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
+    board.onFall = (score) => falls?.reportStandVisionFall(score);
     board.onMotion = () => hardware('wake', null);
     load();
   }
 
   late final board = widget.board ?? TapBoard();
-  bool connected = false;
+  bool _connected = false;
+  bool get connected => _connected;
+  set connected(bool value) {
+    _connected = value;
+    falls?.setStandConnected(value);
+  }
+
   int page = 0;
 
   @override
@@ -127,6 +134,7 @@ class _HomeState extends State<Home>
       unawaited(deviceTools.invokeMethod('cancelListening').catchError((_) {}));
     }
     fallPoll?.cancel();
+    board.onFall = null;
     falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     warmTimer?.cancel();
@@ -329,12 +337,12 @@ class _HomeState extends State<Home>
             );
       if (device == null || !mounted) return;
       await board.connect(device, handleButton, lost);
-      await preferences.value?.setString('board', device.remoteId.str);
       if (!mounted) {
         await board.close();
         return;
       }
       setState(() => connected = true);
+      await preferences.value?.setString('board', device.remoteId.str);
     } catch (_) {
       if (mounted) notice(w.boardError);
     } finally {

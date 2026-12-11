@@ -207,6 +207,24 @@ class FallMonitor extends ChangeNotifier {
   StreamSubscription<dynamic>? _source;
   int _generation = 0;
 
+  bool standConnected = false;
+
+  void setStandConnected(bool connected) {
+    if (_closed || standConnected == connected) return;
+    standConnected = connected;
+    if (mode == FallMode.standVision) {
+      refresh();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void reportStandVisionFall(int scorePercent) {
+    if (_closed || !enabled) return;
+    final score = scorePercent.clamp(0, 100) / 100.0;
+    _accept(FallReading(FallMode.standVision, score, const <double>[]), false);
+  }
+
   void refresh({bool arm = false}) {
     if (_closed) return;
     final generation = ++_generation;
@@ -220,7 +238,7 @@ class FallMonitor extends ChangeNotifier {
 
     _poses.clear();
     nativeConfig(arm: arm);
-    if (!enabled || mode == FallMode.carried) return;
+    if (!enabled || mode == FallMode.carried || standConnected) return;
     _source = const EventChannel('tapcall/fall')
         .receiveBroadcastStream(mode.name)
         .listen(
@@ -304,6 +322,7 @@ class FallMonitor extends ChangeNotifier {
 
   @override
   void dispose() {
+    standConnected = false;
     _closed = true;
     _generation++;
     _source?.cancel();

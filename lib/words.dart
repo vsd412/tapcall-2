@@ -17,6 +17,18 @@ class Words {
   String get defaultSosMessage =>
       pick('I need help. Please call me.', '我需要幫助，請致電給我。', '我需要帮助，请给我打电话。');
 
+  String standVisionStatus(bool connected) => connected
+      ? pick(
+          'Edge AI camera via Call Stand Bluetooth',
+          '透過通話底座藍牙接收邊緣 AI 相機訊號',
+          '通过通话底座蓝牙接收边缘 AI 相机信号',
+        )
+      : pick(
+          'Call Stand disconnected · Phone camera fallback',
+          '通話底座未連線 · 改用手機相機',
+          '通话底座未连接 · 改用手机相机',
+        );
+
   String get connectBoard => pick('Connect Call Stand', '連接 通話底座', '连接 通话底座');
   String get disconnectBoard =>
       pick('Disconnect Call Stand', '中斷底座連線', '断开底座连接');

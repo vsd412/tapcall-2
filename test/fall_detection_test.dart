@@ -14,6 +14,83 @@ import 'board_test.dart' show FakeBoard, RecordingCalls;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final mode in FallMode.values) {
+    test(
+      'stand scores use the shared threshold and cooldown in ${mode.name}',
+      () async {
+        SharedPreferences.setMockInitialValues({'fall.mode': mode.name});
+        final prefs = await SharedPreferences.getInstance();
+        final alerts = <FallReading>[];
+        final monitor = FallMonitor(prefs, (r, demo) {
+          expect(demo, isFalse);
+          alerts.add(r);
+        });
+        addTearDown(monitor.dispose);
+        monitor.setStandConnected(true);
+        monitor.reportStandVisionFall(100);
+        expect(monitor.reading, isNull);
+        await prefs.setBool('fall.enabled', true);
+        monitor.reportStandVisionFall(-1);
+        expect(monitor.reading!.score, 0);
+        expect(alerts, isEmpty);
+        monitor.reportStandVisionFall(110);
+        expect(alerts.single.score, 1);
+        expect(alerts.single.mode, FallMode.standVision);
+        expect(alerts.single.features, isEmpty);
+        expect(monitor.pending, isTrue);
+        monitor.resolved();
+        monitor.reportStandVisionFall(100);
+        expect(alerts, hasLength(1));
+      },
+    );
+  }
+  test('external vision logs shadow events without opening an alert', () async {
+    SharedPreferences.setMockInitialValues({
+      'fall.enabled': true,
+      'fall.shadow': true,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final monitor = FallMonitor(prefs, (_, _) => fail('Unexpected alert'));
+    addTearDown(monitor.dispose);
+    monitor.reportStandVisionFall(99);
+    monitor.reportStandVisionFall(99);
+    expect(monitor.pending, isFalse);
+    final event = FallHistory(prefs).events.single;
+    expect(event.mode, FallMode.standVision);
+    expect(event.outcome, 'shadow_detected');
+    expect(event.score, .99);
+  });
+  test(
+    'stand connection selects external vision and disconnection restores camera',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'fall.enabled': true,
+        'fall.mode': 'standVision',
+      });
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('tapcall/fall');
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final prefs = await SharedPreferences.getInstance();
+      final monitor = FallMonitor(prefs, (_, _) {});
+      addTearDown(monitor.dispose);
+      monitor.unavailable = true;
+      monitor.setStandConnected(true);
+      expect(monitor.unavailable, isFalse);
+      expect(calls, isEmpty);
+      monitor.setStandConnected(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['listen']);
+      monitor.setStandConnected(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['listen', 'cancel']);
+    },
+  );
   final classifier = FallNeuralClassifier();
   test('both deterministic fall sequences exceed even low sensitivity', () {
     for (final mode in FallMode.values) {
