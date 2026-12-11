@@ -29,10 +29,11 @@ Adjust a `FallConfig` instance and pass it to `PoseFallDetector(config)`.
 | Parameter | Default | Effect |
 | --- | --- | --- |
 | min_conf / min_points | 0.25 / 5 | Raise either to reject weak skeletons. |
-| window_sec | 0.45 s | History for descent and joint motion. |
-| min_velocity / min_drop | 0.75 heights/s / 0.20 heights | Both must be reached with collapsed posture to start confirmation. |
+| window_sec / descent_window_sec | 0.50 s / 1.80 s | Short window measures stillness; longer window retains rapid descent across delayed floor settling. |
+| min_velocity / min_drop | 0.46 heights/s / 0.16 heights | Rapid downward descent trigger (with 3-frame median smoothing). |
+| min_ang_vel / min_angle_delta | 65 deg/s / 35 deg | Rapid torso tilt trigger for diagonal or camera-facing falls. |
 | confirm_sec | 1.8 s | Required duration of collapsed posture. Recovery cancels the candidate. |
-| max_stillness | 0.15 heights/s | Maximum recent joint speed for confirmation. |
+| max_stillness | 0.18 heights/s | Maximum recent joint speed for confirmation. |
 | cooldown_sec | 12 s | Minimum interval between alerts on the same track. Staying down emits once. |
 
 Use the simulator to check threshold changes, then verify performance from the intended camera position. Perspective, overlapping people, and confidently misidentified joints can affect the result. Synthetic passes alone do not establish field accuracy.

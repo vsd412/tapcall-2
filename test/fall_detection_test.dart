@@ -14,11 +14,21 @@ import 'board_test.dart' show FakeBoard, RecordingCalls;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  for (final mode in FallMode.values) {
+  for (final carried in [false, true]) {
     test(
-      'stand scores use the shared threshold and cooldown in ${mode.name}',
+      'stand scores use the shared threshold and cooldown with carried enabled: $carried',
       () async {
-        SharedPreferences.setMockInitialValues({'fall.mode': mode.name});
+        SharedPreferences.setMockInitialValues({});
+        final calls = <String>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(FallMonitor.device, (call) async {
+          calls.add(call.method);
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(FallMonitor.device, null),
+        );
         final prefs = await SharedPreferences.getInstance();
         final alerts = <FallReading>[];
         final monitor = FallMonitor(prefs, (r, demo) {
@@ -27,9 +37,16 @@ void main() {
         });
         addTearDown(monitor.dispose);
         monitor.setStandConnected(true);
+        await monitor.setDetectionEnabled(FallMode.carried, carried);
         monitor.reportStandVisionFall(100);
         expect(monitor.reading, isNull);
-        await prefs.setBool('fall.enabled', true);
+        await monitor.setDetectionEnabled(FallMode.standVision, true);
+        expect(monitor.carriedEnabled, carried);
+        expect(prefs.getBool('fall.enabled'), true);
+        await monitor.nativeConfig();
+        expect(calls, [
+          carried ? 'startCarriedFallService' : 'stopCarriedFallService',
+        ]);
         monitor.reportStandVisionFall(-1);
         expect(monitor.reading!.score, 0);
         expect(alerts, isEmpty);
@@ -41,12 +58,40 @@ void main() {
         monitor.resolved();
         monitor.reportStandVisionFall(100);
         expect(alerts, hasLength(1));
+        await monitor.setDetectionEnabled(FallMode.standVision, false);
+        monitor.reportStandVisionFall(0);
+        expect(monitor.reading!.score, 1);
+        expect(prefs.getBool('fall.enabled'), carried);
+      },
+    );
+  }
+  for (final mode in FallMode.values) {
+    test(
+      'legacy ${mode.name} selection survives an independent toggle',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'fall.enabled': true,
+          'fall.mode': mode.name,
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final monitor = FallMonitor(prefs, (_, _) {});
+        addTearDown(monitor.dispose);
+        expect(monitor.carriedEnabled, mode == FallMode.carried);
+        expect(monitor.standEnabled, mode == FallMode.standVision);
+        final other = mode == FallMode.carried
+            ? FallMode.standVision
+            : FallMode.carried;
+        await monitor.setDetectionEnabled(other, true);
+        await monitor.setDetectionEnabled(mode, false);
+        expect(prefs.getBool('fall.enabled'), true);
+        await monitor.setDetectionEnabled(other, false);
+        expect(prefs.getBool('fall.enabled'), false);
       },
     );
   }
   test('external vision logs shadow events without opening an alert', () async {
     SharedPreferences.setMockInitialValues({
-      'fall.enabled': true,
+      'fall.stand': true,
       'fall.shadow': true,
     });
     final prefs = await SharedPreferences.getInstance();
@@ -139,31 +184,38 @@ void main() {
       4603351004776600650,
     );
   });
-  test('threshold-only mode triggers on impact+tilt without NN suppression', () {
-    final dropAndPickUp = List.generate(FallNeuralClassifier.imuWindow, (i) {
-      final angle = i > 65 ? 70 * math.pi / 180 : 0.0;
-      final g = i >= 60 && i <= 64
-          ? 0.5
-          : i == 65
-          ? 3.2
-          : i >= 110
-          ? 1 + (i.isEven ? 1.2 : -1.2)
-          : 1.0;
-      return (ax: g * math.sin(angle), ay: 0.0, az: g * math.cos(angle));
-    });
-    expect(
-      classifier.carried(dropAndPickUp, detector: FallDetector.neural).score,
-      lessThan(0.45),
-    );
-    expect(
-      classifier.carried(dropAndPickUp, detector: FallDetector.threshold).score,
-      greaterThanOrEqualTo(0.80),
-    );
-    expect(
-      classifier.simulate(FallMode.carried, detector: FallDetector.threshold).score,
-      greaterThanOrEqualTo(FallSensitivity.low.threshold),
-    );
-  });
+  test(
+    'threshold-only mode triggers on impact+tilt without NN suppression',
+    () {
+      final dropAndPickUp = List.generate(FallNeuralClassifier.imuWindow, (i) {
+        final angle = i > 65 ? 70 * math.pi / 180 : 0.0;
+        final g = i >= 60 && i <= 64
+            ? 0.5
+            : i == 65
+            ? 3.2
+            : i >= 110
+            ? 1 + (i.isEven ? 1.2 : -1.2)
+            : 1.0;
+        return (ax: g * math.sin(angle), ay: 0.0, az: g * math.cos(angle));
+      });
+      expect(
+        classifier.carried(dropAndPickUp, detector: FallDetector.neural).score,
+        lessThan(0.45),
+      );
+      expect(
+        classifier
+            .carried(dropAndPickUp, detector: FallDetector.threshold)
+            .score,
+        greaterThanOrEqualTo(0.80),
+      );
+      expect(
+        classifier
+            .simulate(FallMode.carried, detector: FallDetector.threshold)
+            .score,
+        greaterThanOrEqualTo(FallSensitivity.low.threshold),
+      );
+    },
+  );
   test('shadow mode stores a detection silently', () async {
     SharedPreferences.setMockInitialValues({'fall.shadow': true});
     final prefs = await SharedPreferences.getInstance();
@@ -289,6 +341,7 @@ void main() {
     (t) async {
       SharedPreferences.setMockInitialValues({
         'lock': false,
+        'fall.carried': true,
         'sos': '85223456789',
       });
       final book = ContactBook();
@@ -364,6 +417,7 @@ void main() {
       Completer<bool>? voiceReply;
       final messenger = t.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(deviceTools, (MethodCall c) async {
+        if (c.method == 'allowFallCamera') return true;
         if (c.method == 'fallCapabilities') {
           return {
             'hasGyroscope': false,
@@ -403,6 +457,11 @@ void main() {
       }
 
       await tap('Fall Detection (Experimental)');
+      await tap('Phone carried detection');
+      await tap('Call Stand vision detection');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('fall.stand'), true);
+      expect(prefs.getBool('fall.carried'), true);
       expect(find.text('Hardware & background readiness'), findsOneWidget);
       expect(find.text('Not needed — accelerometer-only'), findsOneWidget);
       await t.scrollUntilVisible(

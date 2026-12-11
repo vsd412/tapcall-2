@@ -8,6 +8,7 @@ from pathlib import Path
 from fall_logic import PoseFallDetector
 
 NAMES = ("sudden_side_fall", "sudden_forward_fall", "sudden_backward_fall",
+         "stumble_then_delayed_fall", "fall_from_chair",
          "slow_lie_down", "sit_on_chair", "bend_pick_up_object", "normal_walking",
          "fall_then_quick_recovery", "static_boxes_and_empty_room", "multi_person", "cooldown")
 BODY = [(0,178),(-4,181),(4,181),(-8,178),(8,178),(-18,153),(18,153),
@@ -21,7 +22,14 @@ def ramp(t, duration):
 
 
 def skeleton(name, t, origin, rng, dropout=0.012):
-    duration = 3.8 if name == "slow_lie_down" else 0.52
+    if name == "slow_lie_down":
+        duration = 4.2
+    elif name == "stumble_then_delayed_fall":
+        duration = 1.15
+    elif name == "fall_from_chair":
+        duration = 0.85
+    else:
+        duration = 0.52
     progress = ramp(t, duration)
     if name == "fall_then_quick_recovery":
         progress -= ramp(t-0.85, 0.45)
@@ -38,6 +46,12 @@ def skeleton(name, t, origin, rng, dropout=0.012):
             u = ramp(t, 1)
             h -= min(48,max(0,h-48))*u
             z += 35*u if i >= 13 else 0
+        elif name == "fall_from_chair":
+            # Start seated (lower initial height), then rapidly tip sideways to floor.
+            h_seat = h - min(45, max(0, h-48))
+            reach = h_seat*math.sin(angle)
+            x += reach
+            h = h_seat*math.cos(angle)
         elif name == "bend_pick_up_object":
             a = 1.35*(ramp(t, 0.8)-ramp(t-2, 1))
             pivot = max(0,h-95)
@@ -98,7 +112,8 @@ def simulate(name):
         frames.append([[r["track_id"], r["state"],round(r["torso_deg"],1),
                         round(r["drop_vel"],2), [[round(x),round(y)] if c>=0.25 else None
                         for x,y,c in people[r["person_index"]]]] for r in rows])
-    expected = name.startswith("sudden") or name in ("multi_person","cooldown")
+    expected = (name.startswith("sudden")
+                or name in ("stumble_then_delayed_fall", "fall_from_chair", "multi_person", "cooldown"))
     checks.append(len(events)==int(expected))
     if expected:
         checks.append("FALL_CANDIDATE" in states and states[-1]=="FALL_CONFIRMED")
