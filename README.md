@@ -47,7 +47,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 - When found, TapCall launches the shortcut directly via Android `Intent.ACTION_VIEW` with `CALL_PHONE` permission and temporary URI read grant (`FLAG_GRANT_READ_URI_PERMISSION`), handing off to WhatsApp.
 - During the brief handoff transition, TapCall displays a short "Connecting…" cover so WhatsApp's trampoline activity does not flash the contact list back on screen.
 - **Fallback:** If the video shortcut is unavailable, choose **Open chat** to start the call manually.
-- **Contact storage tip:** Store each contact in a single address book (for example, phone contacts only — avoid saving a second duplicate copy separately inside WhatsApp's private contact store) so WhatsApp's contact shortcut resolves cleanly.
+- **Contact storage tip:** Save contacts to a **Google account** (or WhatsApp directly) rather than vendor-cloud contact accounts (for example, Xiaomi account contacts on HyperOS, where WhatsApp's external contact shortcut exits immediately even from the system Contacts app), and avoid keeping duplicate copies across multiple contact stores.
 
 ### 2. One-Tap Video Confirmation & Return After Calls (Optional)
 - Launching a shortcut requires no Accessibility service. On recent WhatsApp builds that show an external confirmation dialog (`"Start video call?"` / `"開始視像通話嗎？"` / `"開始視訊通話嗎？"` / `"开始视频通话吗？"`), enable **One-tap video confirm & return after calls** in Android Accessibility to restore true one-tap calling.
