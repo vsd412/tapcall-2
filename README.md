@@ -64,16 +64,16 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 - **Fall detection cannot auto-place a video call while the screen is black / locked:** Carried-mode fall detection continues running in the background and with the screen locked or off, firing the alarm notification/countdown when a fall is detected. However, **Android lock-screen security blocks automatically placing a third-party video call (such as WhatsApp) while the device is locked / on a black screen** — the phone must be unlocked for the video call to go through.
 - **Fall detection is experimental (not clinically validated):** The carried `v2` neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
 - **Standby battery & OEM background restrictions (Carried fall detection):** On phones whose accelerometer is `non-wakeUp`, TapCall holds a scoped `PARTIAL_WAKE_LOCK` while fall monitoring is armed so 50 Hz sampling does not drop during sleep. Aggressive OEM battery savers may still restrict background monitoring unless battery optimization exemption and background autostart are enabled.
-- **Call Stand Vision, external edge AI camera bring-up & ESP32-S3 hardware still pending:** The built-in front-camera Stand Vision mode is an early silhouette prototype. Bring-up of the standalone edge AI vision module (K230 CanMV camera intended to relay fall alerts over UART to the ESP32-S3 Call Stand) is currently blocked awaiting a healthy, writable **16 GB or 32 GB Class 10 TF (microSD) card** — the module requires a TF card to boot (no onboard eMMC), 64 GB SDXC cards can fail K230 SDIO initialization (`PROBE FAILED`), and aging cards may silently enter permanent hardware read-only lock. End-to-end testing with the physical ESP32-S3 Call Stand hardware also remains pending.
+- **Call Stand Vision (K230 edge AI camera) is an experimental prototype with field-of-view limits:** The two-stage K230 pose-based fall detector (`yolov8n-pose.kmodel` + temporal state machine in `firmware/k230/`) bridged over UART1 → ESP32-S3 BLE → TapCall has been verified end-to-end alongside dual independent switches (**Phone carried detection** and **Call Stand vision detection**). Known limitations remain: if part or all of the body falls outside the camera's field of view or behind furniture, detection is unreliable or unavailable; physical Call Stand button/knob/PIR wiring and standalone K230 `main.py` packaging also remain to be finalized. *(Note: the K230 module boots exclusively from a healthy, writable 16 GB or 32 GB Class 10 TF card; 64 GB SDXC cards may fail K230 SDIO initialization.)*
 - **Voice Assistant speech recognition & TTS voice quality depend on Android's system speech engines:** TapCall uses Android's built-in speech recognizer and offline system TTS to stay lightweight and avoid extra RAM usage on entry-level phones. As a result, speech-to-text accuracy varies by language pack/device service and built-in TTS voices sound synthetic compared to neural cloud/local voices. External LLM chat requires a user-provided API key or private LAN server; spoken text sent to an external endpoint is handled directly by that provider, not by the TapCall team.
 
 ---
 
 ## ESP32-S3 Call Stand Hardware & Firmware
 
-> **Verification Status:** Core Android calling, auto-return, SOS fused-location SMS + history, contact photo cropping, carried-mode background/lock-screen fall detection (initial pass), and Voice Assistant (local commands, hands-free wake phrases & optional external LLM profiles) have been tested on a physical Android phone. End-to-end testing with the physical **ESP32-S3 Call Stand** firmware (buttons, volume knob, motion-to-wake, and BLE auto-reconnect) and external **Call Stand Vision** hardware remain pending.
+> **Verification Status:** Core Android calling, auto-return, SOS fused-location SMS + history, contact photo cropping, carried-mode background/lock-screen fall detection, Voice Assistant (local commands, hands-free wake phrases & optional external LLM profiles), and the **K230 Edge-AI Vision → ESP32-S3 UART2/BLE → TapCall** fall-alert pipeline (with independent Phone Carried & Call Stand Vision switches) have been verified on physical hardware. Full Call Stand button/knob/PIR enclosure assembly remains pending.
 
-The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`).
+The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`), and the K230 edge-AI vision detector lives in [firmware/k230/](firmware/k230/).
 
 | Physical Control | ESP32-S3 Pin | Behavior |
 | --- | --- | --- |
@@ -81,6 +81,7 @@ The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (
 | Motion sensor | `GPIO 4` | Holding high for ~3 seconds requests a brief screen wake while connected |
 | Contact buttons 1, 2, 3 | `GPIO 6`, `GPIO 8`, `GPIO 13` | Triggers slot 1, 2, or 3 on the currently displayed home page |
 | Previous page | `GPIO 14` | Moves to the previous page of tiles |
+| Vision camera UART (`Serial2` TX / RX) | `GPIO 17` (TX), `GPIO 18` (RX) | Receives `FALL:<0-100>\n` at 115200 8N1 from the K230 edge-AI camera (`IO9` TX / `IO10` RX + common `GND`) and forwards over BLE |
 | Next page | `GPIO 19` | Moves to the next page of tiles *(note: shares native USB D−; use the USB-to-UART port when cabled)* |
 | End / Reject call | `GPIO 36` | Declines ringing or hangs up active WhatsApp call via optional Accessibility Service *(check module variant; some ESP32-S3 modules reserve GPIO 36 for octal flash/PSRAM)* |
 | Accept / Answer call | `GPIO 38` | Answers incoming WhatsApp call via optional Accessibility Service |
@@ -133,9 +134,10 @@ tapcall-2/
 │   └── fall_detection_colab.ipynb # Shareable Colab pipeline for training & exporting MLP weights
 ├── firmware/
 │   ├── platformio.ini       # ESP32-S3 PlatformIO configuration
-│   ├── src/main.cpp         # Call Stand BLE firmware & pin mappings
-│   ├── src/inputs.h         # Debounce and input state handling
-│   └── test/stress.cpp      # Firmware input stress tests
+│   ├── src/main.cpp         # Call Stand BLE firmware, UART2 vision bridge & pin mappings
+│   ├── src/inputs.h         # Debounce, input state handling & UART FALL:<score> parser
+│   ├── test/stress.cpp      # Firmware input & UART parser unit tests
+│   └── k230/                # K230 edge-AI pose fall detector, CanMV IDE bundle & Mac simulator
 └── test/                    # Flutter unit and widget test suites
 ```
 
