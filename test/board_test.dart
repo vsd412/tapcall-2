@@ -210,4 +210,32 @@ void main() {
       expect(restartedBoard.connectedIds, ['test']);
     },
   );
+
+  testWidgets(
+    'top-left stand badge connects when offline, shows notice, and ignores taps when connected',
+    (t) async {
+      SharedPreferences.setMockInitialValues({'lock': false});
+      final board = FakeBoard();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(
+            book: ContactBook(),
+            provider: RecordingCalls(),
+            board: board,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Stand offline'), findsOneWidget);
+      await t.tap(find.text('Stand offline'));
+      await t.pumpAndSettle();
+      expect(board.connectedIds, ['test']);
+      expect(find.text('Stand connected'), findsOneWidget);
+      expect(find.text('Call Stand connected.'), findsOneWidget);
+      await t.tap(find.text('Stand connected'));
+      await t.pumpAndSettle();
+      expect(find.text('Stand connected'), findsOneWidget);
+      expect(board.connectedIds, ['test']);
+    },
+  );
 }

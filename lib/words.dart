@@ -32,6 +32,8 @@ class Words {
   String get connectBoard => pick('Connect Call Stand', '連接 通話底座', '连接 通话底座');
   String get disconnectBoard =>
       pick('Disconnect Call Stand', '中斷底座連線', '断开底座连接');
+  String get boardConnected =>
+      pick('Call Stand connected.', '已連接通話底座。', '已连接通话底座。');
   String get noBoard => pick(
     'No Call Stand found. Power it on and try again.',
     '找不到底座，請開啟電源後重試。',

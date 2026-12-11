@@ -97,7 +97,10 @@ void setup() {
 #ifdef RGB_BUILTIN
   neopixelWrite(RGB_BUILTIN, 0, 0, 0);
 #endif
-  NimBLEDevice::init("TapCall");
+  // Omit a public device name and bonding so Android Bluetooth settings does
+  // not list or hold the BLE link; TapCall discovers the stand by service UUID.
+  NimBLEDevice::init("");
+  NimBLEDevice::setSecurityAuth(false, false, false);
   ble_npl_callout_init(&timer, nimble_port_get_dflt_eventq(), poll, nullptr);
   auto* server = NimBLEDevice::createServer();
   server->setCallbacks(&connection, false);
@@ -108,7 +111,7 @@ void setup() {
   service->start();
   auto* advertising = NimBLEDevice::getAdvertising();
   advertising->addServiceUUID(serviceId);
-  advertising->setScanResponse(true);
+  advertising->setScanResponse(false);
   advertising->start();
 }
 
