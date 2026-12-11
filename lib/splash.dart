@@ -230,13 +230,23 @@ class _TapCallLogoPainter extends CustomPainter {
     // 3. Bold stylized phone handset in the lower-left interior of the circle.
     if (handsetProgress > 0.0) {
       final clamped = handsetProgress.clamp(0.0, 1.0);
-      final scale = 0.72 + (0.28 * handsetProgress);
+      // Tactile post-tap reaction: crisp enlarge + gentle ringing shake right
+      // as the fingertip lands!
+      final tapPulse = rippleProgress > 0.0
+          ? math.sin(math.min(rippleProgress * 1.8, 1.0) * math.pi)
+          : 0.0;
+      final tapShake = rippleProgress > 0.0 && rippleProgress < 0.85
+          ? math.sin(rippleProgress * math.pi * 6.0) *
+                (1.0 - rippleProgress / 0.85) *
+                0.15
+          : 0.0;
+      final scale = (0.72 + (0.28 * handsetProgress)) * (1.0 + 0.13 * tapPulse);
       final handsetCenter = Offset(center.dx - s * 0.05, center.dy + s * 0.05);
 
       canvas.save();
       canvas.translate(handsetCenter.dx, handsetCenter.dy);
       canvas.scale(scale);
-      canvas.rotate(math.pi / 4); // Align along the bottom-left diagonal curve
+      canvas.rotate(math.pi / 4 + tapShake); // Align + playful ring shake
 
       final handsetPaint = Paint()
         ..color = color.withValues(alpha: clamped)

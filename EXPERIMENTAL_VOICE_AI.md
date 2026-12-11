@@ -1,46 +1,37 @@
-# TapCall experimental voice assistant
+# Experimental AI assistant
 
-A senior who remembers “Ricky” can ask for him without finding his tile. The experiment also lets someone ask for the time, check the weather, or summon the configured SOS contact from the same screen. Companion chat answers one question at a time. The microphone starts when the user taps it.
+Open **Settings → Voice Assistant → AI Assistant** and enable the assistant. Use **Simulate Voice Command** to type, or add the Voice Assistant utility under Contacts & Home Buttons to use the microphone. Speech recognition uses the system service and may require a network connection. Recognition accuracy depends on Android’s system speech service. The external text model receives transcripts. When Android supplies several possible transcriptions, those alternatives give the model context to recover from some homophone errors. Standby chatter that does not trigger the assistant uses no external turns.
 
-## Try it without a key, microphone, or Call Stand
+Tap a Home assistant tile or press its Call Stand button to start listening immediately. Tap an assistant tile again to cancel. The tile shows listening and processing status, and optional floating subtitles show the transcript and reply. Hands-free listening pauses during the turn and resumes afterward.
 
-1. Launch TapCall on an Android emulator. Hold the Settings gear if Elderly Lock is enabled.
-2. Open **AI Voice Assistant** and enable the experiment. Leave the API key empty and **Allow offline fallback** on.
-3. Tap **Simulate Voice Command**, type a phrase, and tap **Run command**. The sheet shows the transcript, response and processing mode. Spoken Feedback uses the installed Android TTS voice and respects the existing mute setting.
-4. Try the examples below. The simulator runs the same actions as the microphone. Use a test contact for calls. For an SOS walkthrough, select **Cancel** at the confirmation prompt.
+SOS, cancellations and explicit contact calls are handled locally without waiting for the network. SOS requires a tap on **Start SOS**. Ambiguous contacts require clarification. With external assistance and privacy consent enabled, time and weather questions use an external turn. The selected profile receives the real device time and, for a weather question, the configured weather report so it can answer in its own style. With external assistance off, the app answers locally. A failed request or exhausted turn allowance also falls back to the local answer. Live weather retrieval requires a connection.
 
-| Try typing | What to expect |
-| --- | --- |
-| `现在几点` or `幾點` | The phone's current local time, even in airplane mode. |
-| `Call Ricky` or `帮我打给Ricky` | With Ricky saved under Contacts & Home Buttons, the usual WhatsApp call flow opens. Without a match, the assistant asks for the full saved name. |
-| `外面天气怎么样` | A current reading from the configured weather source, or an availability message. Weather data needs connectivity even when intent recognition runs locally. |
-| `我摔倒了救命` or `幫手` | A spoken SOS question with **Start SOS** and **Cancel**. Waiting leaves the prompt open. |
-| `Tell me a short story` | Online mode gives a short companion reply. Offline mode explains the supported commands. |
+Under **Settings → Voice Assistant**, spoken feedback and local commands share one speech language and voice tone preset. Choose **Follow app** to use the app language, or preview a specific language and tone.
 
-For home access, go to **Contacts & Home Buttons → Add utility → Voice Assistant**. Drag the tile into the desired page and slot. Tap it or press that numbered stand button. Use **Type a command** on the sheet for the same keyboard demo. The experiment defaults to disabled and adding a tile is optional.
+## Saved AI assistants
 
-## Connect an OpenAI-Compatible LLM
+Choose **Add AI Assistant**. Give each assistant a name, icon and color. Personality instructions guide the style of its replies. Select a language and an installed speech voice, adjust pitch and speed, and use **Preview Voice** before saving. Choose a voice tone preset or create a named custom tone with your preferred pitch and speaking rate.
 
-In **Settings → AI Voice Assistant**, enter an API key for any OpenAI-compatible LLM chat-completions endpoint, verify the endpoint URL and model name, then tap **Save**. The endpoint field accepts any standard HTTPS `/chat/completions` URL supporting JSON-mode responses. To verify the online path, ask a general question and look for **Online assistant** above the reply.
+In **Appearance & Personality**, choose a gallery photo and crop it with the contact photo cropper. Round and rounded-square shapes apply to photos and curated colored icons. Removing a photo restores the selected icon.
 
-The key is obscured on screen and stored with the endpoint and model in the app's local SharedPreferences. This is ordinary app-private storage. Save an empty key to remove it. The selected provider receives the bearer key and the current transcript, which may contain a spoken contact name. The request omits the address book, phone numbers from saved contacts, and previous turns. TapCall keeps the displayed transcript in memory and does not log credentials, request bodies, or provider errors.
+Enter the complete compatible chat completions endpoint and model name. Cloud API requires HTTPS and an API key. Local server mode accepts HTTP or HTTPS on localhost, private IPv4 addresses or a .local host, and permits an empty key. Use a trusted LAN with HTTP. Save the profile, accept the privacy notice and enable external chat. Test Connection sends a fixed test message. An existing saved connection becomes a profile automatically.
 
-## From speech to an action
+The senior can select an assistant above the microphone. Switching external chat off takes effect immediately and returns to local commands. Profiles stay saved. When external chat is enabled, request text and personality instructions go directly to the selected provider. The app team does not host, route, store or handle this data. Credentials stay on the phone. Billing and privacy terms are between you and the provider.
 
-1. Android's `VoiceInput.kt` requests a single utterance through `SpeechRecognizer` after microphone permission is granted. The interface selects English (`en-US`), Cantonese (`zh-HK`), or Mandarin (`zh-CN`). **Settings → Permissions → Microphone** shows the Android grant. Recognition availability and any network use depend on the installed Android recognition service. Keyboard input enters the pipeline at the transcript stage. [Android SpeechRecognizer](https://developer.android.com/reference/android/speech/SpeechRecognizer)
-2. `AiVoiceEngine` sends the transcript and a routing prompt to the configured endpoint with JSON response mode. It validates the action and reply, and requires a contact name for calls. A missing key, an eight-second deadline, an HTTP error, or invalid JSON selects the local parser when fallback is enabled. Turning fallback off produces a spoken availability message.
-3. The sheet routes the validated intent through TapCall. Time comes from the device. Weather uses the existing Hong Kong Observatory or approximate-location Open-Meteo setting. Call and SOS responses use TapCall's own announcements, and companion replies use the model's text. Replies go through Spoken Feedback.
+In Contacts & Home Buttons, select **Add utility → Voice Assistant**. With saved assistants, a centered picker offers the local/default assistant and each saved profile. Checked entries are already on the board. Repeat to give each assistant its own Home button. Activating a profile button by touch or Call Stand starts listening directly on Home with that profile.
 
-| JSON action | Execution rule |
-| --- | --- |
-| `call_contact` | Resolve the requested name against saved people. Prefer a case-insensitive exact name, then a unique word prefix of at least two characters. Duplicate names on different numbers and ambiguous prefixes require clarification. A phone number supplied by the model cannot be dialed directly. |
-| `tell_time` | Format the current device time in the interface locale. |
-| `tell_weather` | Read the configured source and report the actual result or failure. |
-| `trigger_sos` | Require the user to tap **Start SOS**. Canceling or dismissing the sheet has no SOS side effects. Confirmation invokes the existing SOS contact, history, and configured messaging behavior. |
-| `chat` | Show and speak a short reply. Chat cannot launch a device action. |
+## Advanced Settings
 
-## Verification and device trials
+Expand **Advanced Settings** to check recognition support or enable hands-free listening. Select local commands for zero external turns, or select a saved profile. While the assistant screen is open, listening restarts after replies. Use Pause Listening to stop it. Keyboard mode, leaving the screen, and backgrounding the app stop listening.
 
-Run `flutter analyze --no-pub`, `flutter test --no-pub`, and, from `android/`, `./gradlew :app:compileDebugKotlin`. The voice suite uses a mock HTTP client and platform channel so these checks need neither a key nor a microphone.
+Continuous listening increases battery use. TV, radio and nearby conversations can be transcribed and sent to the selected provider, consuming tokens quickly. Keep the wake phrase and daily limit enabled to reduce accidental charges. The default wake phrase is “Assistant” in English and “助手” in Chinese. Enter multiple wake phrases separated by /, for example “Assistant / Guide”. Chips preview the recognized phrases as you type. Submitting or leaving the field automatically formats spacing and removes duplicates. The selected assistant’s name also works. Emergency SOS commands can reach the confirmation screen without a wake phrase.
 
-On a real handset, check first-use permission grant and denial, recognition of saved names in all three languages, Android TTS pronunciation, and recovery after backgrounding or closing the sheet. Pair a stand and verify the tile on multiple pages. Test WhatsApp handoff with a consenting test contact, then verify SOS cancellation and confirmed delivery using a controlled recipient. Use a live API key to check model availability, latency, and the transition to offline commands after connectivity drops.
+The default daily limit is 30 external chat attempts across profiles. The counter resets each local calendar day. Once the limit is reached, local commands continue working. Provider charges depend on request and response length. Under **API Usage Safeguards**, type a daily external turn limit. Enter **0** for unlimited turns.
+
+On the main menu, a compact speaker pill beside Settings shows the listening state without moving the three home tiles. Tap it to pause or resume. Say “Assistant, what time is it” in one breath, or say “Assistant” and wait for “Listening” and the **Speak…** indicator before giving the command. The second turn allows a longer pause. Silence returns the pill to standby. Optional frosted subtitles float over the tiles and can be dismissed immediately.
+
+## Response speed and spoken feedback
+
+In Settings → Voice Assistant, **Response speed** adjusts how long recognition waits after a pause and how soon hands-free standby listens again. Choose **Fast** for short pauses, **Balanced** (default), or **Slower** for longer pauses. Android speech services may vary in how they handle silence timing.
+
+Under **Customize spoken items**, independently enable page numbers, contact calls, time and weather buttons, SOS announcements, assistant replies, and notices and lock hints. All six start enabled. The master Spoken feedback switch preserves these choices when muted. Fall Detection prompts retain their independent behavior.

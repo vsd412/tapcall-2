@@ -12,20 +12,24 @@ enum SettingsSection {
   sos(Icons.health_and_safety_outlined, 0xffbd4242),
   permissions(Icons.verified_user_outlined, 0xff376985),
   weather(Icons.wb_sunny_outlined, 0xff96721c),
-  voiceAssistant(Icons.mic_none_rounded, 0xff51488b);
+  feedbackEvents(Icons.tune_rounded, 0xff41729a),
+  voiceAssistant(Icons.mic_none_rounded, 0xff51488b),
+  fall(Icons.sensors, 0xff13765e);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
   final int tint;
   String title(Words w) => switch (this) {
-    voiceAssistant => w.pick('AI Voice Assistant', 'AI 語音助手', 'AI 语音助手'),
+    feedbackEvents => w.pick('Spoken Feedback Items', '語音提示項目', '语音提示项目'),
+    voiceAssistant => w.pick('AI Assistant', 'AI 助手', 'AI 助手'),
     tiles => w.pick('Contacts & Home Buttons', '聯絡人與主畫面按鍵', '联系人与主屏按键'),
     lock => w.pick('Elderly Lock', '長輩防誤觸鎖', '老人防误触锁'),
     appearance => w.pick('Appearance & Language', '外觀與語言', '外观与语言'),
-    speech => w.pick('Spoken Feedback', '語音播報', '语音播报'),
+    speech => w.pick('Voice Assistant', '語音助手', '语音助手'),
     board => w.pick('Call Stand & Call Controls', '通話底座與通話控制', '通话底座与通话控制'),
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
+    fall => w.pick('Fall Detection (Experimental)', '跌倒偵測（實驗）', '摔倒检测（实验）'),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
 }
@@ -53,6 +57,7 @@ class SettingsHub extends StatelessWidget {
     final on = w.pick('On', '已開啟', '已开启'), off = w.pick('Off', '已關閉', '已关闭');
     final seconds = p.getInt('hold') ?? 2;
     String status(SettingsSection section) => switch (section) {
+      SettingsSection.feedbackEvents => '',
       SettingsSection.voiceAssistant => w.pick('Experimental', '實驗功能', '实验功能'),
       SettingsSection.tiles => w.pick(
         count == 1 ? '1 button' : '$count buttons',
@@ -81,6 +86,7 @@ class SettingsHub extends StatelessWidget {
         '管理 Android 權限',
         '管理 Android 权限',
       ),
+      SettingsSection.fall => p.getBool('fall.enabled') == true ? on : off,
       SettingsSection.weather =>
         p.getBool('localWeather') == true
             ? w.pick('Approximate location', '大約位置', '大致位置')
@@ -89,7 +95,11 @@ class SettingsHub extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        for (final section in SettingsSection.values)
+        for (final section in SettingsSection.values.where(
+          (s) =>
+              s != SettingsSection.voiceAssistant &&
+              s != SettingsSection.feedbackEvents,
+        ))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Card(

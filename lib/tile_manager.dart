@@ -1,3 +1,6 @@
+import 'voice_profiles.dart';
+import 'voice_settings.dart' show languageDisplayName;
+import 'ui_sheets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'contacts.dart';
 import 'contact_tile.dart';
@@ -21,6 +24,63 @@ class TileManager extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = Words(context);
+    const local = UtilityItem(Utility.voiceAssistant);
+    final profiles = voiceProfiles;
+    final options = [
+      local,
+      for (final p in profiles)
+        UtilityItem(Utility.voiceAssistant, profileId: p.id),
+    ];
+    Future<void> add(Utility action) async {
+      if (action != Utility.voiceAssistant || profiles.isEmpty) {
+        save([...items, UtilityItem(action)]);
+        return;
+      }
+      final chosen = await showTapCallDialog<UtilityItem>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(
+            w.pick('Choose Voice Assistant', '選擇要加入的語音助手', '选择要添加的语音助手'),
+          ),
+          children: [
+            for (final option in options)
+              Builder(
+                builder: (_) {
+                  final profile = findVoiceProfile(option.profileId);
+                  final present = items.contains(option);
+                  return ListTile(
+                    enabled: !present,
+                    leading: profile == null
+                        ? IconBadge(local.badge.$1, local.badge.$2, size: 44)
+                        : VoiceProfileAvatar(profile, size: 44),
+                    title: Text(
+                      profile?.name ??
+                          w.pick(
+                            'Voice Assistant (Local / Default)',
+                            '語音助手（本機／預設）',
+                            '语音助手（本地／默认）',
+                          ),
+                    ),
+                    subtitle: profile == null
+                        ? null
+                        : Text(
+                            profile.personality.trim().isNotEmpty
+                                ? profile.personality.trim()
+                                : "${w.pick('AI Assistant', 'AI 助手', 'AI 助手')} · ${languageDisplayName(profile.language, w)}",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                    trailing: present ? const Icon(Icons.check) : null,
+                    onTap: present ? null : () => Navigator.pop(ctx, option),
+                  );
+                },
+              ),
+          ],
+        ),
+      );
+      if (chosen != null && context.mounted) save([...items, chosen]);
+    }
+
     return ReorderableListView.builder(
       padding: const EdgeInsets.all(16),
       buildDefaultDragHandles: false,
@@ -37,10 +97,13 @@ class TileManager extends StatelessWidget {
             ),
             PopupMenuButton<Utility>(
               enabled: !busy,
-              onSelected: (action) => save([...items, UtilityItem(action)]),
+              onSelected: add,
               itemBuilder: (_) => [
                 for (final action in Utility.values)
                   PopupMenuItem(
+                    enabled:
+                        action != Utility.voiceAssistant ||
+                        options.any((o) => !items.contains(o)),
                     value: action,
                     child: Text(UtilityItem(action).title(w)),
                   ),
@@ -62,6 +125,9 @@ class TileManager extends StatelessWidget {
       },
       itemBuilder: (context, i) {
         final item = items[i];
+        final profile = item is UtilityItem
+            ? findVoiceProfile(item.profileId)
+            : null;
         return Padding(
           key: ObjectKey(item),
           padding: const EdgeInsets.only(bottom: 8),
@@ -71,7 +137,9 @@ class TileManager extends StatelessWidget {
               index: i,
               enabled: !busy,
               child: ListTile(
-                leading: const Icon(Icons.drag_handle_rounded),
+                leading: profile == null
+                    ? const Icon(Icons.drag_handle_rounded)
+                    : VoiceProfileAvatar(profile, size: 44),
                 title: Text(item.title(w)),
                 subtitle: Text(
                   [

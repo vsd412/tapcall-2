@@ -178,7 +178,7 @@ class _PermissionsPageState extends State<PermissionsPage>
     );
     return SingleChildScrollView(
       padding: const EdgeInsets.all(12),
-      child: content,
+      child: Card(child: content),
     );
   }
 }

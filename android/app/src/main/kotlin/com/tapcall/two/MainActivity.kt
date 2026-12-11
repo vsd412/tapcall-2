@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.Data
-import android.provider.ContactsContract.PhoneLookup
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,6 +18,10 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val voiceInput by lazy { VoiceInput(this) }
     private var microphoneReply: MethodChannel.Result? = null
+    private val fallSensors by lazy { FallSensors(this) }
+    private val fallVoice by lazy { FallVoice(this) { tools.speaking } }
+    private var micReply: MethodChannel.Result? = null
+    private var cameraReply: MethodChannel.Result? = null
     private val weatherLocation by lazy { WeatherLocation(this) }
     private val sosLocation = lazy { SosLocation(applicationContext) }
     private var locationReply: MethodChannel.Result? = null
@@ -39,19 +42,68 @@ class MainActivity : FlutterActivity() {
     private var resumed = false
     private val now: Long get() = android.os.SystemClock.elapsedRealtime()
 
+    private val fallState by lazy { FallMonitorService.prefs(this) }
+    private fun lockAlert(active: Boolean) {
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(active)
+            setTurnScreenOn(active)
+        }
+    }
+    private fun acceptFallIntent(source: Intent?) {
+        val id = source?.getStringExtra("fall_alert_id") ?: return
+        val pending = fallState.getString("pending", null) ?: return
+        if (org.json.JSONObject(pending).getString("id") != id) return
+        lockAlert(true)
+        if (source.action in listOf("fall.ok","fall.sos")) fallState.edit().putString("action", source.action).apply()
+    }
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        acceptFallIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        acceptFallIntent(intent)
+    }
+    private fun fallCapabilities(): Map<String, Any> {
+        val sm = getSystemService(android.hardware.SensorManager::class.java)
+        val accel = FallMonitorService.sensor(sm)
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        return with(FallMonitorService) { mapOf(
+            "hasAccelerometer" to (accel != null),"accelerometerName" to accel?.name.orEmpty(),
+            "accelerometerVendor" to accel?.vendor.orEmpty(),"accelerometerWakeUp" to (accel?.isWakeUpSensor == true),
+            "accelerometerFifo" to (accel?.fifoMaxEventCount ?: 0),
+            "hasGyroscope" to (sm.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null),
+            "hasRotationVector" to (sm.getDefaultSensor(android.hardware.Sensor.TYPE_ROTATION_VECTOR) != null),
+            "hasFrontCamera" to packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT),
+            "notificationsGranted" to androidx.core.app.NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled(),
+            "canUseFullScreenIntent" to (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent()),
+            "ignoringBatteryOptimizations" to getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+            "serviceRunning" to running,"usingWakeLock" to locked,"sampleCount" to samples,"gapCount" to gaps,
+            "maxDeliveryDelayMs" to delayMs,"liveG" to liveG,"lastScore" to last.score,"lastFeatures" to last.features.toList(),
+            "lastSampleElapsedMs" to sampleMs,"stopped" to fallState.getBoolean("stopped", false),
+            "useNeural" to fallState.getBoolean("neural", true))
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        acceptFallIntent(intent)
         if (!ReturnService.awaitingCallScreen()) {
             ReturnService.instance?.cancelVideo()
             ReturnService.arm(null)
             blockedUntil = 0
         }
         resumed = true
+        fallSensors.foreground(true)
         if (lookupGrantPending) finishLookupPermission()
     }
 
     override fun onPause() {
         voiceInput.finish(null)
+        fallVoice.end()
+        fallSensors.foreground(false)
         resumed = false
         foregroundGeneration++
         super.onPause()
@@ -59,6 +111,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        io.flutter.plugin.common.EventChannel(engine.dartExecutor.binaryMessenger, "tapcall/fall").setStreamHandler(fallSensors)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             when (call.method) {
                 "allowMicrophone" -> {
@@ -66,14 +119,106 @@ class MainActivity : FlutterActivity() {
                     else if (microphoneReply != null) reply.success(false)
                     else {
                         microphoneReply = reply
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 104)
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 106)
                     }
                 }
+                "speechStatus" -> reply.success(voiceInput.status())
                 "listen" -> if (granted(Manifest.permission.RECORD_AUDIO) && !isFinishing) {
-                    voiceInput.listen(call.arguments as? String ?: "en-US", reply)
-                } else reply.success(null)
+                    val args = call.arguments
+                    val language = when (args) {
+                        is String -> args
+                        is Map<*, *> -> args["language"] as? String ?: "en-US"
+                        else -> "en-US"
+                    }
+                    val extended = (args as? Map<*, *>)?.get("extended") == true
+                    val speed = (args as? Map<*, *>)?.get("speed") as? String ?: "balanced"
+                    voiceInput.listen(language, reply, extended = extended, speed = speed)
+                } else reply.success(mapOf("text" to null, "error" to "permission"))
                 "cancelListening" -> { voiceInput.finish(null); reply.success(null) }
+                "fallCapabilities" -> reply.success(fallCapabilities())
+                "pendingFallAlert" -> {
+                    val event = fallState.getString("pending", null)?.let { org.json.JSONObject(it) }
+                    if (event != null) lockAlert(true)
+                    reply.success(event?.let { mapOf("id" to it.getString("id"),"score" to it.getDouble("score"),
+                        "deadline" to it.getLong("deadline"),
+                        "remaining" to maxOf(0L, it.getLong("deadline") - now),"action" to fallState.getString("action", null),
+                        "features" to List(8) { i -> it.getJSONArray("features").getDouble(i) }) })
+                }
+                "resolveFallAlert" -> {
+                    val active = fallState.getString("pending", null)
+                    val match = active != null && org.json.JSONObject(active).getString("id") == call.arguments
+                    val requestedAction = fallState.getString("action", null)
+                    if (match) {
+                        fallState.edit().remove("action").remove("pending").commit()
+                        getSystemService(android.app.NotificationManager::class.java).cancel(FallMonitorService.ALERT)
+                        lockAlert(false)
+                    }
+                    reply.success(if (match) requestedAction ?: "resolved" else null)
+                }
+                "fallShadowEvents" -> synchronized(FallMonitorService::class.java) {
+                    val events = org.json.JSONArray(fallState.getString("shadows","[]"))
+                    val ack = call.arguments as? List<*> ?: emptyList<Any>()
+                    for (i in events.length() - 1 downTo 0) if (events.getJSONObject(i).getString("id") in ack) events.remove(i)
+                    if (ack.isNotEmpty()) fallState.edit().putString("shadows", events.toString()).apply()
+                    reply.success(events.toString())
+                }
+                "startCarriedFallService","updateCarriedFallConfig" -> {
+                    val explicit = call.argument<Boolean>("arm") == true
+                    if (explicit) fallState.edit().putBoolean("stopped", false).apply()
+                    if (!fallState.getBoolean("stopped", false)) {
+                        val service = Intent(this, FallMonitorService::class.java)
+                            .putExtra("threshold", call.argument<Double>("threshold") ?: 0.8)
+                            .putExtra("seconds", call.argument<Int>("seconds") ?: 30)
+                            .putExtra("shadow", call.argument<Boolean>("shadow") ?: false)
+                            .putExtra("neural", call.argument<Boolean>("neural") ?: true)
+                        androidx.core.content.ContextCompat.startForegroundService(this, service)
+                    }
+                    reply.success(null)
+                }
+                "stopCarriedFallService" -> { stopService(Intent(this, FallMonitorService::class.java)); reply.success(null) }
+                "requestNotifications" -> {
+                    if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS) &&
+                        (!fallState.getBoolean("asked", false) || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+                        fallState.edit().putBoolean("asked", true).apply()
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 106)
+                    } else startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    reply.success(null)
+                }
+                "openFullScreenIntentSettings","requestIgnoreBatteryOptimizations","openAppDetailsSettings" -> {
+                    val action = when (call.method) {
+                        "openFullScreenIntentSettings" -> if (Build.VERSION.SDK_INT >= 34) android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT else android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                        "requestIgnoreBatteryOptimizations" -> android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+                        else -> android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                    }
+                    val uri = Uri.parse("package:$packageName")
+                    try { startActivity(Intent(action, uri)) } catch (_: ActivityNotFoundException) {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                    }
+                    reply.success(null)
+                }
                 "weatherLocation" -> weatherLocation.request(reply)
+                "allowFallVoice" -> {
+                    if (!fallVoice.available() || micReply != null) reply.success(false)
+                    else if (granted(Manifest.permission.RECORD_AUDIO)) reply.success(true)
+                    else {
+                        micReply = reply
+                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 105)
+                    }
+                }
+                "listenFallCancel" -> {
+                    if (resumed && granted(Manifest.permission.RECORD_AUDIO))
+                        fallVoice.listen(call.arguments as? String ?: "en", reply)
+                    else reply.success(false)
+                }
+                "stopFallVoice" -> { fallVoice.end(); reply.success(null) }
+                "allowFallCamera" -> {
+                    if (granted(Manifest.permission.CAMERA)) reply.success(true)
+                    else if (cameraReply != null) reply.success(false)
+                    else {
+                        cameraReply = reply
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), 104)
+                    }
+                }
                 "allowSms" -> {
                     if (SosSms.permitted(this)) reply.success(true)
                     else if (smsPermissionReply != null) reply.success(false)
@@ -97,23 +242,12 @@ class MainActivity : FlutterActivity() {
                             Manifest.permission.ACCESS_COARSE_LOCATION), 103)
                     }
                 }
-                "sosLocation" -> sosLocation.value.request(reply)
-                "openSosDraft" -> {
-                    val number = call.argument<String>("number").orEmpty()
-                    val message = call.argument<String>("message").orEmpty()
-                    val uri = Uri.Builder().scheme("https").authority("wa.me").appendPath(number)
-                        .appendQueryParameter("text", message).build()
-                    reply.success(resumed && Regex("[1-9][0-9]{5,14}").matches(number) &&
-                        clients.any { client ->
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(client))
-                                true
-                            } catch (_: ActivityNotFoundException) { false }
-                        })
-                }
+                "warmSosLocation" -> if (resumed) sosLocation.value.request(reply, warm = true) else reply.success(null)
+                "sosLocation" -> sosLocation.value.request(reply, cacheOnly = call.argument<Boolean>("cacheOnly") == true)
                 "sendSosSms" -> {
-                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty())
-                    reply.success(null)
+                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty()) { submitted ->
+                        if (submitted) reply.success(null) else reply.error("sms_failed", "SMS submission failed", null)
+                    }
                 }
                 else -> tools.handle(call, reply)
             }
@@ -175,9 +309,17 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
-        if (code == 104) {
+        if (code == 106) {
             microphoneReply?.success(granted(Manifest.permission.RECORD_AUDIO))
             microphoneReply = null
+        }
+        if (code == 105) {
+            micReply?.success(granted(Manifest.permission.RECORD_AUDIO))
+            micReply = null
+        }
+        if (code == 104) {
+            cameraReply?.success(granted(Manifest.permission.CAMERA))
+            cameraReply = null
         }
         if (code == 103) {
             locationReply?.success(granted(Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -215,7 +357,6 @@ class MainActivity : FlutterActivity() {
                 Log.d("TapCallCall", "shortcut query failed type=${error.javaClass.simpleName}")
                 null
             }
-            val names = contactNames(number)
             runOnUiThread {
                 if (!resumed || generation != foregroundGeneration || now < blockedUntil || isFinishing || isDestroyed) {
                     complete("ignored")
@@ -239,30 +380,10 @@ class MainActivity : FlutterActivity() {
                 }
                 val client = launchChat(number, shortcut?.client?.let(::listOf) ?: clients)
                 if (client == null) complete(chatFailure())
-                else service.awaitVideo(client, number, names) { opened ->
+                else service.awaitVideo(client, number) { opened ->
                     complete(if (opened) "opened" else "manual")
                 }
             }
-        }
-    }
-
-    private fun contactNames(number: String): Set<String> {
-        // A saved chat may display the Android contact name instead of the number.
-        return try {
-            val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode("+$number"))
-            contentResolver.query(uri, arrayOf(PhoneLookup.DISPLAY_NAME, PhoneLookup.NORMALIZED_NUMBER, PhoneLookup.NUMBER),
-                null, null, null)?.use { rows ->
-                buildSet {
-                    while (rows.moveToNext()) {
-                        val phone = rows.getString(1) ?: rows.getString(2) ?: continue
-                        if (internationalDigits(phone) != number) continue
-                        rows.getString(0)?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
-                    }
-                }
-            }.orEmpty()
-        } catch (error: RuntimeException) {
-            Log.d("TapCallCall", "name query failed type=${error.javaClass.simpleName}")
-            emptySet()
         }
     }
 
@@ -342,6 +463,12 @@ class MainActivity : FlutterActivity() {
         voiceInput.finish(null)
         microphoneReply?.success(false)
         microphoneReply = null
+        fallSensors.onCancel(null)
+        cameraReply?.success(false)
+        cameraReply = null
+        fallVoice.end()
+        micReply?.success(false)
+        micReply = null
         tools.close()
         lookup.shutdown()
         permissionReply?.success(false)

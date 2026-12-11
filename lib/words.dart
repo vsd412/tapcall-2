@@ -30,8 +30,8 @@ class Words {
     '請檢查藍牙和附近裝置權限後重試。',
     '请检查蓝牙和附近设备权限后重试。',
   );
-  String get photo => pick('Choose a photo', '選擇相片', '选择照片');
-  String get clearPhoto => pick('Remove photo', '移除相片', '移除照片');
+  String get photo => pick('Choose photo', '選擇相片', '选择照片');
+  String get clearPhoto => pick('Remove', '移除', '移除');
   String get add => pick('Add a person', '新增聯絡人', '添加联系人');
   String get manage => pick('Settings', '設定', '设置');
   String get edit => pick('Edit contact', '編輯聯絡人', '编辑联系人');

@@ -10,13 +10,29 @@ sealed class HomeItem {
 enum Utility { time, weather, sos, voiceAssistant }
 
 final class UtilityItem extends HomeItem {
-  const UtilityItem(this.action);
+  const UtilityItem(this.action, {this.profileId});
+  final String? profileId;
+  @override
+  bool operator ==(Object other) =>
+      other is UtilityItem &&
+      action == other.action &&
+      profileId == other.profileId;
+  @override
+  int get hashCode => Object.hash(action, profileId);
   final Utility action;
 }
 
-final class Person extends HomeItem {
-  const Person(this.name, this.number, [this.photo]);
+enum AvatarShape { circle, roundedSquare }
 
+final class Person extends HomeItem {
+  const Person(
+    this.name,
+    this.number, [
+    this.photo,
+    this.avatarShape = AvatarShape.circle,
+  ]);
+
+  final AvatarShape avatarShape;
   final Uint8List? photo;
 
   final String name;
@@ -44,12 +60,20 @@ class ContactBook {
     final items = (rows ?? legacy ?? <String>[]).map<HomeItem>((row) {
       final data = jsonDecode(row) as Map<String, dynamic>;
       final action = data['utility'] as String?;
-      if (action != null) return UtilityItem(Utility.values.byName(action));
+      if (action != null) {
+        return UtilityItem(
+          Utility.values.byName(action),
+          profileId: data['profileId'],
+        );
+      }
       final image = data['photo'] as String?;
       return Person(
         data['name'] as String,
         data['number'] as String,
         image == null ? null : base64Decode(image),
+        data['avatarShape'] == 'roundedSquare'
+            ? AvatarShape.roundedSquare
+            : AvatarShape.circle,
       );
     }).toList();
     if (legacy != null) await write(items);
@@ -63,10 +87,14 @@ class ContactBook {
         jsonEncode(switch (item) {
           Person() => {
             'name': item.name,
+            'avatarShape': item.avatarShape.name,
             'number': item.number,
             if (item.photo != null) 'photo': base64Encode(item.photo!),
           },
-          UtilityItem() => {'utility': item.action.name},
+          UtilityItem() => {
+            'utility': item.action.name,
+            if (item.profileId != null) 'profileId': item.profileId,
+          },
         }),
     ]);
     if (!saved) throw StateError('Home tile write failed');

@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TapCall — Senior One-Tap Video Calling &amp; Hardware Stand</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --surface: #141820;
+      --surface-2: #1b212c;
+      --border: #262e3d;
+      --text: #f3f5f8;
+      --muted: #98a3b3;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.16);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --sky: #38bdf8;
+      --sky-soft: rgba(56, 189, 248, 0.14);
+      --shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+      --logo-fg: #ffffff;
+      --logo-bg: #0b0d10;
+    }
+
+    [data-theme="light"] {
+      --bg: #f5f6f8;
+      --surface: #ffffff;
+      --surface-2: #eef1f5;
+      --border: #e2e6ed;
+      --text: #111827;
+      --muted: #5b6576;
+      --accent: #0f766e;
+      --accent-soft: rgba(15, 118, 110, 0.1);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --amber: #b45309;
+      --amber-soft: rgba(180, 83, 9, 0.1);
+      --sky: #0369a1;
+      --sky-soft: rgba(3, 105, 161, 0.1);
+      --shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+      --logo-fg: #0b0d10;
+      --logo-bg: #f5f6f8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: 0.4px;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--logo-bg);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, border-color 0.2s ease;
+    }
+    .icon-btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 56px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    .pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    h1 {
+      font-size: clamp(36px, 5vw, 54px);
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      margin-bottom: 18px;
+    }
+
+    .hero p {
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 560px;
+      margin-bottom: 28px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 20px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .btn.primary {
+      background: var(--text);
+      color: var(--bg);
+      border-color: var(--text);
+    }
+    .btn.primary:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      max-width: 520px;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .metric strong { display: block; font-size: 22px; font-weight: 700; }
+    .metric span { font-size: 12px; color: var(--muted); }
+
+    /* Interactive Phone Mockup */
+    .phone-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .phone-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .phone {
+      width: 300px;
+      height: 590px;
+      border-radius: 40px;
+      padding: 12px;
+      background: #07090c;
+      border: 2px solid #2b3444;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 30px;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      border: 1px solid var(--border);
+    }
+
+    .phone-notch {
+      width: 84px;
+      height: 18px;
+      background: #07090c;
+      border-radius: 0 0 12px 12px;
+      margin: 0 auto 6px;
+      flex-shrink: 0;
+    }
+
+    .mock-body {
+      flex: 1;
+      padding: 8px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    .mock-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 2px 4px;
+    }
+
+    .stand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .stand-pill .green { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+
+    .gear-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .big-tile {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.2s ease;
+    }
+    .big-tile:hover { transform: scale(0.99); border-color: var(--accent); }
+
+    .tile-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .tile-badge.teal { background: var(--accent-soft); color: var(--accent); }
+    .tile-badge.sky { background: var(--sky-soft); color: var(--sky); }
+    .tile-badge.red { background: var(--danger-soft); color: var(--danger); }
+    .tile-badge.amber { background: var(--amber-soft); color: var(--amber); }
+
+    .tile-text strong { display: block; font-size: 19px; line-height: 1.2; }
+    .tile-text span { font-size: 12px; color: var(--muted); }
+
+    .mock-toast {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      background: var(--text);
+      color: var(--bg);
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: all 0.2s ease;
+    }
+    .mock-toast.show { opacity: 1; transform: translateY(0); }
+
+    /* Full-screen meeting intro splash */
+    .page-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: var(--logo-bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1), transform 0.45s ease;
+    }
+    .page-intro.hide {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+
+    /* Splash animation (both full-screen intro & mockup) */
+    .splash-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background: var(--logo-bg);
+      border-radius: 20px;
+    }
+    .splash-ring {
+      stroke-dasharray: 240;
+      stroke-dashoffset: 240;
+      animation: drawRing 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .splash-handset-wrap {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation:
+        popIn 0.45s 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
+        handsetReact 0.55s 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .splash-finger-wrap {
+      opacity: 0;
+      animation: tapIn 0.48s 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .splash-ripple {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rippleOut 0.65s 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .splash-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 1.6px;
+      color: var(--logo-fg);
+      opacity: 0;
+      animation: fadeUp 0.5s 0.78s ease forwards;
+    }
+    @keyframes drawRing { to { stroke-dashoffset: 0; } }
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.72); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes tapIn {
+      0% { opacity: 0; transform: translate(18px, -18px); }
+      78% { opacity: 1; transform: translate(-2px, 2px); }
+      100% { opacity: 1; transform: translate(0, 0); }
+    }
+    @keyframes handsetReact {
+      0% { transform: scale(1) rotate(0deg); }
+      22% { transform: scale(1.14) rotate(-8deg); }
+      45% { transform: scale(1.10) rotate(7deg); }
+      68% { transform: scale(1.04) rotate(-4deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes rippleOut {
+      0% { opacity: 0.55; transform: scale(0.35); }
+      100% { opacity: 0; transform: scale(2.1); }
+    }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Sections */
+    section { padding: 48px 0; }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    h2 { font-size: 28px; letter-spacing: -0.015em; }
+    .section-sub { color: var(--muted); font-size: 15px; margin-top: 4px; }
+
+    /* Status Grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 22px;
+    }
+    .card h3 { font-size: 17px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+    .check-list { list-style: none; display: grid; gap: 10px; font-size: 14px; color: var(--muted); }
+    .check-list li { display: flex; gap: 10px; align-items: flex-start; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .tag.ok { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
+    .tag.wait { background: var(--amber-soft); color: var(--amber); }
+    .tag.exp { background: var(--accent-soft); color: var(--accent); }
+
+    /* Experimental Branches */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .branch-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .branch-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.16s ease, border-color 0.2s ease;
+    }
+    .branch-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .branch-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .branch-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 4px 8px;
+      border-radius: 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .branch-card h4 { font-size: 17px; }
+    .branch-card p { font-size: 13.5px; color: var(--muted); flex: 1; }
+    .branch-links {
+      display: flex;
+      gap: 8px;
+      padding-top: 6px;
+    }
+    .mini-btn {
+      flex: 1;
+      text-align: center;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: border-color 0.15s ease;
+    }
+    .mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Hardware Pinout & Interactive Checklist */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--surface-2);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+
+    .todo-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+    .todo-item input { margin-top: 3px; accent-color: var(--accent); }
+    .todo-item.done span { text-decoration: line-through; color: var(--muted); }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 48px;
+      color: var(--muted);
+      font-size: 13.5px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; padding-top: 36px; }
+      .branch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 620px) {
+      .branch-grid { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-intro" id="pageIntro" aria-label="TapCall opening animation"></div>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 100 100" fill="none">
+            <path d="M84 36 A37 37 0 1 1 64 16" stroke="var(--logo-fg)" stroke-width="8" stroke-linecap="butt"/>
+            <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" transform="translate(26 32) scale(1.85)" fill="var(--logo-fg)"/>
+            <g transform="translate(67 33) rotate(-45)">
+              <rect x="-18" y="-6.5" width="36" height="13" rx="6.5" fill="var(--logo-fg)" stroke="var(--logo-bg)" stroke-width="3"/>
+              <rect x="-14" y="-3.5" width="9" height="7" rx="3.5" fill="none" stroke="var(--logo-bg)" stroke-width="1.8"/>
+            </g>
+          </svg>
+        </span>
+        <span>TapCall</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#overview">Overview</a>
+        <a href="#branches">Experimental Branches</a>
+        <a href="#handoff">Team Handoff &amp; ESP32</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" id="replayIntroBtn" type="button">▶ Intro</button>
+        <button class="icon-btn" id="themeToggle" type="button">☀️ Light</button>
+        <a class="icon-btn" href="https://github.com/vsd412/tapcall-2" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div>
+        <div class="pill"><span class="dot"></span> Mainline Ready · 12 Experimental Prototypes</div>
+        <h1>One-tap video calling built for seniors.</h1>
+        <p>
+          <strong>TapCall</strong> turns an Android phone—paired with an optional ESP32-S3 physical Call Stand—into a calm, mistake-proof communication hub. Three giant customizable buttons per page, direct WhatsApp video dialing, offline spoken feedback, and caregiver-locked settings.
+        </p>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk" target="_blank" rel="noopener">Download Android APK (ARM64)</a>
+          <a class="btn" href="#branches">Explore 12 Experiments</a>
+          <a class="btn" href="https://github.com/vsd412/tapcall-2/blob/main/README.md" target="_blank" rel="noopener">Main README</a>
+        </div>
+        <div class="metrics">
+          <div class="metric"><strong>3 Tiles</strong><span>Per page, 1:1 stand map</span></div>
+          <div class="metric"><strong>3 Languages</strong><span>EN · 繁體 · 简体 + TTS</span></div>
+          <div class="metric"><strong>12 Branches</strong><span>Tested &amp; documented</span></div>
+        </div>
+      </div>
+
+      <!-- Interactive Phone Preview -->
+      <div class="phone-stage">
+        <div class="phone-tabs" role="tablist" aria-label="Interactive phone preview screens">
+          <button class="tab-btn active" data-screen="home">Home</button>
+          <button class="tab-btn" data-screen="splash">Splash</button>
+          <button class="tab-btn" data-screen="settings">Settings</button>
+          <button class="tab-btn" data-screen="voice">AI Voice</button>
+          <button class="tab-btn" data-screen="fall">Fall Alert</button>
+          <button class="tab-btn" data-screen="caregiver">Caregiver</button>
+        </div>
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="phone-notch"></div>
+            <div class="mock-body" id="mockBody"></div>
+            <div class="mock-toast" id="mockToast"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Mainline Overview -->
+    <section id="overview">
+      <div class="section-head">
+        <div>
+          <h2>Mainline Status &amp; Architecture</h2>
+          <p class="section-sub">Clean, verified baseline on <code>main</code> (with SOS GPS pre-warm, fused location, and SMS retry fixes merged).</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>✅ Verified on Physical Android Phone</h3>
+          <ul class="check-list">
+            <li><span class="tag ok">LIVE</span><span><strong>Direct WhatsApp Video Calling:</strong> Launches Android Contacts WhatsApp video shortcuts directly with <code>CALL_PHONE</code> + URI read grant—no fragile screen-tap macros.</span></li>
+            <li><span class="tag ok">LIVE</span><span><strong>Auto-Return After Call:</strong> Optional return-only Accessibility Service brings TapCall forward once WhatsApp exits the call screen and releases audio.</span></li>
+            <li><span class="tag ok">LIVE</span><span><strong>3-Tile Home, Avatars &amp; Multi-Layer Settings:</strong> Drag-and-drop contact/utility ordering, interactive zoom/pan photo cropper with round/rounded-square shape selector (~25% button area), Elderly Lock (1–5s slider), Light/Dark/System themes, EN/繁中/简中, offline TTS, and dedicated Permissions page.</span></li>
+            <li><span class="tag ok">LIVE</span><span><strong>SOS Calling + SMS + Fused GPS + History:</strong> Parallel non-blocking WhatsApp video call + automatic background SMS with localized coordinates &amp; map link + auto-clearing timestamped SOS history.</span></li>
+            <li><span class="tag ok">LIVE</span><span><strong>Monochrome Forming-Logo Splash:</strong> Theme-aware vector launch animation matching native Android day/night launch colors.</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>⏳ Pending Team Hardware &amp; Field Checks</h3>
+          <ul class="check-list">
+            <li><span class="tag wait">HARDWARE</span><span><strong>ESP32-S3 Call Stand End-to-End:</strong> Waiting for assembled physical board to verify live BLE auto-reconnect, volume knob, PIR motion wake, and physical Answer/End keys.</span></li>
+            <li><span class="tag wait">PLATFORM</span><span><strong>SOS Messaging Delivery:</strong> Background SMS sends automatically with localized location coordinates and a map link without interrupting the simultaneous video call; silent third-party WhatsApp text sending is not supported by Android/WhatsApp.</span></li>
+            <li><span class="tag exp">AUDIT</span><span>Full engineering audit saved on <a href="https://github.com/vsd412/tapcall-2/blob/experimental/code-audit-report/AUDIT_REPORT.md" target="_blank" rel="noopener" style="text-decoration:underline;color:var(--accent);">experimental/code-audit-report</a>.</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Experimental Branches Directory -->
+    <section id="branches">
+      <div class="section-head">
+        <div>
+          <h2>Experimental Feature Branches</h2>
+          <p class="section-sub">Every prototype lives on its own isolated, tested branch with a dedicated guide—keeping <code>main</code> clean.</p>
+        </div>
+        <div class="filter-bar">
+          <button class="tab-btn active" data-filter="all">All (12)</button>
+          <button class="tab-btn" data-filter="ai">AI &amp; Safety</button>
+          <button class="tab-btn" data-filter="care">Daily Care</button>
+          <button class="tab-btn" data-filter="companion">Caregiver &amp; Watch</button>
+          <button class="tab-btn" data-filter="ux">Hardware &amp; UX</button>
+        </div>
+      </div>
+      <div class="branch-grid" id="branchGrid"></div>
+    </section>
+
+    <!-- Team Handoff & ESP32 Pinout -->
+    <section id="handoff">
+      <div class="section-head">
+        <div>
+          <h2>Team Handoff &amp; ESP32-S3 Integration</h2>
+          <p class="section-sub">Shared wiring reference and interactive test checklist for group members working on the physical Call Stand.</p>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>🔌 ESP32-S3 Pin Mapping (<code>firmware/src/main.cpp</code>)</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr><th>Control</th><th>Pin</th><th>Notes</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Volume Knob / Slider</td><td><code>GPIO 1</code></td><td>Media volume normally; call volume during calls</td></tr>
+                <tr><td>PIR Motion Sensor</td><td><code>GPIO 4</code></td><td>High ~3s triggers brief screen wake</td></tr>
+                <tr><td>Contact Buttons 1 / 2 / 3</td><td><code>GPIO 6, 8, 13</code></td><td>Activates slots 1, 2, 3 on current page</td></tr>
+                <tr><td>Previous / Next Page</td><td><code>GPIO 14, 19</code></td><td>GPIO 19 shares native USB D− (use UART port)</td></tr>
+                <tr><td>End / Reject Call</td><td><code>GPIO 36</code></td><td>Check module variant (octal flash/PSRAM)</td></tr>
+                <tr><td>Accept / Answer Call</td><td><code>GPIO 38</code></td><td>Optional Accessibility; supports call notifications</td></tr>
+                <tr><td>SOS Button</td><td><code>GPIO 42</code></td><td>Triggers SOS call + SMS from Home screen</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>📋 Hardware Integration Checklist (Saved Locally)</h3>
+          <div style="display:grid;gap:8px;" id="handoffChecklist"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span><strong>TapCall</strong> — Senior-Friendly One-Tap Video Calling &amp; ESP32 Call Stand</span>
+    <span><a href="https://github.com/vsd412/tapcall-2" target="_blank" rel="noopener">github.com/vsd412/tapcall-2</a></span>
+  </footer>
+
+  <script>
+    const REPO = 'https://github.com/vsd412/tapcall-2';
+
+    const branches = [
+      {
+        name: 'experimental/ai-voice-assistant',
+        title: 'LLM AI Voice Assistant',
+        cat: 'ai',
+        tests: '30/30 tests',
+        doc: 'EXPERIMENTAL_VOICE_AI.md',
+        desc: 'Hands-free natural language control via Android SpeechRecognizer + cloud LLM JSON intent routing (call, time, weather, SOS, chat) with trilingual offline fallback.'
+      },
+      {
+        name: 'experimental/dual-fall-detection',
+        title: 'Dual-Mode Neural Fall Detection',
+        cat: 'ai',
+        tests: '31/31 tests',
+        doc: 'EXPERIMENTAL_FALL_DETECTION.md',
+        desc: 'On-device 2-layer MLP for both Carried Mode (IMU accelerometer + gyro) and Call Stand Mode (privacy-first 32×24 front-camera posture metrics) + 15s voice-cancelable SOS countdown.'
+      },
+      {
+        name: 'experimental/smartwatch-companion',
+        title: 'Smartwatch Companion',
+        cat: 'companion',
+        tests: '24/24 tests',
+        doc: 'EXPERIMENTAL_SMARTWATCH.md',
+        desc: 'Zero-SDK-approval wrist controls via standard Android Notification Actions synced to paired smartwatches: "I\'m OK" check-in, "Ring Phone" finder chime, and opt-in SOS.'
+      },
+      {
+        name: 'experimental/caregiver-web-dashboard',
+        title: 'Local LAN Caregiver Web Dashboard',
+        cat: 'companion',
+        tests: '28/28 tests',
+        doc: 'EXPERIMENTAL_WEB_DASHBOARD.md',
+        desc: 'Built-in offline Dart HTTP server protected by a 6-digit PIN. View status, tiles, and SOS map links from any browser on home Wi-Fi and push instant spoken notices.'
+      },
+      {
+        name: 'experimental/caregiver-companion-mode',
+        title: 'Caregiver Companion Mode (In-App)',
+        cat: 'companion',
+        tests: '32/32 tests',
+        doc: 'EXPERIMENTAL_COMPANION_MODE.md',
+        desc: 'Switch a single TapCall installation between Senior Mode and Caregiver Mode. Connects to the senior phone\'s LAN API + includes a single-device Demo Preview.'
+      },
+      {
+        name: 'experimental/medication-reminders',
+        title: 'Medication Voice Reminders & Check-In',
+        cat: 'care',
+        tests: '27/27 tests',
+        doc: 'EXPERIMENTAL_MEDICATION.md',
+        desc: 'Daily pill schedules with full-screen trilingual voice alerts, Call Stand 1/2 check-in & snooze, 30-day history, and optional missed-dose caregiver SMS.'
+      },
+      {
+        name: 'experimental/daily-checkin-safety',
+        title: 'Daily Safe Check-In & Inactivity Guardian',
+        cat: 'care',
+        tests: '29/29 tests',
+        doc: 'EXPERIMENTAL_CHECKIN.md',
+        desc: 'Passive safety monitoring powered by screen touches, calls, and Call Stand PIR motion. Escalates via gentle voice prompt before sending a caregiver check-in SMS.'
+      },
+      {
+        name: 'experimental/photo-memory-frame',
+        title: 'Standby Family Photo Frame & Clock',
+        cat: 'care',
+        tests: '27/27 tests',
+        doc: 'EXPERIMENTAL_PHOTO_FRAME.md',
+        desc: 'Turns an idle phone on the Call Stand into a calm family photo slideshow + giant clock & weather display. Wakes cleanly on tap, stand button, or PIR motion.'
+      },
+      {
+        name: 'experimental/family-voice-notes',
+        title: 'Family Messages & Big Unread Popup',
+        cat: 'care',
+        tests: '26/26 tests',
+        doc: 'EXPERIMENTAL_VOICE_NOTES.md',
+        desc: 'Surfaces unread family notes in an unmistakable large-text popup on Home with automatic TTS playback, replay, and Call Stand button 1 acknowledgement.'
+      },
+      {
+        name: 'experimental/morning-briefing',
+        title: 'Morning Voice Briefing Tile',
+        cat: 'care',
+        tests: '26/26 tests',
+        doc: 'EXPERIMENTAL_MORNING_BRIEFING.md',
+        desc: 'One-tap daily briefing speaking greeting, date, weekday, time, weather, and clothing/umbrella tips—with optional automatic once-per-morning playback.'
+      },
+      {
+        name: 'experimental/joystick-navigation',
+        title: '5-Way Joystick Navigation (+ Firmware)',
+        cat: 'ux',
+        tests: '25/25 tests',
+        doc: 'EXPERIMENTAL_JOYSTICK.md',
+        desc: 'Scales TapCall beyond 3 fixed buttons with Up/Down focus highlight + TTS readout, Left/Right paging, Press select, on-screen virtual D-pad, and opt-in ESP32 joystick code.'
+      }
+    ];
+
+    const checklistItems = [
+      'Flash Nov 26+ firmware onto ESP32-S3 via USB-to-UART port (avoid native USB due to GPIO 19).',
+      'Pair Call Stand in Settings → Call Stand & Call Controls and verify BLE auto-reconnect after power-cycle.',
+      'Test Contact buttons 1–3 (GPIO 6, 8, 13) and Previous/Next page keys (GPIO 14, 19).',
+      'Test Volume knob (GPIO 1) both on Home screen (media) and during an active WhatsApp video call.',
+      'Test PIR motion sensor (GPIO 4) screen wake after phone has slept for several minutes.',
+      'Test physical Answer (GPIO 38) and End/Reject (GPIO 36) during incoming WhatsApp calls (unlocked & lock screen).',
+      'Retest SOS button (GPIO 42) indoors & outdoors to verify Fused GPS pre-warm coordinates in SMS & SOS history.'
+    ];
+
+    // Render branches
+    const grid = document.getElementById('branchGrid');
+    function renderBranches(filter) {
+      const list = filter === 'all' ? branches : branches.filter(b => b.cat === filter);
+      grid.innerHTML = list.map(b => `
+        <article class="branch-card">
+          <div class="branch-top">
+            <span class="branch-name" title="${b.name}">${b.name.replace('experimental/', '')}</span>
+          </div>
+          <h4>${b.title}</h4>
+          <p>${b.desc}</p>
+          <div class="branch-links">
+            <a class="mini-btn" href="${REPO}/tree/${b.name}" target="_blank" rel="noopener">Branch ↗</a>
+            <a class="mini-btn" href="${REPO}/blob/${b.name}/${b.doc}" target="_blank" rel="noopener">Read Guide</a>
+          </div>
+        </article>
+      `).join('');
+    }
+    renderBranches('all');
+
+    document.querySelectorAll('[data-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-filter]').forEach(x => x.classList.remove('active'));
+        btn.classList.add('active');
+        renderBranches(btn.dataset.filter);
+      });
+    });
+
+    // Render interactive checklist
+    const savedChecks = JSON.parse(localStorage.getItem('tapcall_handoff_checks') || '{}');
+    const checkBoxWrap = document.getElementById('handoffChecklist');
+    function renderChecklist() {
+      checkBoxWrap.innerHTML = checklistItems.map((text, i) => {
+        const checked = !!savedChecks[i];
+        return `
+          <label class="todo-item ${checked ? 'done' : ''}">
+            <input type="checkbox" data-idx="${i}" ${checked ? 'checked' : ''} />
+            <span>${text}</span>
+          </label>
+        `;
+      }).join('');
+      checkBoxWrap.querySelectorAll('input').forEach(inp => {
+        inp.addEventListener('change', () => {
+          savedChecks[inp.dataset.idx] = inp.checked;
+          localStorage.setItem('tapcall_handoff_checks', JSON.stringify(savedChecks));
+          renderChecklist();
+        });
+      });
+    }
+    renderChecklist();
+
+    // Theme toggle
+    const themeBtn = document.getElementById('themeToggle');
+    function updateThemeBtn() {
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      themeBtn.textContent = dark ? '☀️ Light' : '🌙 Dark';
+    }
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      updateThemeBtn();
+    });
+    updateThemeBtn();
+
+    // Interactive Phone Preview
+    const mockBody = document.getElementById('mockBody');
+    const mockToast = document.getElementById('mockToast');
+    let toastTimer;
+    function showToast(msg) {
+      mockToast.textContent = msg;
+      mockToast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => mockToast.classList.remove('show'), 2000);
+    }
+
+    function animatedLogoSvg(size) {
+      return `
+        <svg width="${size}" height="${size}" viewBox="0 0 100 100" fill="none">
+          <circle class="splash-ripple" cx="55" cy="45" r="16" stroke="var(--logo-fg)" stroke-width="2.6"/>
+          <path class="splash-ring" d="M84 36 A37 37 0 1 1 64 16" stroke="var(--logo-fg)" stroke-width="7.2" stroke-linecap="butt"/>
+          <g class="splash-handset-wrap">
+            <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z" transform="translate(26 32) scale(1.85)" fill="var(--logo-fg)"/>
+          </g>
+          <g class="splash-finger-wrap">
+            <g transform="translate(67 33) rotate(-45)">
+              <rect x="-18" y="-6.5" width="36" height="13" rx="6.5" fill="var(--logo-fg)" stroke="var(--logo-bg)" stroke-width="3.2"/>
+              <rect x="-14" y="-3.5" width="9" height="7" rx="3.5" fill="none" stroke="var(--logo-bg)" stroke-width="1.8"/>
+            </g>
+          </g>
+        </svg>
+      `;
+    }
+
+    // Play full-screen intro splash on initial page open (great for meetings!)
+    const pageIntro = document.getElementById('pageIntro');
+    let introTimer;
+    function playFullIntro() {
+      clearTimeout(introTimer);
+      pageIntro.classList.remove('hide');
+      pageIntro.innerHTML = `
+        ${animatedLogoSvg(156)}
+        <div class="splash-title" style="font-size:32px;">TapCall</div>
+      `;
+      introTimer = setTimeout(() => pageIntro.classList.add('hide'), 1950);
+    }
+    pageIntro.addEventListener('click', () => {
+      clearTimeout(introTimer);
+      pageIntro.classList.add('hide');
+    });
+    document.getElementById('replayIntroBtn').addEventListener('click', playFullIntro);
+    playFullIntro();
+
+    function renderScreen(name) {
+      if (name === 'home') {
+        mockBody.innerHTML = `
+          <div class="mock-topbar">
+            <span class="stand-pill"><span class="green"></span>Stand connected</span>
+            <span class="gear-btn" title="Hold 2s for Settings" onclick="showToast('Hold 2 seconds to open Settings')">⚙</span>
+          </div>
+          <div class="big-tile" onclick="showToast('Calling Ricky via WhatsApp Video…')">
+            <div class="tile-badge teal">R</div>
+            <div class="tile-text"><strong>Ricky</strong><span>WhatsApp Video · Slot 1</span></div>
+          </div>
+          <div class="big-tile" onclick="showToast('Hong Kong Observatory: 24°C, 68% humidity')">
+            <div class="tile-badge sky">☀</div>
+            <div class="tile-text"><strong>Weather</strong><span>24°C · Hong Kong</span></div>
+          </div>
+          <div class="big-tile" onclick="showToast('SOS: Calling emergency contact + SMS')">
+            <div class="tile-badge red">!</div>
+            <div class="tile-text"><strong>SOS</strong><span>Emergency Call &amp; SMS</span></div>
+          </div>
+        `;
+      } else if (name === 'splash') {
+        mockBody.innerHTML = `
+          <div class="splash-wrap" onclick="renderScreen('splash')" style="cursor:pointer" title="Click to replay">
+            ${animatedLogoSvg(118)}
+            <div class="splash-title">TapCall</div>
+            <span style="font-size:11px;color:var(--muted);">Tap to replay animation</span>
+          </div>
+        `;
+      } else if (name === 'settings') {
+        const rows = [
+          ['Contacts & Home Buttons', '3 buttons · Drag to reorder'],
+          ['Elderly Lock', 'On · 2s hold'],
+          ['Appearance & Language', 'Follow System · EN/繁/简'],
+          ['Spoken Feedback', 'Offline TTS · Preview'],
+          ['Call Stand & Controls', 'Stand connected'],
+          ['SOS Emergency', 'SMS + GPS + 30d History'],
+          ['Permissions', 'All core grants active']
+        ];
+        mockBody.innerHTML = `
+          <div style="font-weight:700;font-size:16px;padding:2px 4px 4px;">Caregiver Settings</div>
+          ${rows.map(([t, s]) => `
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;">
+              <div><div style="font-size:13px;font-weight:600;">${t}</div><div style="font-size:11px;color:var(--muted);">${s}</div></div>
+              <span style="color:var(--muted);">›</span>
+            </div>
+          `).join('')}
+        `;
+      } else if (name === 'voice') {
+        mockBody.innerHTML = `
+          <div style="font-weight:700;font-size:15px;">LLM Voice Companion</div>
+          <div style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
+            <span class="tag exp" style="align-self:center;">Calls + Friendly AI Chat</span>
+            <div>
+              <div style="width:64px;height:64px;margin:0 auto 10px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-size:26px;">🎙</div>
+              <div style="font-size:15px;font-weight:700;">“今天晚饭吃什么清淡点？”</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:5px;">Voice access to AI for seniors who don't type</div>
+            </div>
+            <div style="background:var(--surface-2);padding:10px;border-radius:12px;font-size:12px;line-height:1.45;">
+              🔊 建议清蒸鲈鱼配青菜汤，清淡又好消化哦！需要我帮您打给 Ricky 吗？
+            </div>
+          </div>
+        `;
+      } else if (name === 'fall') {
+        mockBody.innerHTML = `
+          <div style="flex:1;background:var(--danger-soft);border:1px solid var(--danger);border-radius:22px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
+            <span class="tag wait" style="align-self:center;">Call Stand Vision · 92%</span>
+            <div>
+              <div style="font-size:44px;font-weight:800;color:var(--danger);">15s</div>
+              <div style="font-size:16px;font-weight:700;margin-top:4px;">Possible fall detected</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">Press I'm OK or Stand Button 1 to cancel</div>
+            </div>
+            <div style="display:grid;gap:8px;">
+              <button class="btn" style="justify-content:center;background:#16a34a;color:#fff;border-color:#16a34a;" onclick="showToast('Canceled · Logged as safe')">I'm OK — Cancel</button>
+              <button class="btn" style="justify-content:center;background:var(--danger);color:#fff;border-color:var(--danger);" onclick="showToast('Starting SOS Call + SMS')">Call SOS Now</button>
+            </div>
+          </div>
+        `;
+      } else if (name === 'caregiver') {
+        mockBody.innerHTML = `
+          <div class="mock-topbar">
+            <span style="font-weight:700;font-size:14px;">Unified Caregiver Hub</span>
+            <span class="tag exp">LAN · PIN</span>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:grid;gap:4px;">
+            <div style="font-size:11px;color:var(--muted);">All-in-One Tracking (Future Merge)</div>
+            <div style="font-size:12.5px;font-weight:600;">🟢 Stand Connected · 💊 Meds 2/3</div>
+            <div style="font-size:12.5px;font-weight:600;">❤️ Checked in 09:15 · 🛡️ Fall Guard OK</div>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:grid;gap:8px;">
+            <div style="font-size:12px;font-weight:600;">Send Spoken Notice</div>
+            <div style="background:var(--surface-2);padding:7px 10px;border-radius:10px;font-size:12px;color:var(--muted);">“妈，今晚六点过来吃饭！”</div>
+            <button class="btn primary" style="justify-content:center;padding:8px 12px;font-size:12px;" onclick="showToast('Sent to Senior Phone + Spoken aloud')">Send to Screen</button>
+          </div>
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px 12px;">
+            <div style="font-size:12px;font-weight:600;">Recent SOS</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px;">Today 11:20 · 📍 22.3193, 114.1694</div>
+          </div>
+        `;
+      }
+    }
+
+    document.querySelectorAll('[data-screen]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-screen]').forEach(x => x.classList.remove('active'));
+        btn.classList.add('active');
+        renderScreen(btn.dataset.screen);
+      });
+    });
+    renderScreen('home');
+  </script>
+</body>
+</html>

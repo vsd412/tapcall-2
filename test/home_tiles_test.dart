@@ -11,6 +11,11 @@ import 'package:tapcall_two/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (_) async => null);
+  });
 
   test(
     'upgrade preserves ordered contacts, photos and SOS selection exactly once',
@@ -26,6 +31,7 @@ void main() {
       final migrated = (await book.read()).cast<Person>();
       expect(migrated.map((p) => p.name), ['家人', 'Family']);
       expect(migrated.first.photo, [1, 2, 3]);
+      expect(migrated.first.avatarShape, AvatarShape.circle);
       expect(migrated.first.number, '85212345678');
       expect(
         (await SharedPreferences.getInstance()).getString('sos'),
@@ -75,6 +81,35 @@ void main() {
     );
   });
 
+  testWidgets('clock feedback uses the shared speech language and tone', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'voiceLanguage': 'zh-HK',
+      'voice': 'saved-voice',
+      'voicePitch': 1.15,
+      'voiceRate': 0.8,
+    });
+    final spoken = <Map>[];
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(deviceTools, (
+      call,
+    ) async {
+      if (call.method == 'speak') spoken.add(call.arguments as Map);
+      return null;
+    });
+    final book = ContactBook();
+    await book.write([const UtilityItem(Utility.time)]);
+    await t.pumpWidget(TapCall(book: book, provider: WhatsApp()));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Time'));
+    await t.pumpAndSettle();
+    expect(spoken.last, containsPair('clock', true));
+    expect(spoken.last['language'], 'zh-HK');
+    expect(spoken.last['voice'], 'saved-voice');
+    expect(spoken.last['pitch'], 1.15);
+    expect(spoken.last['rate'], 0.8);
+  });
+
   testWidgets(
     'page two keeps the same first slot with the board disconnected',
     (t) async {
@@ -102,9 +137,9 @@ void main() {
   );
 
   testWidgets(
-    'locked gear, utility configuration and voice settings stay quiet until preview',
+    'muted lock hints, utility configuration and voice settings stay quiet until preview',
     (t) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'speech.notice': false});
       final methods = <String>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -135,10 +170,16 @@ void main() {
       expect(find.text('P1 · 1'), findsOneWidget);
       await t.tap(find.byType(BackButton));
       await t.pumpAndSettle();
-      await t.tap(find.text('Spoken Feedback'));
+      await t.tap(find.text('Voice Assistant'));
       await t.pumpAndSettle();
       expect(methods, isNot(contains('speak')));
       expect(methods, isNot(contains('preview')));
+      await t.scrollUntilVisible(
+        find.text('Preview voice'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
       await t.tap(find.text('Preview voice'));
       await t.pumpAndSettle();
       expect(methods.last, 'preview');

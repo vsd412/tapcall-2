@@ -1,0 +1,7 @@
+<resources>
+    <string name="fall_monitor">Fall monitoring</string>
+    <string name="fall_alert">Possible fall detected</string>
+    <string name="fall_stop">Stop</string>
+    <string name="fall_ok">I’m OK</string>
+    <string name="fall_call">Call SOS now</string>
+</resources>

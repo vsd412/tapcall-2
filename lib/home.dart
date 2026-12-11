@@ -1,3 +1,13 @@
+import 'dart:ui' show ImageFilter;
+import 'ui_sheets.dart';
+import 'ai_voice.dart'
+    show
+        AiVoiceEngine,
+        VoiceAction,
+        VoiceEndpointMode,
+        wakePhraseStatus,
+        resolveSpokenContact,
+        voiceWords;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart' show BluetoothDevice;
 
@@ -6,9 +16,14 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
 import 'sos_history.dart';
+import 'fall_monitor.dart';
+import 'fall_detection.dart';
+import 'fall_settings.dart';
+import 'fall_alert.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'voice_profiles.dart';
 import 'voice_sheet.dart';
 import 'voice_settings.dart';
 import 'board.dart';
@@ -26,7 +41,9 @@ class Home extends StatefulWidget {
     required this.book,
     required this.provider,
     this.board,
+    this.voiceEngine = const AiVoiceEngine(),
   });
+  final AiVoiceEngine voiceEngine;
   final TapBoard? board;
   final ContactBook book;
   final CallProvider provider;
@@ -36,7 +53,8 @@ class Home extends StatefulWidget {
 
 enum _Choice { lookup, chat }
 
-class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
+class _HomeState extends State<Home>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final handoff =
       AnimationController(
         vsync: this,
@@ -49,10 +67,49 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   Iterable<Person> get people => items?.whereType<Person>() ?? const [];
   bool managing = false, working = false, loadFailed = false;
   SettingsSection? section;
+  int? directTile;
+  bool requestingDirectMicrophone = false;
+  String directStatus = '';
+  Timer? handsFreeTimer;
+  bool handsFreePaused = false;
+  bool handsFreeListening = false;
+  bool handsFreeBusy = false;
+  bool handsFreeSheetOpen = false;
+  int handsFreeGen = 0;
+  int handsFreeErrors = 0;
+  bool handsFreeAwake = false;
+  Timer? subtitleTimer;
+  String subtitleHeard = '';
+  String subtitleReply = '';
+
+  void _clearSubtitle() {
+    subtitleTimer?.cancel();
+    setState(() {
+      subtitleHeard = '';
+      subtitleReply = '';
+    });
+  }
+
+  void _showSubtitle({
+    String heard = '',
+    required String reply,
+    Duration duration = const Duration(seconds: 6),
+  }) {
+    if (!(preferences.value?.getBool('voiceSubtitles') ?? true)) return;
+    subtitleTimer?.cancel();
+    setState(() {
+      subtitleHeard = heard;
+      subtitleReply = reply;
+    });
+    subtitleTimer = Timer(duration, () {
+      if (mounted && !handsFreeAwake) _clearSubtitle();
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
     board.onMotion = () => hardware('wake', null);
     load();
@@ -64,10 +121,64 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    subtitleTimer?.cancel();
+    handsFreeTimer?.cancel();
+    if (handsFreeListening) {
+      unawaited(deviceTools.invokeMethod('cancelListening').catchError((_) {}));
+    }
+    fallPoll?.cancel();
+    falls?.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    warmTimer?.cancel();
     handoff.dispose();
     retry?.cancel();
     board.close();
     super.dispose();
+  }
+
+  Timer? warmTimer;
+  static const warmInterval = Duration(minutes: 2);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    scheduleWarm();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    scheduleWarm();
+    if (state == AppLifecycleState.resumed) {
+      pollFall();
+      scheduleHandsFree();
+    } else if (state != AppLifecycleState.inactive ||
+        !requestingDirectMicrophone) {
+      stopHandsFree();
+    }
+  }
+
+  void scheduleWarm() {
+    if (warmTimer?.isActive == true) return;
+    if (!mounted ||
+        items == null ||
+        managing ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        preferences.value?.getBool('sosLocation') != true) {
+      return;
+    }
+    unawaited(warmLocation());
+    warmTimer = Timer(warmInterval, scheduleWarm);
+  }
+
+  Future<void> warmLocation() async {
+    try {
+      await deviceTools.invokeMethod<void>('warmSosLocation');
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    }
   }
 
   Timer? retry;
@@ -99,18 +210,41 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   Future<void> speak(
     String text, {
     String Function(Words)? translate,
+    String? language,
+    String? voiceName,
+    double? pitch,
+    double? rate,
+    bool? forceLanguage,
     bool clock = false,
+    bool fall = false,
+    SpeechCategory? category,
   }) async {
-    if (preferences.value?.getBool('speech') == false) return;
+    if (!fall &&
+        (preferences.value?.getBool('speech') == false ||
+            (category != null && !speechCategoryEnabled(category)))) {
+      return;
+    }
     try {
       await deviceTools.invokeMethod('speak', {
         'text': text,
         'clock': clock,
+        'language': language ?? localSpeechLanguage(Words(context)),
+        'forceLanguage':
+            forceLanguage ??
+            (voiceName ?? preferences.value?.getString('voice') ?? '').isEmpty,
         if (translate != null)
           'translations': [
             for (final locale in locales) translate(Words.forLocale(locale)),
           ],
-        'voice': preferences.value?.getString('voice') ?? '',
+        'voice': voiceName ?? preferences.value?.getString('voice') ?? '',
+        'pitch':
+            pitch ??
+            preferences.value?.getDouble('voicePitch') ??
+            builtInTonePresets.first.pitch,
+        'rate':
+            rate ??
+            preferences.value?.getDouble('voiceRate') ??
+            builtInTonePresets.first.rate,
       });
     } on PlatformException {
       return;
@@ -125,7 +259,16 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       connected = false;
       page = 0;
     });
+    armBoardRetry();
+  }
+
+  void armBoardRetry() {
     retry?.cancel();
+    if (!mounted ||
+        connected ||
+        (preferences.value?.getString('board') ?? '').isEmpty) {
+      return;
+    }
     retry = Timer(const Duration(seconds: 5), restoreBoard);
   }
 
@@ -171,7 +314,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       }
       final device = devices.length == 1
           ? devices.first
-          : await showDialog<BluetoothDevice>(
+          : await showTapCallDialog<BluetoothDevice>(
               context: context,
               builder: (ctx) => SimpleDialog(
                 title: Text(w.connectBoard),
@@ -195,13 +338,123 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     } catch (_) {
       if (mounted) notice(w.boardError);
     } finally {
-      if (mounted) setState(() => working = false);
+      if (mounted) {
+        setState(() => working = false);
+        armBoardRetry();
+      }
     }
+  }
+
+  Timer? fallPoll;
+  void pollFall() => falls?.pollNative(
+    () =>
+        mounted &&
+        !working &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    (sos) => finishFall?.call(sos),
+  );
+  FallMonitor? falls;
+  void Function(bool)? finishFall;
+
+  void showFall(FallReading reading, bool demo) {
+    final monitor = falls!;
+    if (!mounted ||
+        working ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      monitor.resolved();
+      return;
+    }
+    final nav = Navigator.of(context);
+    late final MaterialPageRoute<void> route;
+    final at = DateTime.now();
+    var done = false;
+    void finish(bool trigger) async {
+      if (done || !mounted) return;
+      done = true;
+      final id = monitor.eventId;
+      if (id != null) {
+        try {
+          final claimed = await FallMonitor.device.invokeMethod<String>(
+            'resolveFallAlert',
+            id,
+          );
+          if (claimed == null || claimed == 'fall.ok') trigger = false;
+          if (claimed == 'fall.sos') trigger = true;
+        } on PlatformException {
+          done = false;
+          return;
+        }
+        if (!mounted) return;
+      }
+      finishFall = null;
+      if (monitor.prefs.getBool('fall.voice') == true) {
+        hardware('stopFallVoice', null);
+      }
+      nav.removeRoute(route);
+      final saved = FallHistory(monitor.prefs).add(
+        FallEvent(
+          at,
+          reading.mode,
+          reading.score,
+          trigger ? 'sos_triggered' : 'canceled',
+          demo,
+        ),
+      );
+      monitor.resolved();
+      if (trigger) {
+        sos();
+      } else {
+        speak(reassurance(Words(context)), translate: reassurance, fall: true);
+      }
+      saved.then(
+        (ok) {
+          if (!ok && mounted) notice(Words(context).error);
+        },
+        onError: (Object _) {
+          if (mounted) notice(Words(context).error);
+        },
+      );
+    }
+
+    route = MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => FallAlert(
+        reading: reading,
+        seconds: monitor.seconds,
+        remaining: monitor.remaining,
+        finish: finish,
+        voice: monitor.prefs.getBool("fall.voice") ?? false,
+      ),
+    );
+    finishFall = finish;
+    nav.push(route);
+    final words = Words(context);
+    final voice = monitor.prefs.getBool('fall.voice') == true;
+    speak(fallPrompt(words), translate: fallPrompt, fall: true).then((_) async {
+      if (!mounted || done || !voice) return;
+      try {
+        if (await deviceTools.invokeMethod<bool>(
+              'listenFallCancel',
+              words.locale.toLanguageTag(),
+            ) ==
+            true) {
+          finish(false);
+        }
+      } on PlatformException {
+        return;
+      } on MissingPluginException {
+        return;
+      }
+    });
   }
 
   void handleButton(int slot) {
     if (mounted && connected && (slot == 251 || slot == 252)) {
       hardware('control', slot);
+      return;
+    }
+    if (mounted && connected && finishFall != null) {
+      if (slot == 1 || slot == 253) finishFall!(slot == 253);
       return;
     }
     if (!mounted ||
@@ -231,17 +484,45 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     setState(() => page = next);
     String announce(Words v) =>
         v.pick('Page ${next + 1}', '第 ${next + 1} 頁', '第 ${next + 1} 页');
-    speak(announce(Words(context)), translate: announce);
+    speak(
+      announce(Words(context)),
+      translate: announce,
+      category: SpeechCategory.page,
+    );
   }
 
   void activateTile(int index) {
     final rows = items;
     if (working || rows == null || index >= rows.length) return;
+    if (directTile != null) {
+      final toggle =
+          rows[index] is UtilityItem &&
+          (rows[index] as UtilityItem).action == Utility.voiceAssistant;
+      stopHandsFree();
+      scheduleHandsFree();
+      if (toggle) return;
+    }
     switch (rows[index]) {
       case Person person:
         call(person);
-      case UtilityItem(action: Utility.voiceAssistant):
-        assistant();
+      case UtilityItem(action: Utility.voiceAssistant, :final profileId):
+        if (preferences.value?.getBool('voiceAssistant') != true) {
+          message(
+            Words(context).pick(
+              'Enable the voice assistant in Settings.',
+              '請在設定啟用語音助手。',
+              '请在设置启用语音助手。',
+            ),
+          );
+          return;
+        }
+        stopHandsFree();
+        directTile = index;
+        _runVoiceTurn(
+          handsFreeGen,
+          direct: true,
+          selected: findVoiceProfile(profileId),
+        );
       case UtilityItem(action: Utility.time):
         showTime();
       case UtilityItem(action: Utility.weather):
@@ -262,7 +543,22 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
           items = rows;
           loadFailed = false;
         });
+        falls ??= FallMonitor(preferences.value!, showFall);
+        falls!.refresh();
+        pollFall();
+        fallPoll ??= Timer.periodic(const Duration(seconds: 1), (_) {
+          final monitor = falls;
+          if (monitor != null && (monitor.enabled || monitor.pending)) {
+            pollFall();
+          }
+        });
+        final history = FallHistory(preferences.value!);
+        scheduleWarm();
+        scheduleHandsFree();
         restoreBoard();
+        if (preferences.value!.containsKey(FallHistory.key)) {
+          await history.prune();
+        }
       }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
@@ -273,8 +569,11 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     String text, {
     String Function(Words)? translate,
     bool clock = false,
+    SpeechCategory category = SpeechCategory.notice,
   }) {
-    if (!managing) speak(text, translate: translate, clock: clock);
+    if (!managing) {
+      speak(text, translate: translate, clock: clock, category: category);
+    }
     notice(text);
   }
 
@@ -338,7 +637,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     final removeLabel = items![index] is Person
         ? w.remove
         : w.pick('Remove button', '移除按鍵', '移除按键');
-    final yes = await showDialog<bool>(
+    final yes = await showTapCallDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(removeLabel),
@@ -359,7 +658,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   }
 
   Future<_Choice?> options(Person person, Words w, bool permission) =>
-      showDialog<_Choice>(
+      showTapCallDialog<_Choice>(
         context: context,
         builder: (ctx) => AlertDialog(
           scrollable: true,
@@ -386,32 +685,19 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   final launchClock = Stopwatch()..start();
   int? acceptedAt;
 
-  int? lastSmsAt;
-  String? lastSmsNumber;
+  final pendingSms = <String>{};
 
   Future<void> recordSos(String? number) async {
     final p = preferences.value!;
-    final text =
-        p.getString('smsMessage')?.trim() ?? Words(context).defaultSosMessage;
-    final draft = number != null && p.getBool('whatsappSos') == true;
-    final entry = SosEntry(
-      DateTime.now(),
-      number: draft ? number : null,
-      draft: draft ? text : null,
-    );
+    final w = Words(context);
+    final text = p.getString('smsMessage')?.trim() ?? w.defaultSosMessage;
+    final entry = SosEntry(DateTime.now());
     final history = SosHistory(p);
-    final now = launchClock.elapsedMilliseconds;
     final send =
         number != null &&
         p.getBool('smsEnabled') == true &&
         text.isNotEmpty &&
-        (lastSmsNumber != number ||
-            lastSmsAt == null ||
-            now - lastSmsAt! >= 30000);
-    if (send) {
-      lastSmsNumber = number;
-      lastSmsAt = now;
-    }
+        pendingSms.add(number);
     Future<void> persist(Future<bool> write) async {
       try {
         if (!await write) throw StateError('History write failed');
@@ -422,53 +708,75 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     }
 
     unawaited(persist(history.add(entry)));
-    String? coordinates;
-    if (p.getBool('sosLocation') == true) {
+    Future<String?> location() async {
       try {
-        coordinates = formatCoordinates(
+        return formatCoordinates(
           await deviceTools
-              .invokeListMethod<num>('sosLocation')
-              .timeout(const Duration(seconds: 2), onTimeout: () => null),
+              .invokeListMethod<num>('sosLocation', {'cacheOnly': false})
+              .timeout(const Duration(seconds: 3), onTimeout: () => null),
         );
       } on PlatformException {
-        coordinates = null;
+        return null;
       } on MissingPluginException {
-        coordinates = null;
-      }
-      if (coordinates != null) {
-        unawaited(persist(history.locate(entry, coordinates)));
+        return null;
       }
     }
-    if (!send) return;
+
+    final share = p.getBool('sosLocation') == true;
+    final coordinates = share ? await location() : null;
+    if (send) {
+      unawaited(submitSosSms(number, sosMessage(text, coordinates, words: w)));
+    }
+    if (coordinates != null) await persist(history.locate(entry, coordinates));
+  }
+
+  Future<void> submitSosSms(String number, String text) async {
     try {
-      await deviceTools.invokeMethod('sendSosSms', {
+      await deviceTools.invokeMethod<void>('sendSosSms', {
         'number': number,
-        'message': sosMessage(text, coordinates),
+        'message': text,
       });
     } on PlatformException {
       if (mounted) {
-        message(Words(context).pick('SMS unavailable.', '無法傳送短訊。', '无法发送短信。'));
+        notice(
+          Words(context).pick(
+            'SMS failed. You can retry SOS.',
+            '短訊傳送失敗，可重試緊急求助。',
+            '短信发送失败，可重试紧急求助。',
+          ),
+        );
       }
     } on MissingPluginException {
-      return;
+      if (mounted) notice(Words(context).error);
+    } finally {
+      pendingSms.remove(number);
     }
   }
 
-  Future<void> call(Person person, {bool emergency = false}) async {
+  Future<void> call(
+    Person person, {
+    bool emergency = false,
+    String? language,
+  }) async {
     final last = acceptedAt;
     if (working ||
         (last != null && launchClock.elapsedMilliseconds - last < 700)) {
       return;
     }
     setState(() => working = true);
-    final w = Words(context);
+    final w = voiceWords(language ?? 'auto', '', Words(context));
     try {
       String announce(Words v) => v.pick(
         '${emergency ? "SOS. " : ""}Calling ${person.name}',
         '${emergency ? "緊急通話。" : ""}正在致電 ${person.name}',
         '${emergency ? "紧急通话。" : ""}正在呼叫 ${person.name}',
       );
-      speak(announce(w), translate: announce);
+      speak(
+        announce(w),
+        translate: announce,
+        category: emergency ? SpeechCategory.sos : SpeechCategory.call,
+        language: language,
+      );
       Future<CallOutcome> video() async {
         setState(() => launchingVideo = true);
         try {
@@ -488,6 +796,8 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
               outcome == CallOutcome.permission)) {
         speak(
           outcome == CallOutcome.permission ? w.permission : w.manual,
+          language: language,
+          category: emergency ? SpeechCategory.sos : SpeechCategory.call,
           translate: (v) =>
               outcome == CallOutcome.permission ? v.permission : v.manual,
         );
@@ -536,7 +846,11 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       '請在設定選擇緊急聯絡人。',
       '请在设置选择紧急联系人。',
     );
-    message(unconfigured(Words(context)), translate: unconfigured);
+    message(
+      unconfigured(Words(context)),
+      translate: unconfigured,
+      category: SpeechCategory.sos,
+    );
   }
 
   void showTime() {
@@ -544,6 +858,7 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     message(
       '${MaterialLocalizations.of(context).formatFullDate(now)} ${TimeOfDay.fromDateTime(now).format(context)}',
       clock: true,
+      category: SpeechCategory.utility,
     );
   }
 
@@ -562,7 +877,13 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
   Future<void> weather() async {
     if (checkingWeather) return;
     final result = await weatherReport();
-    if (mounted) message(result(Words(context)), translate: result);
+    if (mounted) {
+      message(
+        result(Words(context)),
+        translate: result,
+        category: SpeechCategory.utility,
+      );
+    }
   }
 
   Future<String Function(Words)> weatherReport() async {
@@ -606,7 +927,388 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     }
   }
 
-  Future<void> assistant({bool keyboard = false}) async {
+  bool get handsFreeEnabled =>
+      preferences.value?.getBool('voiceAssistant') == true &&
+      preferences.value?.getBool('voiceAlwaysListen') == true;
+
+  bool get canRunHandsFree =>
+      mounted &&
+      items != null &&
+      !managing &&
+      !working &&
+      directTile == null &&
+      !handsFreeSheetOpen &&
+      !handsFreePaused &&
+      handsFreeEnabled &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      (WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+
+  void stopHandsFree({bool pauseByUser = false}) {
+    handsFreeTimer?.cancel();
+    handsFreeGen++;
+    if (handsFreeListening) {
+      unawaited(deviceTools.invokeMethod('cancelListening').catchError((_) {}));
+    }
+    if (!mounted) return;
+    setState(() {
+      handsFreeListening = false;
+      directTile = null;
+      requestingDirectMicrophone = false;
+      handsFreeBusy = false;
+      handsFreeAwake = false;
+      subtitleTimer?.cancel();
+      subtitleHeard = '';
+      subtitleReply = '';
+      if (pauseByUser) handsFreePaused = true;
+    });
+  }
+
+  void scheduleHandsFree({
+    Duration delay = const Duration(milliseconds: 1200),
+  }) {
+    handsFreeTimer?.cancel();
+    if (!canRunHandsFree || handsFreeListening || handsFreeBusy) return;
+    final gen = handsFreeGen;
+    handsFreeTimer = Timer(delay, () async {
+      if (!canRunHandsFree || gen != handsFreeGen) return;
+      try {
+        final speaking = await deviceTools.invokeMethod<bool>('speaking');
+        if (!canRunHandsFree || gen != handsFreeGen) return;
+        if (speaking == null) return;
+        if (speaking) {
+          scheduleHandsFree(
+            delay: Duration(milliseconds: handsFreeAwake ? 150 : 1200),
+          );
+          return;
+        }
+        await _runVoiceTurn(gen);
+      } catch (_) {
+        // Native speech channel unavailable in tests or unsupported devices.
+      }
+    });
+  }
+
+  VoiceProfile? _handsFreeProfile() {
+    if (!externalVoiceEnabled) return null;
+    final id = preferences.value?.getString('voiceAlwaysListenProfileId') ?? '';
+    if (id.isEmpty) return null;
+    return voiceProfiles.where((v) => v.id == id).firstOrNull;
+  }
+
+  Future<void> _runVoiceTurn(
+    int gen, {
+    bool direct = false,
+    VoiceProfile? selected,
+  }) async {
+    bool current() =>
+        mounted &&
+        gen == handsFreeGen &&
+        (direct
+            ? directTile != null && ModalRoute.of(context)?.isCurrent == true
+            : canRunHandsFree);
+    if (!current()) return;
+    final app = Words(context);
+    final profile = direct ? selected : _handsFreeProfile();
+    final configuredLang = resolveVoiceLanguage(profile?.language, app);
+    final listenWords = voiceWords(configuredLang, '', app);
+    setState(() {
+      handsFreeListening = true;
+      handsFreeBusy = true;
+    });
+    void status(String label, {String heard = ''}) {
+      setState(() => directStatus = label);
+      _showSubtitle(
+        heard: heard,
+        reply:
+            "${profile?.name ?? app.pick('Voice Assistant', '語音助手', '语音助手')}: $label",
+      );
+      subtitleTimer?.cancel();
+    }
+
+    Future<void> reportError(Object? error) async {
+      final value = switch (error) {
+        'permission' => listenWords.pick(
+          'Allow microphone access in Settings.',
+          '請在設定允許麥克風權限。',
+          '请在设置允许麦克风权限。',
+        ),
+        'network' => listenWords.pick(
+          'Check your network and try again.',
+          '請檢查網絡再試。',
+          '请检查网络再试。',
+        ),
+        'language_unavailable' => listenWords.pick(
+          'Install speech support for this language.',
+          '請安裝此語言的語音套件。',
+          '请安装此语言的语音包。',
+        ),
+        'unavailable' => listenWords.pick(
+          'Enable a system speech service.',
+          '請啟用系統語音服務。',
+          '请启用系统语音服务。',
+        ),
+        _ => listenWords.pick(
+          'Please tap and speak again.',
+          '請再點一下並說一次。',
+          '请再次点按并说一次。',
+        ),
+      };
+      _showSubtitle(reply: value);
+      await speak(
+        value,
+        category: SpeechCategory.assistant,
+        language: listenWords.pick('en-US', 'zh-HK', 'zh-CN'),
+        voiceName: profile?.voiceName,
+        pitch: profile?.pitch,
+        rate: profile?.rate,
+      );
+    }
+
+    if (direct) status(app.pick('Listening…', '聆聽中…', '正在听…'));
+    final standbyDelay = Duration(
+      milliseconds: switch (voiceResponseSpeed) {
+        'fast' => 400,
+        'patient' => 900,
+        _ => 600,
+      },
+    );
+    var nextDelay = direct ? const Duration(milliseconds: 1000) : standbyDelay;
+    var awaitingCommand = false;
+    try {
+      requestingDirectMicrophone = direct;
+      final allowed = await deviceTools.invokeMethod<bool>('allowMicrophone');
+      if (!current()) return;
+      requestingDirectMicrophone = false;
+      if (!direct && allowed != true) {
+        stopHandsFree(pauseByUser: true);
+        if (mounted) {
+          _showSubtitle(
+            reply: app.pick(
+              'Allow microphone access to use hands-free listening.',
+              '請允許麥克風權限以使用免點擊聆聽。',
+              '请允许麦克风权限以使用免点击聆听。',
+            ),
+          );
+        }
+        return;
+      }
+      final response = allowed != true
+          ? {'error': 'permission'}
+          : await deviceTools.invokeMapMethod<String, dynamic>('listen', {
+              'speed': voiceResponseSpeed,
+              'language': listenWords.pick('en-US', 'zh-HK', 'zh-CN'),
+              'extended': !direct && handsFreeAwake,
+            });
+      if (!current()) return;
+      final rawText = (response?['text'] as String? ?? '').trim();
+      var candidates = [
+        for (final item in (response?['candidates'] as List? ?? const []))
+          if (item is String && item.trim().isNotEmpty) item.trim(),
+      ];
+      if (candidates.isEmpty && rawText.isNotEmpty) candidates = [rawText];
+      if (candidates.isEmpty) {
+        final err = response?['error'];
+        if (direct) {
+          await reportError(err);
+          return;
+        }
+        if (err == 'permission' || err == 'unavailable') {
+          stopHandsFree(pauseByUser: true);
+          return;
+        }
+        handsFreeErrors++;
+        nextDelay = Duration(milliseconds: handsFreeErrors >= 3 ? 2500 : 1200);
+        return;
+      }
+      handsFreeErrors = 0;
+      if (mounted) setState(() => handsFreeListening = false);
+
+      final wakeRequired =
+          preferences.value?.getBool('voiceWakeWordEnabled') ?? true;
+      if (!direct && !handsFreeAwake && wakeRequired) {
+        final wakePhrase =
+            preferences.value?.getString('voiceWakeWord') ??
+            app.pick('Assistant', '助手', '助手');
+        final filtered = <String>[];
+        Words? wakeWords;
+        for (final cand in candidates) {
+          final candWords = voiceWords(configuredLang, cand, app);
+          final stripped = wakePhraseStatus(
+            cand,
+            wakePhrase,
+            profile?.name ?? '',
+            candWords,
+          );
+          if (stripped.triggered) {
+            wakeWords ??= candWords;
+            if (stripped.command.isNotEmpty) filtered.add(stripped.command);
+          }
+        }
+        if (filtered.isEmpty) {
+          nextDelay = standbyDelay;
+          if (wakeWords != null) {
+            setState(() => handsFreeAwake = true);
+            _showSubtitle(
+              reply: wakeWords.pick(
+                'Listening, go ahead…',
+                '聽緊，請講指令…',
+                '我在听，请说指令…',
+              ),
+            );
+            await speak(
+              wakeWords.pick('Listening', '聽緊', '我在听'),
+              category: SpeechCategory.assistant,
+              language: wakeWords.pick('en-US', 'zh-HK', 'zh-CN'),
+              voiceName: profile != null && profile.voiceName.isNotEmpty
+                  ? profile.voiceName
+                  : null,
+              pitch: profile?.pitch,
+              rate: profile?.rate,
+            );
+            awaitingCommand = true;
+            nextDelay = const Duration(milliseconds: 150);
+          }
+          return;
+        }
+        candidates = filtered;
+      }
+
+      if (handsFreeAwake) {
+        setState(() => handsFreeAwake = false);
+        _clearSubtitle();
+      }
+      final w = voiceWords(configuredLang, candidates.first, app);
+      if (direct) {
+        status(w.pick('Thinking…', '處理中…', '处理中…'), heard: candidates.first);
+      }
+      Future<String>? weather;
+      Future<String> lookup(Words words) =>
+          weather ??= weatherReport().then((format) => format(words));
+      final allowExternal = profile != null && externalVoiceEnabled;
+      if (!mounted) return;
+      final result = await widget.voiceEngine.interpretCandidates(
+        candidates,
+        w,
+        currentTime: TimeOfDay.now().format(context),
+        weatherLookup: lookup,
+        people: people,
+        language: configuredLang,
+        externalEnabled: allowExternal,
+        privacyAccepted: voiceConnection['privacyAccepted'] == true,
+        mode: profile?.mode ?? VoiceEndpointMode.cloud,
+        key: profile?.key ?? '',
+        url: profile?.url ?? '',
+        model: profile?.model ?? '',
+        personality: profile?.personality ?? '',
+        reserveTurn: allowExternal ? reserveVoiceTurn : null,
+        fallback: preferences.value?.getBool('voiceFallback') ?? true,
+      );
+      if (!mounted || !current()) return;
+      final replyTag = result.words.pick('en-US', 'zh-HK', 'zh-CN');
+      final intent = result.intent;
+
+      Future<void> say(
+        String value, {
+        SpeechCategory category = SpeechCategory.assistant,
+      }) async {
+        _showSubtitle(heard: result.matchedText, reply: value);
+        await speak(
+          value,
+          category: category,
+          language: replyTag,
+          voiceName: profile != null && profile.voiceName.isNotEmpty
+              ? profile.voiceName
+              : null,
+          pitch: profile?.pitch,
+          rate: profile?.rate,
+        );
+      }
+
+      switch (intent.action) {
+        case VoiceAction.chat:
+          await say(intent.reply);
+        case VoiceAction.tellTime:
+          final time = TimeOfDay.now().format(context);
+          await say(
+            intent.online
+                ? intent.reply
+                : result.words.pick(time, '依家係 $time', '现在是 $time'),
+          );
+        case VoiceAction.tellWeather:
+          final report = intent.online
+              ? intent.reply
+              : await lookup(result.words);
+          if (current()) await say(report);
+        case VoiceAction.callContact:
+          final person = resolveSpokenContact(
+            result.matchedText,
+            intent.contactName,
+            people,
+          );
+          if (person == null) {
+            await say(
+              w.pick(
+                'Please say the full name of one saved contact.',
+                '請說出一位已儲存聯絡人的全名。',
+                '请说出一位已保存联系人的全名。',
+              ),
+            );
+          } else {
+            await call(person, language: replyTag);
+            return;
+          }
+        case VoiceAction.triggerSos:
+          final prompt = result.words.pick(
+            'Start SOS now?',
+            '立即啟動 SOS？',
+            '立即启动 SOS？',
+          );
+          unawaited(say(prompt, category: SpeechCategory.sos));
+          final confirmed = await showTapCallDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(prompt),
+              actions: [
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(100, 56)),
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(w.pick('Cancel', '取消', '取消')),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Theme.of(ctx).colorScheme.error,
+                    minimumSize: const Size(120, 56),
+                  ),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(w.pick('Start SOS', '啟動 SOS', '启动 SOS')),
+                ),
+              ],
+            ),
+          );
+          if (confirmed == true && current()) sos();
+          return;
+      }
+    } catch (_) {
+      if (direct && current()) await reportError(null);
+    } finally {
+      if (mounted && gen == handsFreeGen) {
+        setState(() {
+          handsFreeListening = false;
+          directTile = null;
+          requestingDirectMicrophone = false;
+          handsFreeBusy = false;
+        });
+        if (handsFreeAwake && !awaitingCommand) {
+          setState(() => handsFreeAwake = false);
+          _clearSubtitle();
+        }
+        scheduleHandsFree(delay: nextDelay);
+      }
+    }
+  }
+
+  Future<void> simulateVoiceCommand() async {
     final w = Words(context);
     if (preferences.value?.getBool('voiceAssistant') != true) {
       message(
@@ -618,33 +1320,49 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       );
       return;
     }
-    final action = await showModalBottomSheet<Object>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => VoiceSheet(
-        people: people,
-        speak: speak,
-        keyboard: keyboard,
-        weather: () async => (await weatherReport())(w),
-      ),
-    );
+    stopHandsFree();
+    handsFreeSheetOpen = true;
+    Object? action;
+    try {
+      action = await showTapCallSheet<Object>(
+        context: context,
+        maxHeightFactor: 0.78,
+        builder: (_) => VoiceSheet(
+          people: people,
+          speak: speak,
+          keyboard: true,
+          weather: (words) async => (await weatherReport())(words),
+        ),
+      );
+    } finally {
+      handsFreeSheetOpen = false;
+    }
     if (!mounted ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    if (action is Person) await call(action);
+    if (action case (person: Person person, language: String language)) {
+      await call(person, language: language);
+    }
     if (action == Utility.sos) sos();
+    scheduleHandsFree();
   }
 
   void back() {
     setState(() {
       if (section != null) {
-        section = null;
+        section =
+            section == SettingsSection.voiceAssistant ||
+                section == SettingsSection.feedbackEvents
+            ? SettingsSection.speech
+            : null;
       } else {
         managing = false;
+        handsFreePaused = false;
       }
     });
+    scheduleWarm();
+    scheduleHandsFree();
   }
 
   Widget settingsBody(Words w) {
@@ -659,8 +1377,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
       );
     }
     if (current == SettingsSection.voiceAssistant) {
-      return VoiceSettings(simulate: () => assistant(keyboard: true));
+      return VoiceSettings(simulate: simulateVoiceCommand);
     }
+    if (current == SettingsSection.fall) return FallSettings(monitor: falls!);
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
       return TileManager(
@@ -674,6 +1393,11 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     return CaregiverOptions(
       key: ValueKey(current),
       section: current,
+      openFeedbackItems: () =>
+          setState(() => section = SettingsSection.feedbackEvents),
+      openVoiceAssistant: () =>
+          setState(() => section = SettingsSection.voiceAssistant),
+      simulateVoice: simulateVoiceCommand,
       people: names,
       onError: notice,
       boardControl: ListTile(
@@ -689,6 +1413,155 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
     );
   }
 
+  Widget handsFreePill(Words w) {
+    final colors = Theme.of(context).colorScheme;
+    final label = handsFreePaused
+        ? w.pick('Resume hands-free listening', '繼續免點擊聆聽', '继续免点击聆听')
+        : w.pick('Pause hands-free listening', '暫停免點擊聆聽', '暂停免点击聆听');
+    final foreground = handsFreeAwake
+        ? colors.onPrimary
+        : handsFreePaused
+        ? colors.onSurfaceVariant
+        : colors.onSecondaryContainer;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: handsFreeAwake
+              ? colors.primary
+              : handsFreePaused
+              ? colors.surfaceContainerHighest
+              : colors.secondaryContainer,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(32),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(32),
+            onTap: () {
+              if (handsFreePaused) {
+                setState(() {
+                  handsFreePaused = false;
+                  handsFreeErrors = 0;
+                });
+                scheduleHandsFree(delay: const Duration(milliseconds: 500));
+              } else {
+                stopHandsFree(pauseByUser: true);
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!handsFreePaused && !handsFreeAwake) ...[
+                    const Icon(Icons.circle, size: 8, color: Color(0xff16966e)),
+                    const SizedBox(width: 4),
+                  ],
+                  Icon(
+                    handsFreePaused
+                        ? Icons.volume_off_outlined
+                        : Icons.volume_up_rounded,
+                    color: foreground,
+                    size: 18,
+                  ),
+                  if (handsFreeAwake || directTile != null) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      directTile != null
+                          ? directStatus
+                          : w.pick('Speak…', '請說…', '请说…'),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.labelLarge?.copyWith(color: foreground),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget subtitleOverlay(Words w) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(20);
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 16,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: colors.shadow.withValues(alpha: 0.12),
+              blurRadius: 10,
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: RepaintBoundary(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: colors.surface.withValues(alpha: 0.88),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (subtitleHeard.isNotEmpty)
+                            Text(
+                              w.pick(
+                                'You said: $subtitleHeard',
+                                '你說：$subtitleHeard',
+                                '你说：$subtitleHeard',
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          Text(
+                            subtitleReply,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).closeButtonTooltip,
+                      onPressed: _clearSubtitle,
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget homeBody(Words w) {
     final rows = items;
     if (rows == null) {
@@ -698,12 +1571,24 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
             : const CircularProgressIndicator(),
       );
     }
+    final l10n = MaterialLocalizations.of(context);
     if (rows.isEmpty) {
-      return Center(
-        child: Text(w.empty, style: Theme.of(context).textTheme.titleLarge),
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: Text(
+                  w.empty,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+          ],
+        ),
       );
     }
-    final l10n = MaterialLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
       child: Column(
@@ -715,6 +1600,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                 child: page * 3 + slot < rows.length
                     ? HomeActionTile(
                         item: rows[page * 3 + slot],
+                        activeStatus: directTile == page * 3 + slot
+                            ? directStatus
+                            : null,
                         weatherReading: weatherReading(),
                         onTap: working
                             ? null
@@ -735,6 +1623,10 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                     onPressed: working || page == 0
                         ? null
                         : () => changePage(-1),
+                    iconSize: 30,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(56, 48),
+                    ),
                     icon: const Icon(Icons.chevron_left),
                   ),
                   Padding(
@@ -746,6 +1638,10 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                     onPressed: working || page + 1 >= pages
                         ? null
                         : () => changePage(1),
+                    iconSize: 30,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(56, 48),
+                    ),
                     icon: const Icon(Icons.chevron_right),
                   ),
                 ],
@@ -818,11 +1714,15 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                   ),
                 ),
                 actions: [
-                  if (items != null && !working)
+                  if (items != null && !working) ...[
+                    if (handsFreeEnabled) ...[
+                      handsFreePill(w),
+                      const SizedBox(width: 8),
+                    ],
                     SettingsButton(
                       label: w.manage,
                       seconds: p?.getBool('lock') == false ? 0 : hold,
-                      hint: () => notice(
+                      hint: () => message(
                         w.pick(
                           'Hold Settings for $hold seconds',
                           '按住設定 $hold 秒',
@@ -830,10 +1730,12 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                         ),
                       ),
                       open: () {
+                        stopHandsFree();
                         ScaffoldMessenger.of(context).clearSnackBars();
                         setState(() => managing = true);
                       },
                     ),
+                  ],
                   const SizedBox(width: 12),
                 ],
               ),
@@ -844,6 +1746,9 @@ class _HomeState extends State<Home> with SingleTickerProviderStateMixin {
                   fit: StackFit.expand,
                   children: [
                     homeBody(w),
+                    if ((p?.getBool('voiceSubtitles') ?? true) &&
+                        subtitleReply.isNotEmpty)
+                      subtitleOverlay(w),
                     if (launchingVideo || handoff.isAnimating)
                       BlockSemantics(
                         child: ColoredBox(
