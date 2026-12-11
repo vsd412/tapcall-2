@@ -91,3 +91,33 @@ class VolumeSensor {
   unsigned samples_ = 0;
   uint32_t sentAt_ = 0;
 };
+
+class VisionSensor {
+ public:
+  int feed(uint8_t byte) {
+    if (byte == '\r') return -1;
+    if (byte != '\n') {
+      if (length_ < sizeof(line_)) line_[length_] = byte;
+      if (length_ <= sizeof(line_)) ++length_;
+      return -1;
+    }
+    const unsigned length = length_;
+    reset();
+    if (length < 6 || length > 8) return -1;
+    for (unsigned i = 0; i < 5; ++i) {
+      if (line_[i] != "FALL:"[i]) return -1;
+    }
+    int score = 0;
+    for (unsigned i = 5; i < length; ++i) {
+      if (line_[i] < '0' || line_[i] > '9') return -1;
+      score = score * 10 + line_[i] - '0';
+    }
+    return score <= 100 ? score : -1;
+  }
+
+  void reset() { length_ = 0; }
+
+ private:
+  uint8_t line_[24];
+  unsigned length_ = 0;
+};

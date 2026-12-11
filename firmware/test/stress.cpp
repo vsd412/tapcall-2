@@ -120,7 +120,30 @@ void stressSensors() {
   assert(knob.sample(4095, 150300) == 100);
 }
 
+void testVision() {
+  VisionSensor sensor;
+  auto line = [&](const char* input, int expected) {
+    while (*input) assert(sensor.feed(*input++) == -1);
+    assert(sensor.feed('\n') == expected);
+  };
+  line("FALL:0", 0);
+  line("FALL:88\r", 88);
+  line("FALL:100", 100);
+  line("noiseFALL:88", -1);
+  line("FALL:101", -1);
+  line("FALL:abc", -1);
+  line("FALL:", -1);
+  line("FALL:0000", -1);
+  line("abcdefghijklmnopqrstuvwxyzFALL:88", -1);
+  line("FALL:88", 88);
+  assert(sensor.feed('F') == -1);
+  sensor.reset();
+  line("ALL:88", -1);
+  line("FALL:007", 7);
+}
+
 int main() {
+  testVision();
   stressKeys();
   stressSessions();
   stressSensors();

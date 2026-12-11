@@ -111,12 +111,19 @@ class _HomeState extends State<Home>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
+    board.onFall = (score) => falls?.reportStandVisionFall(score);
     board.onMotion = () => hardware('wake', null);
     load();
   }
 
   late final board = widget.board ?? TapBoard();
-  bool connected = false;
+  bool _connected = false;
+  bool get connected => _connected;
+  set connected(bool value) {
+    _connected = value;
+    falls?.setStandConnected(value);
+  }
+
   int page = 0;
 
   @override
@@ -127,6 +134,7 @@ class _HomeState extends State<Home>
       unawaited(deviceTools.invokeMethod('cancelListening').catchError((_) {}));
     }
     fallPoll?.cancel();
+    board.onFall = null;
     falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     warmTimer?.cancel();
@@ -329,12 +337,13 @@ class _HomeState extends State<Home>
             );
       if (device == null || !mounted) return;
       await board.connect(device, handleButton, lost);
-      await preferences.value?.setString('board', device.remoteId.str);
       if (!mounted) {
         await board.close();
         return;
       }
       setState(() => connected = true);
+      await preferences.value?.setString('board', device.remoteId.str);
+      if (mounted) notice(w.boardConnected);
     } catch (_) {
       if (mounted) notice(w.boardError);
     } finally {
@@ -1677,40 +1686,48 @@ class _HomeState extends State<Home>
               )
             : AppBar(
                 titleSpacing: 18,
-                title: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
+                title: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(32),
-                    border: Border.all(
+                    side: BorderSide(
                       color: Theme.of(context).colorScheme.outlineVariant,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.circle,
-                        size: 9,
-                        color: connected
-                            ? const Color(0xff16966e)
-                            : const Color(0xff9a7351),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(32),
+                    onTap: connected || working || reconnecting
+                        ? null
+                        : configureBoard,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
                       ),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.bluetooth, size: 18),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          connectionLabel(w, connected),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.circle,
+                            size: 9,
+                            color: connected
+                                ? const Color(0xff16966e)
+                                : const Color(0xff9a7351),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(Icons.bluetooth, size: 18),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              connectionLabel(w, connected),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
                 actions: [

@@ -10,6 +10,15 @@ struct Button { uint8_t pin, slot; };
 constexpr Button buttons[] = {{6, 1}, {8, 2}, {13, 3}, {14, 254}, {19, 255},
                               {36, 252}, {38, 251}, {42, 253}};
 constexpr uint8_t volumePin = 1, motionPin = 4;
+constexpr uint8_t visionRxPin = 18, visionTxPin = 17;
+constexpr unsigned visionBaud = 115200;
+VisionSensor vision;
+SemaphoreHandle_t visionLock;
+
+void drainVision() {
+  for (int count = Serial2.available(); count > 0; --count) Serial2.read();
+}
+
 Keypad keypad;
 MotionSensor motion;
 VolumeSensor volume;
@@ -28,6 +37,10 @@ void send(const char* kind, unsigned value) {
 // and disconnects run in order. Never queue or replay an old keypress.
 void poll(ble_npl_event*) {
   if (!subscribed) return;
+  for (int i = 0; i < 64 && Serial2.available(); ++i) {
+    const int score = vision.feed(Serial2.read());
+    if (score >= 0) send("FALL", static_cast<unsigned>(score));
+  }
   const uint32_t now = millis();
   uint8_t mask = 0;
   for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
@@ -46,7 +59,11 @@ void poll(ble_npl_event*) {
 
 void setSubscription(bool enabled) {
   if (enabled == subscribed) return;
+  xSemaphoreTake(visionLock, portMAX_DELAY);
+  vision.reset();
+  drainVision();
   subscribed = enabled;
+  xSemaphoreGive(visionLock);
   if (!enabled) {
     ble_npl_callout_stop(&timer);
     return;
@@ -70,6 +87,8 @@ class Connection : public NimBLEServerCallbacks {
 }  // namespace
 
 void setup() {
+  visionLock = xSemaphoreCreateMutex();
+  Serial2.begin(visionBaud, SERIAL_8N1, visionRxPin, visionTxPin);
   // Active-high modules drive these lines; disconnected inputs should read low.
   for (const auto& button : buttons) pinMode(button.pin, INPUT_PULLDOWN);
   pinMode(motionPin, INPUT_PULLDOWN);
@@ -78,7 +97,10 @@ void setup() {
 #ifdef RGB_BUILTIN
   neopixelWrite(RGB_BUILTIN, 0, 0, 0);
 #endif
-  NimBLEDevice::init("TapCall");
+  // Omit a public device name and bonding so Android Bluetooth settings does
+  // not list or hold the BLE link; TapCall discovers the stand by service UUID.
+  NimBLEDevice::init("");
+  NimBLEDevice::setSecurityAuth(false, false, false);
   ble_npl_callout_init(&timer, nimble_port_get_dflt_eventq(), poll, nullptr);
   auto* server = NimBLEDevice::createServer();
   server->setCallbacks(&connection, false);
@@ -89,8 +111,13 @@ void setup() {
   service->start();
   auto* advertising = NimBLEDevice::getAdvertising();
   advertising->addServiceUUID(serviceId);
-  advertising->setScanResponse(true);
+  advertising->setScanResponse(false);
   advertising->start();
 }
 
-void loop() { delay(1000); }
+void loop() {
+  xSemaphoreTake(visionLock, portMAX_DELAY);
+  if (!subscribed) drainVision();
+  xSemaphoreGive(visionLock);
+  delay(5);
+}

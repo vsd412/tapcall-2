@@ -10,7 +10,17 @@ int? boardButton(List<int> bytes) {
   return match == null ? null : int.parse(match[1]!);
 }
 
+int? boardFall(List<int> bytes) {
+  final match = RegExp(
+    r'^FALL:(\d{1,3})\n$',
+  ).firstMatch(String.fromCharCodes(bytes));
+  if (match == null) return null;
+  final score = int.parse(match[1]!);
+  return score <= 100 ? score : null;
+}
+
 class TapBoard {
+  void Function(int)? onFall;
   static final serviceId = Guid('4fafc201-1fb5-459e-8fcc-c5c9c331914b');
   static final outputId = Guid('beb5483e-36e1-4688-b7f5-ea07361b26a8');
 
@@ -47,6 +57,11 @@ class TapBoard {
         final slot = boardButton(bytes);
         if (slot != null) {
           onButton(slot);
+          return;
+        }
+        final score = boardFall(bytes);
+        if (score != null) {
+          onFall?.call(score);
           return;
         }
         final line = String.fromCharCodes(bytes);

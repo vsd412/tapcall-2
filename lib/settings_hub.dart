@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'contact_tile.dart';
 import 'preferences.dart';
+import 'fall_monitor.dart';
 import 'words.dart';
 
 enum SettingsSection {
@@ -86,7 +87,7 @@ class SettingsHub extends StatelessWidget {
         '管理 Android 權限',
         '管理 Android 权限',
       ),
-      SettingsSection.fall => p.getBool('fall.enabled') == true ? on : off,
+      SettingsSection.fall => (p.carriedEnabled || p.standEnabled) ? on : off,
       SettingsSection.weather =>
         p.getBool('localWeather') == true
             ? w.pick('Approximate location', '大約位置', '大致位置')

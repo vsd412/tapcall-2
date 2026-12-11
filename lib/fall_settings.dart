@@ -105,7 +105,7 @@ class _FallSettingsState extends State<FallSettings> {
             'ignoringBatteryOptimizations',
             'requestIgnoreBatteryOptimizations',
           ),
-          if (m.enabled && m.mode == FallMode.carried)
+          if (m.carriedEnabled)
             ListTile(
               title: Text(
                 '${(c["liveG"] as num?)?.toStringAsFixed(2) ?? "—"} g · ${w.pick("Samples", "樣本", "样本")} ${c["sampleCount"] ?? 0} · ${w.pick("Gaps", "中斷", "中断")} ${c["gapCount"] ?? 0}',
@@ -124,10 +124,7 @@ class _FallSettingsState extends State<FallSettings> {
     final m = widget.monitor;
     setState(() => saving = true);
     try {
-      if ((key == 'enabled' &&
-              value == true &&
-              m.mode == FallMode.standVision) ||
-          (key == 'mode' && value == FallMode.standVision.name && m.enabled)) {
+      if (key == 'stand' && value == true && !m.standConnected) {
         if (await const MethodChannel(
               'tapcall/device',
             ).invokeMethod<bool>('allowFallCamera') !=
@@ -144,14 +141,25 @@ class _FallSettingsState extends State<FallSettings> {
         throw StateError('Offline recognition unavailable');
       }
       final ok = switch (value) {
+        bool v when key == 'carried' => await m.setDetectionEnabled(
+          FallMode.carried,
+          v,
+        ),
+        bool v when key == 'stand' => await m.setDetectionEnabled(
+          FallMode.standVision,
+          v,
+        ),
         bool v => await m.prefs.setBool('fall.$key', v),
         int v => await m.prefs.setInt('fall.$key', v),
         String v => await m.prefs.setString('fall.$key', v),
         _ => false,
       };
       if (!ok) throw StateError('save');
-      if (key == 'enabled' || key == 'mode') {
-        m.refresh(arm: true);
+      if (key == 'carried' || key == 'stand') {
+        m.refresh(
+          source: key == 'carried' ? FallMode.carried : FallMode.standVision,
+          arm: key == 'carried' && value == true,
+        );
       } else if (key != 'voice') {
         await m.nativeConfig(update: true);
       }
@@ -209,7 +217,28 @@ class _FallSettingsState extends State<FallSettings> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            readiness(w, m),
+            SwitchListTile(
+              title: Text(
+                w.pick('Phone carried detection', '隨身手機偵測', '随身手机检测'),
+              ),
+              subtitle: Text(
+                w.pick(
+                  'Phone motion sensors while carried (all rooms & outdoors)',
+                  '隨身攜帶手機時以動態感測器偵測（全屋及戶外）',
+                  '随身携带手机时以动态传感器检测（全屋及户外）',
+                ),
+              ),
+              value: m.carriedEnabled,
+              onChanged: saving ? null : (v) => change('carried', v),
+            ),
+            SwitchListTile(
+              title: Text(
+                w.pick('Call Stand vision detection', '通話底座視覺偵測', '通话底座视觉检测'),
+              ),
+              subtitle: Text(w.standVisionStatus(m.standConnected)),
+              value: m.standEnabled,
+              onChanged: saving ? null : (v) => change('stand', v),
+            ),
             SwitchListTile(
               title: Text(w.pick('Shadow mode', '靜默測試', '静默测试')),
               subtitle: Text(
@@ -222,20 +251,8 @@ class _FallSettingsState extends State<FallSettings> {
               value: m.shadowMode,
               onChanged: saving ? null : (v) => change('shadow', v),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(w.pick('Enable fall detection', '開啟跌倒偵測', '开启摔倒检测')),
-              value: m.enabled,
-              onChanged: saving ? null : (v) => change('enabled', v),
-            ),
-            choices(
-              w.pick('Mode', '模式', '模式'),
-              FallMode.values,
-              m.mode,
-              (v) => modeLabel(w, v),
-              (v) => change('mode', v.name),
-            ),
-            if (m.mode == FallMode.carried) ...[
+            if (m.carriedEnabled) ...[
+              readiness(w, m),
               choices(
                 w.pick('Detection engine', '偵測引擎', '检测引擎'),
                 FallDetector.values,
@@ -267,7 +284,7 @@ class _FallSettingsState extends State<FallSettings> {
                 ),
               ),
             ],
-            if (m.mode == FallMode.standVision)
+            if (!m.standConnected && m.standEnabled)
               Text(
                 w.pick(
                   'Aim the front camera at an empty, well-lit room before enabling. Keep the stand still.',
@@ -320,16 +337,17 @@ class _FallSettingsState extends State<FallSettings> {
                           : w.pick('Live telemetry', '即時數據', '实时数据'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Text(
-                      (r?.mode ?? m.mode) == FallMode.carried
-                          ? '${modeLabel(w, FallMode.carried)} · ${m.detector == FallDetector.neural ? w.pick("Neural Network (v2)", "神經網路 (v2)", "神经网络 (v2)") : w.pick("Threshold Only (No NN)", "純閾值（無神經網路）", "纯阈值（无神经网络）")}'
-                          : modeLabel(w, r?.mode ?? m.mode),
-                    ),
+                    if (r != null)
+                      Text(
+                        r.mode == FallMode.carried
+                            ? '${modeLabel(w, FallMode.carried)} · ${m.detector == FallDetector.neural ? w.pick("Neural Network (v2)", "神經網路 (v2)", "神经网络 (v2)") : w.pick("Threshold Only (No NN)", "純閾值（無神經網路）", "纯阈值（无神经网络）")}'
+                            : modeLabel(w, r.mode),
+                      ),
                     Text(
                       '${w.pick("Fall score", "跌倒分數", "摔倒分数")} · ${((r?.score ?? 0) * 100).round()}%',
                     ),
                     LinearProgressIndicator(value: r?.score ?? 0),
-                    if (r != null)
+                    if (r != null && r.features.isNotEmpty)
                       Text(
                         '${r.mode == FallMode.carried ? w.pick('Unloading / peak / energy / jerk / tilt / stillness / pre-energy / vertical change', '卸載／峰值／能量／加加速度／傾角／靜止度／前段能量／垂直變化', '卸载／峰值／能量／加加速度／倾角／静止度／前段能量／垂直变化') : w.pick('Drop / shape / dwell / quiet / quality', '下降／形狀／停留／靜止／品質', '下降／形状／停留／静止／质量')}\n${r.features.map((v) => v.toStringAsFixed(2)).join(' · ')}',
                       ),

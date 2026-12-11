@@ -45,6 +45,25 @@ class RecordingCalls implements CallProvider {
 }
 
 void main() {
+  test('fall notifications require one complete score from 0 to 100', () {
+    for (final score in [0, 88, 100]) {
+      expect(boardFall('FALL:$score\n'.codeUnits), score);
+    }
+    expect(boardFall('FALL:009\n'.codeUnits), 9);
+    for (final line in [
+      'FALL:101\n',
+      'FALL:abc\n',
+      'FALL:\n',
+      'FALL:0001\n',
+      'FALL:88',
+      'FALL:88\r\n',
+      'xFALL:88\n',
+      'FALL:88\n\n',
+      'BTN:1\n',
+    ]) {
+      expect(boardFall(line.codeUnits), isNull);
+    }
+  });
   test('only complete supported button presses trigger an action', () {
     for (final slot in [1, 2, 3, 251, 252, 253, 254, 255]) {
       expect(boardButton('BTN:$slot\n'.codeUnits), slot);
@@ -189,6 +208,34 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(restartedBoard.connectedIds, ['test']);
+    },
+  );
+
+  testWidgets(
+    'top-left stand badge connects when offline, shows notice, and ignores taps when connected',
+    (t) async {
+      SharedPreferences.setMockInitialValues({'lock': false});
+      final board = FakeBoard();
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(
+            book: ContactBook(),
+            provider: RecordingCalls(),
+            board: board,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Stand offline'), findsOneWidget);
+      await t.tap(find.text('Stand offline'));
+      await t.pumpAndSettle();
+      expect(board.connectedIds, ['test']);
+      expect(find.text('Stand connected'), findsOneWidget);
+      expect(find.text('Call Stand connected.'), findsOneWidget);
+      await t.tap(find.text('Stand connected'));
+      await t.pumpAndSettle();
+      expect(find.text('Stand connected'), findsOneWidget);
+      expect(board.connectedIds, ['test']);
     },
   );
 }

@@ -52,15 +52,40 @@ class FallHistory {
   Future<bool> clear() => prefs.remove(key);
 }
 
+extension FallPreferences on SharedPreferences {
+  bool get carriedEnabled =>
+      getBool('fall.carried') ??
+      ((getBool('fall.enabled') ?? false) &&
+          getString('fall.mode') != FallMode.standVision.name);
+  bool get standEnabled =>
+      getBool('fall.stand') ??
+      ((getBool('fall.enabled') ?? false) &&
+          getString('fall.mode') == FallMode.standVision.name);
+}
+
 class FallMonitor extends ChangeNotifier {
   FallMonitor(this.prefs, this.alert);
   final SharedPreferences prefs;
   final void Function(FallReading, bool) alert;
   final classifier = FallNeuralClassifier();
-  bool get enabled => prefs.getBool('fall.enabled') ?? false;
-  FallMode get mode => prefs.getString('fall.mode') == FallMode.standVision.name
-      ? FallMode.standVision
-      : FallMode.carried;
+  bool get carriedEnabled => prefs.carriedEnabled;
+  bool get standEnabled => prefs.standEnabled;
+  bool get enabled => carriedEnabled || standEnabled;
+
+  Future<bool> setDetectionEnabled(FallMode source, bool value) async {
+    // Preserve the other source's legacy value before updating the master flag.
+    final carried = source == FallMode.carried;
+    final other = carried ? 'fall.stand' : 'fall.carried';
+    if (!prefs.containsKey(other) &&
+        !await prefs.setBool(other, carried ? standEnabled : carriedEnabled)) {
+      return false;
+    }
+    if (!await prefs.setBool(carried ? 'fall.carried' : 'fall.stand', value)) {
+      return false;
+    }
+    return prefs.setBool('fall.enabled', enabled);
+  }
+
   FallDetector get detector =>
       prefs.getString('fall.detector') == FallDetector.threshold.name
       ? FallDetector.threshold
@@ -83,20 +108,19 @@ class FallMonitor extends ChangeNotifier {
       final data = await device.invokeMapMethod('fallCapabilities');
       if (_closed || data == null) return;
       capabilities = data;
-      if (enabled &&
-          mode == FallMode.carried &&
+      if (carriedEnabled &&
           data['serviceRunning'] == true &&
           data['lastFeatures'] is List &&
           !demoReading &&
           !pending) {
         reading = FallReading(
-          mode,
+          FallMode.carried,
           data['lastScore'] as double,
           (data['lastFeatures'] as List).cast<double>(),
         );
       }
-      if (enabled && mode == FallMode.carried && data['stopped'] == true) {
-        await prefs.setBool('fall.enabled', false);
+      if (carriedEnabled && data['stopped'] == true) {
+        await setDetectionEnabled(FallMode.carried, false);
       }
       if (!_closed) notifyListeners();
     } on PlatformException {
@@ -108,7 +132,7 @@ class FallMonitor extends ChangeNotifier {
 
   Future<void> nativeConfig({bool arm = false, bool update = false}) async {
     try {
-      if (enabled && mode == FallMode.carried) {
+      if (carriedEnabled) {
         await device.invokeMethod(
           update ? 'updateCarriedFallConfig' : 'startCarriedFallService',
           {
@@ -136,11 +160,11 @@ class FallMonitor extends ChangeNotifier {
     bool Function() ready,
     void Function(bool) action,
   ) async {
-    if (polling || !ready()) return;
+    if (polling || !carriedEnabled || !ready()) return;
     polling = true;
     try {
       final data = await device.invokeMapMethod('pendingFallAlert');
-      if (_closed || !ready()) return;
+      if (_closed || !carriedEnabled || !ready()) return;
       if (data != null) {
         if (!pending) {
           eventId = data['id'] as String;
@@ -207,22 +231,43 @@ class FallMonitor extends ChangeNotifier {
   StreamSubscription<dynamic>? _source;
   int _generation = 0;
 
-  void refresh({bool arm = false}) {
+  bool standConnected = false;
+
+  void setStandConnected(bool connected) {
+    if (_closed || standConnected == connected) return;
+    standConnected = connected;
+    if (standEnabled) {
+      refresh(source: FallMode.standVision);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void reportStandVisionFall(int scorePercent) {
+    if (_closed || !standEnabled) return;
+    final score = scorePercent.clamp(0, 100) / 100.0;
+    _accept(FallReading(FallMode.standVision, score, const <double>[]), false);
+  }
+
+  void refresh({FallMode? source, bool arm = false}) {
     if (_closed) return;
-    final generation = ++_generation;
-    reading = null;
-    demoReading = false;
+    if (source == null || reading?.mode == source) {
+      reading = null;
+      demoReading = false;
+    }
     unavailable = false;
     notifyListeners();
+    if (source != FallMode.standVision) nativeConfig(arm: arm);
+    if (source == FallMode.carried) return;
+    final generation = ++_generation;
     // EventChannel sends cancel and listen over the same FIFO method channel.
     _source?.cancel();
     _source = null;
 
     _poses.clear();
-    nativeConfig(arm: arm);
-    if (!enabled || mode == FallMode.carried) return;
+    if (!standEnabled || standConnected) return;
     _source = const EventChannel('tapcall/fall')
-        .receiveBroadcastStream(mode.name)
+        .receiveBroadcastStream(FallMode.standVision.name)
         .listen(
           (event) {
             if (generation != _generation || _closed) return;
@@ -242,7 +287,7 @@ class FallMonitor extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (mode == FallMode.standVision && values.length == 4) {
+    if (values.length == 4) {
       _poses.add((
         y: values[0],
         aspect: values[1],
@@ -304,6 +349,7 @@ class FallMonitor extends ChangeNotifier {
 
   @override
   void dispose() {
+    standConnected = false;
     _closed = true;
     _generation++;
     _source?.cancel();

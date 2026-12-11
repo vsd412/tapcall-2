@@ -5,7 +5,6 @@ import 'ai_voice.dart' show formatWakePhrases, parseWakePhrases;
 import 'preferences.dart';
 import 'words.dart';
 import 'contact_tile.dart' show IconBadge;
-import 'permissions.dart';
 import 'settings_hub.dart';
 import 'sos_log_view.dart';
 import 'ui_sheets.dart';
@@ -1068,23 +1067,6 @@ class _Options extends State<CaregiverOptions> {
               ],
               if (widget.section == SettingsSection.board) ...[
                 widget.boardControl,
-                ListTile(
-                  leading: const Icon(Icons.verified_user_outlined),
-                  title: Text(pick('Permissions', '權限管理', '权限管理')),
-                  subtitle: Text(
-                    pick(
-                      'Manage Bluetooth and optional call-control accessibility permissions',
-                      '管理藍牙與可選通話控制無障礙權限',
-                      '管理蓝牙与可选通话控制无障碍权限',
-                    ),
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PermissionsPage(),
-                    ),
-                  ),
-                ),
               ],
             ],
           ),
