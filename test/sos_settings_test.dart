@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tapcall_two/caregiver.dart';
+import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/permissions.dart';
 import 'package:tapcall_two/preferences.dart';
 import 'package:tapcall_two/sos_history.dart';
@@ -11,6 +12,46 @@ import 'package:tapcall_two/words.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('damaged history and contact rows preserve valid neighbors', () async {
+    final entry = SosEntry(DateTime.now());
+    SharedPreferences.setMockInitialValues({
+      'sosHistory': [entry.encode(), '{', '{"time":false}', entry.encode()],
+      'homeTiles.v1': [
+        '{"name":"A","number":"1"}',
+        '{',
+        '[]',
+        '{"name":"B","number":"2"}',
+      ],
+    });
+    expect(
+      SosHistory(
+        await SharedPreferences.getInstance(),
+      ).entries().map((e) => e.time),
+      [entry.time, entry.time],
+    );
+    expect(
+      (await ContactBook().read()).whereType<Person>().map((p) => p.name),
+      ['A', 'B'],
+    );
+  });
+  test('cached SOS location includes age in each supported language', () {
+    for (final (locale, label) in [
+      (locales[0], 'Last known location (1 minute ago)'),
+      (locales[1], '最後已知位置（1 分鐘前）'),
+      (locales[2], '最后已知位置（1 分钟前）'),
+    ]) {
+      expect(
+        sosMessage(
+          'SOS',
+          '1,2',
+          words: Words.forLocale(locale),
+          cached: true,
+          ageMinutes: 1,
+        ),
+        contains(label),
+      );
+    }
+  });
   test('SOS coordinates produce localized labels and a tappable maps link', () {
     final coordinates = formatCoordinates([22.123456, -0.5]);
     expect(
@@ -21,7 +62,9 @@ void main() {
       sosMessage(
         '我需要帮助，请给我打电话。',
         coordinates,
-        words: const Words.forLocale(Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans')),
+        words: const Words.forLocale(
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+        ),
       ),
       '我需要帮助，请给我打电话。\n当前位置坐标：22.12346,-0.50000\n在地图上查看位置：https://maps.google.com/?q=22.12346,-0.50000',
     );
@@ -29,7 +72,9 @@ void main() {
       sosMessage(
         '我需要幫助，請致電給我。',
         coordinates,
-        words: const Words.forLocale(Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')),
+        words: const Words.forLocale(
+          Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+        ),
       ),
       '我需要幫助，請致電給我。\n目前位置座標：22.12346,-0.50000\n在地圖上查看位置：https://maps.google.com/?q=22.12346,-0.50000',
     );

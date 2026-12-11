@@ -733,13 +733,24 @@ class _HomeState extends State<Home>
     }
 
     unawaited(persist(history.add(entry)));
+    var cached = false;
+    var ageMinutes = 0;
     Future<String?> location() async {
       try {
-        return formatCoordinates(
-          await deviceTools
-              .invokeListMethod<num>('sosLocation', {'cacheOnly': false})
-              .timeout(const Duration(seconds: 3), onTimeout: () => null),
-        );
+        final fix = await deviceTools
+            .invokeMethod<Object?>('sosLocation', {'cacheOnly': false})
+            .timeout(const Duration(seconds: 3), onTimeout: () => null);
+        if (fix is Map) {
+          final lat = fix['latitude'], lng = fix['longitude'];
+          if (lat is! num || lng is! num) return null;
+          final age = fix['ageMs'];
+          ageMinutes = age is int ? age ~/ 60000 : 0;
+          cached = fix['cached'] == true || ageMinutes >= 1;
+          return formatCoordinates([lat, lng]);
+        }
+        return fix is List && fix.every((v) => v is num)
+            ? formatCoordinates(fix.cast<num>())
+            : null;
       } on PlatformException {
         return null;
       } on MissingPluginException {
@@ -750,7 +761,18 @@ class _HomeState extends State<Home>
     final share = p.getBool('sosLocation') == true;
     final coordinates = share ? await location() : null;
     if (send) {
-      unawaited(submitSosSms(number, sosMessage(text, coordinates, words: w)));
+      unawaited(
+        submitSosSms(
+          number,
+          sosMessage(
+            text,
+            coordinates,
+            words: w,
+            cached: cached,
+            ageMinutes: ageMinutes,
+          ),
+        ),
+      );
     }
     if (coordinates != null) await persist(history.locate(entry, coordinates));
   }

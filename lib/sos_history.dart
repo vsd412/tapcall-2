@@ -14,10 +14,18 @@ String? formatCoordinates(List<num>? fix) {
   return '${lat.toStringAsFixed(5)},${lng.toStringAsFixed(5)}';
 }
 
-String sosMessage(String text, String? coordinates, {Words? words}) {
+String sosMessage(
+  String text,
+  String? coordinates, {
+  Words? words,
+  bool cached = false,
+  int ageMinutes = 0,
+}) {
   if (coordinates == null) return text;
   final w = words ?? const Words.forLocale(Locale('en'));
-  final locationLabel = w.pick('Current location: ', '目前位置座標：', '当前位置坐标：');
+  final locationLabel = cached
+      ? w.lastKnownLocation(ageMinutes)
+      : w.pick('Current location: ', '目前位置座標：', '当前位置坐标：');
   final mapLabel = w.pick('View on map: ', '在地圖上查看位置：', '在地图上查看位置：');
   return '$text\n$locationLabel$coordinates\n${mapLabel}https://maps.google.com/?q=$coordinates';
 }

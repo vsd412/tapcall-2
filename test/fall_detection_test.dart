@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
@@ -161,22 +162,15 @@ void main() {
     }
   });
   test('model v2 shares the native binary64 reference score', () {
-    final r = classifier.carried(
-      List.generate(
-        150,
-        (i) => (
-          ax: i > 65 ? 1.0 : 0.0,
-          ay: 0.0,
-          az: i > 65
-              ? 0.0
-              : i == 65
-              ? 2.0
-              : i >= 60
-              ? 0.5
-              : 1.0,
-        ),
-      ),
-    );
+    final samples = File('android/app/src/test/resources/carried_reference.csv')
+        .readAsLinesSync()
+        .map((row) {
+          final axes = row.split(',').map(double.parse).toList();
+          return (ax: axes[0], ay: axes[1], az: axes[2]);
+        })
+        .toList();
+    expect(samples, hasLength(150));
+    final r = classifier.carried(samples);
     expect(FallModelWeights.version, 2);
     expect(r.features, [0.5, 2.0, 2.25 / 11, 1.5, 90.0, 0.0, 0.0, 1.0]);
     expect(

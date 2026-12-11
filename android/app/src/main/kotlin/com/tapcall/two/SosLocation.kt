@@ -27,6 +27,7 @@ class SosLocation(private val context: Context) {
     private val signals = mutableSetOf<CancellationSignal>()
     private val timeout = Runnable { finish("timeout") }
     private var best: Location? = null
+    private var bestFromCache = true
     private var cachedGrant = "none"
     private var lastWarm: Long? = null
 
@@ -46,12 +47,15 @@ class SosLocation(private val context: Context) {
         return best?.takeIf { current != "none" && freshSosFix(SystemClock.elapsedRealtimeNanos(), it.elapsedRealtimeNanos) }
     }
 
-    private fun consider(fix: Location?, level: String) {
+    private fun consider(fix: Location?, level: String, fromCache: Boolean) {
         val previous = cached()
         if (fix == null || level != cachedGrant || !freshSosFix(SystemClock.elapsedRealtimeNanos(), fix.elapsedRealtimeNanos)) return
         val delta = fix.elapsedRealtimeNanos - (previous?.elapsedRealtimeNanos ?: 0L)
         if (previous == null || delta > 10_000_000_000L ||
-            (kotlin.math.abs(delta) <= 10_000_000_000L && fix.accuracy < previous.accuracy)) best = fix
+            (kotlin.math.abs(delta) <= 10_000_000_000L && fix.accuracy < previous.accuracy)) {
+            best = fix
+            bestFromCache = fromCache
+        }
     }
 
     private fun enabledProviders(level: String): List<String> {
@@ -77,7 +81,7 @@ class SosLocation(private val context: Context) {
             val age = best?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000 }
             Log.d("TapCallLoc", "grant=$cachedGrant cacheAgeMs=$age warm=$warm")
             if (cachedGrant == "none" || (!warm && fix != null)) {
-                reply.success(fix?.let { listOf(it.latitude, it.longitude) })
+                reply.success(fix?.let { payload(it, true) })
                 return@post
             }
             if (warm) {
@@ -106,7 +110,7 @@ class SosLocation(private val context: Context) {
                     val last = manager.getLastKnownLocation(provider)
                     val ageMs = last?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000 }
                     Log.d("TapCallLoc", "provider=$provider lastKnownAgeMs=$ageMs")
-                    consider(last, level)
+                    consider(last, level, true)
                 } catch (e: RuntimeException) {
                     Log.d("TapCallLoc", "lastKnown=$provider error=${e.javaClass.simpleName}")
                 }
@@ -128,7 +132,7 @@ class SosLocation(private val context: Context) {
                 LocationManagerCompat.getCurrentLocation(manager, provider, token, executor) { current ->
                     if (signals.remove(token)) {
                         Log.d("TapCallLoc", "provider=$provider callbackMs=${SystemClock.elapsedRealtime() - start} fix=${current != null}")
-                        consider(current, level)
+                        consider(current, level, false)
                         if (signals.isEmpty() || (replies.isNotEmpty() && cached() != null)) finish("callback")
                     }
                 }
@@ -150,11 +154,16 @@ class SosLocation(private val context: Context) {
             }
         }
         signals.clear()
-        val coordinates = cached()?.let { listOf(it.latitude, it.longitude) }
+        val coordinates = cached()?.let { payload(it, bestFromCache) }
         Log.d("TapCallLoc", "finish=$reason fresh=${coordinates != null}")
         replies.forEach { it.success(coordinates) }
         replies.clear()
     }
+
+    private fun payload(fix: Location, cached: Boolean) = mapOf(
+        "latitude" to fix.latitude, "longitude" to fix.longitude, "cached" to cached,
+        "ageMs" to (SystemClock.elapsedRealtimeNanos() - fix.elapsedRealtimeNanos) / 1_000_000L
+    )
 
     fun close() {
         handler.post {

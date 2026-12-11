@@ -106,6 +106,8 @@ class DeviceTools(private val activity: MainActivity) {
         power.newWakeLock(flags, "TapCall:motion").acquire(3000)
     }
 
+    private var engineGeneration = 0L
+
     private fun withEngine(action: (Boolean) -> Unit) {
         if (ready) {
             action(false)
@@ -115,6 +117,7 @@ class DeviceTools(private val activity: MainActivity) {
         main.postDelayed({
             if (waiting.remove(action)) {
                 if (!ready && waiting.isEmpty()) {
+                    engineGeneration++
                     engine?.shutdown()
                     engine = null
                 }
@@ -123,10 +126,11 @@ class DeviceTools(private val activity: MainActivity) {
         }, 5000)
         if (engine != null) return
         resetEngineState()
+        val generation = ++engineGeneration
         engine = TextToSpeech(activity.applicationContext) { status ->
             // On a phone without a speech engine, Android may call back inside the constructor.
             main.post {
-                if (closed) return@post
+                if (closed || generation != engineGeneration) return@post
                 ready = status == TextToSpeech.SUCCESS
                 if (ready) refreshVoices()
                 val pending = waiting.toList()

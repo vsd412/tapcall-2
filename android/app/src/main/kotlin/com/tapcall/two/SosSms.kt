@@ -20,7 +20,13 @@ class SosSms : BroadcastReceiver() {
     companion object {
         private val worker = Executors.newSingleThreadExecutor()
         private fun state(context: Context) = context.getSharedPreferences("sos-sms", Context.MODE_PRIVATE)
-        fun status(context: Context) = state(context).getString("status", "")
+        fun status(context: Context, id: String? = null): String? {
+            val record = state(context)
+            val latest = record.getString("id", null)
+            return record.getString("status/${id ?: latest}", null)
+                ?: if (id == null || id == latest) record.getString("status", "") else null
+        }
+
         fun permitted(context: Context) =
             context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
 
@@ -28,7 +34,22 @@ class SosSms : BroadcastReceiver() {
             val id = UUID.randomUUID().toString()
             val main = Handler(context.mainLooper)
             val record = state(context)
-            record.edit().putString("id", id).putString("status", "pending").apply()
+            val edit = record.edit()
+            val previous = record.getString("id", null)
+            if (previous != null && !record.contains("status/$previous")) {
+                edit.putString("status/$previous", status(context))
+                if (!record.contains("parts/$previous") && record.getString("progressId", null) == previous) {
+                    edit.putStringSet("parts/$previous", record.getStringSet("parts", emptySet()))
+                }
+            }
+            val history = record.getString("history", previous).orEmpty().split(',').filter { it.isNotEmpty() } + id
+            for (expired in history.dropLast(10)) {
+                if (status(context, expired) == "pending") Log.d("TapCallSms", "expired pending submission")
+                edit.remove("status/$expired").remove("parts/$expired")
+            }
+            edit.putString("history", history.takeLast(10).joinToString(","))
+                .putString("id", id).putString("status/$id", "pending").remove("status")
+                .remove("progressId").remove("parts").apply()
             worker.execute {
                 try {
                     require(number.matches(Regex("[1-9][0-9]{5,14}")) && message.isNotBlank() && message.length <= 500)
@@ -52,8 +73,8 @@ class SosSms : BroadcastReceiver() {
                 } catch (e: RuntimeException) {
                     Log.d("TapCallSms", "submission failed type=${e.javaClass.simpleName}")
                     main.post {
+                        if (record.contains("status/$id")) record.edit().putString("status/$id", "failed").apply()
                         complete(false)
-                        if (record.getString("id", null) == id) record.edit().putString("status", "failed").apply()
                     }
                 }
             }
@@ -66,16 +87,17 @@ class SosSms : BroadcastReceiver() {
             Log.d("TapCallSms", "carrier rejected submission code=$resultCode")
         }
         val record = state(context)
-        if (intent.getStringExtra("id") != record.getString("id", null) || status(context) != "pending") return
+        if (status(context, id) != "pending") return
         val count = intent.getIntExtra("parts", 1)
         val index = intent.data?.lastPathSegment ?: return
-        val received = if (record.getString("progressId", null) == id) record.getStringSet("parts", emptySet()).orEmpty() else emptySet()
+        val received = record.getStringSet("parts/$id", null) ?: if (record.getString("progressId", null) == id) record.getStringSet("parts", emptySet()).orEmpty() else emptySet()
         val parts = received + index
         val outcome = when {
             resultCode != Activity.RESULT_OK -> "failed"
             parts.size == count -> "submitted"
             else -> "pending"
         }
-        record.edit().putString("progressId", id).putStringSet("parts", parts).putString("status", outcome).apply()
+        if (outcome == "pending") record.edit().putStringSet("parts/$id", parts).apply()
+        else record.edit().putString("status/$id", outcome).remove("parts/$id").apply()
     }
 }

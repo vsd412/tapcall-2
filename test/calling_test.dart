@@ -112,52 +112,64 @@ void main() {
     },
   );
 
-  testWidgets(
-    'SOS starts video before location resolves and includes live fix in SMS and history',
-    (t) async {
-      final calls = await start(t, sos: true);
-      calls.outcome = CallOutcome.opened;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('sos', '85223456789');
-      await prefs.setString('smsMessage', 'Help');
-      for (final key in ['smsEnabled', 'sosLocation']) {
-        await prefs.setBool(key, true);
-      }
-      final fix = Completer<List<double>>();
-      final commands = <MethodCall>[];
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(deviceTools, (call) async {
-        commands.add(call);
-        if (call.method == 'sosLocation') return fix.future;
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
-      await t.tap(find.text('SOS'));
-      await t.pump();
-      expect(calls.videoRequests, ['85223456789']);
-      expect(find.text('Connecting…'), findsOneWidget);
-      expect(commands.where((c) => c.method == 'sendSosSms'), isEmpty);
-      expect(
-        commands
-            .where((c) => c.method == 'sosLocation')
-            .map((c) => c.arguments['cacheOnly']),
-        [false],
-      );
-      fix.complete([22.5, 114]);
-      await t.pumpAndSettle();
-      final entry = SosHistory(prefs).entries().single;
-      expect(entry.coordinates, '22.50000,114.00000');
-      expect(
-        commands
-            .singleWhere((c) => c.method == 'sendSosSms')
-            .arguments['message'],
-        sosMessage('Help', entry.coordinates),
-      );
-      expect(calls.chats, isEmpty);
-    },
-  );
-
+  for (final (payload, minutes) in <(Object, int)>[
+    ([22.5, 114], 0),
+    ({'latitude': 22.5, 'longitude': 114}, 0),
+    ({'latitude': 22.5, 'longitude': 114, 'cached': true, 'ageMs': 119999}, 1),
+  ]) {
+    testWidgets(
+      'SOS starts video before location resolves and includes fix in SMS and history: $payload',
+      (t) async {
+        final calls = await start(t, sos: true);
+        calls.outcome = CallOutcome.opened;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('sos', '85223456789');
+        await prefs.setString('smsMessage', 'Help');
+        for (final key in ['smsEnabled', 'sosLocation']) {
+          await prefs.setBool(key, true);
+        }
+        final fix = Completer<Object>();
+        final commands = <MethodCall>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(deviceTools, (call) async {
+          commands.add(call);
+          if (call.method == 'sosLocation') return fix.future;
+          return null;
+        });
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(deviceTools, null),
+        );
+        await t.tap(find.text('SOS'));
+        await t.pump();
+        expect(calls.videoRequests, ['85223456789']);
+        expect(find.text('Connecting…'), findsOneWidget);
+        expect(commands.where((c) => c.method == 'sendSosSms'), isEmpty);
+        expect(
+          commands
+              .where((c) => c.method == 'sosLocation')
+              .map((c) => c.arguments['cacheOnly']),
+          [false],
+        );
+        fix.complete(payload);
+        await t.pumpAndSettle();
+        final entry = SosHistory(prefs).entries().single;
+        expect(entry.coordinates, '22.50000,114.00000');
+        expect(
+          commands
+              .singleWhere((c) => c.method == 'sendSosSms')
+              .arguments['message'],
+          sosMessage(
+            'Help',
+            entry.coordinates,
+            cached: minutes > 0,
+            ageMinutes: minutes,
+          ),
+        );
+        expect(calls.chats, isEmpty);
+      },
+    );
+  }
   testWidgets('SOS still sends plain-text SMS when location is unavailable', (
     t,
   ) async {

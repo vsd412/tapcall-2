@@ -14,6 +14,14 @@ class Words {
         : simplified;
   }
 
+  String lastKnownLocation(int minutes) => minutes < 1
+      ? pick('Last known location: ', '最後已知位置：', '最后已知位置：')
+      : pick(
+          'Last known location ($minutes ${minutes == 1 ? 'minute' : 'minutes'} ago): ',
+          '最後已知位置（$minutes 分鐘前）：',
+          '最后已知位置（$minutes 分钟前）：',
+        );
+
   String get defaultSosMessage =>
       pick('I need help. Please call me.', '我需要幫助，請致電給我。', '我需要帮助，请给我打电话。');
 

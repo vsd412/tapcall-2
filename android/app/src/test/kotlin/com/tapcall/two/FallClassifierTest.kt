@@ -14,18 +14,11 @@ class FallClassifierTest {
     @Test fun modelContract() {
         assertEquals(2, FallModelWeights.version)
         assertEquals(150, FallClassifier.window)
-        val exactRef = List(150) { i ->
-            doubleArrayOf(
-                if (i > 65) 1.0 else 0.0,
-                0.0,
-                when {
-                    i > 65 -> 0.0
-                    i == 65 -> 2.0
-                    i >= 60 -> 0.5
-                    else -> 1.0
-                }
-            )
-        }
+        val exactRef = requireNotNull(javaClass.getResourceAsStream("/carried_reference.csv"))
+            .bufferedReader().useLines { lines ->
+                lines.map { row -> row.split(',').map(String::toDouble).toDoubleArray() }.toList()
+            }
+        assertEquals(150, exactRef.size)
         val ref = FallClassifier.classify(exactRef)
         assertEquals(4603351004776600650L, ref.score.toBits())
         assertArrayEquals(doubleArrayOf(0.5, 2.0, 2.25 / 11, 1.5, 90.0, 0.0, 0.0, 1.0), ref.features, 1e-12)

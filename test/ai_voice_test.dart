@@ -5,6 +5,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Exercise the installed plugin's optimistic cache and platform write failure.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:tapcall_two/ai_voice.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/main.dart';
@@ -20,6 +23,14 @@ import 'contact_avatar_test.dart' show pixel;
 import 'package:tapcall_two/tile_manager.dart';
 import 'board_test.dart' show FakeBoard, RecordingCalls;
 import 'calling_test.dart' show TestCalls;
+
+class FailedProfileStore extends InMemorySharedPreferencesStore {
+  FailedProfileStore(super.data) : super.withData();
+
+  @override
+  Future<bool> setValue(String type, String key, Object value) async =>
+      key == 'flutter.voiceProfiles' ? false : super.setValue(type, key, value);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -297,53 +308,71 @@ void main() {
       command: 'time',
     ));
   });
-  testWidgets(
-    'migrates a connection and saves a second assistant in the editor',
-    (t) async {
-      SharedPreferences.setMockInitialValues({
-        'voiceConnection':
-            '{"url":"https://old.example.org/chat","key":"old","model":"legacy"}',
-      });
-      preferences.value = await SharedPreferences.getInstance();
-      await t.pumpWidget(
-        MaterialApp(
-          home: Scaffold(body: VoiceSettings(simulate: () {})),
-        ),
-      );
-      await t.pumpAndSettle();
-      expect(voiceProfiles.single.model, 'legacy');
-      final add = find.text('Add AI Assistant');
-      await t.scrollUntilVisible(
-        add,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await t.ensureVisible(add);
-      await t.pumpAndSettle();
-      await t.tap(add);
-      await t.pumpAndSettle();
-      Future<void> field(String label, String value) async {
-        final input = find.widgetWithText(TextFormField, label);
-        await t.ensureVisible(input);
-        await t.enterText(input, value);
-      }
+  for (final failWrite in [false, true]) {
+    testWidgets(
+      'migrates a connection and handles editor persistence failure: $failWrite',
+      (t) async {
+        SharedPreferences.setMockInitialValues({
+          'voiceConnection':
+              '{"url":"https://old.example.org/chat","key":"old","model":"legacy"}',
+        });
+        preferences.value = await SharedPreferences.getInstance();
+        await t.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: VoiceSettings(simulate: () {})),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(voiceProfiles.single.model, 'legacy');
+        final add = find.text('Add AI Assistant');
+        await t.scrollUntilVisible(
+          add,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await t.ensureVisible(add);
+        await t.pumpAndSettle();
+        await t.tap(add);
+        await t.pumpAndSettle();
+        Future<void> field(String label, String value) async {
+          final input = find.widgetWithText(TextFormField, label);
+          await t.ensureVisible(input);
+          await t.enterText(input, value);
+        }
 
-      await field('Name', 'Reader');
-      await field('Personality / Instructions', 'Keep replies short.');
-      await field('Endpoint URL', 'https://example.org/chat');
-      await field('Model name', 'reader');
-      await field('API Key', 'key');
-      FocusManager.instance.primaryFocus?.unfocus();
-      await t.pumpAndSettle();
-      final save = find.text('Save Profile');
-      await t.ensureVisible(save);
-      await t.pumpAndSettle();
-      await t.tap(save);
-      await t.pumpAndSettle();
-      expect(voiceProfiles.map((v) => v.model), ['legacy', 'reader']);
-      expect(voiceProfiles.last.personality, 'Keep replies short.');
-    },
-  );
+        await field('Name', 'Reader');
+        await field('Personality / Instructions', 'Keep replies short.');
+        await field('Endpoint URL', 'https://example.org/chat');
+        await field('Model name', 'reader');
+        await field('API Key', 'key');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await t.pumpAndSettle();
+        final save = find.text('Save Profile');
+        await t.ensureVisible(save);
+        await t.pumpAndSettle();
+        final prefs = preferences.value!;
+        final active = prefs.getString('voiceActiveProfileId');
+        if (failWrite) {
+          final previous = SharedPreferencesStorePlatform.instance;
+          SharedPreferencesStorePlatform.instance = FailedProfileStore(
+            await previous.getAll(),
+          );
+          addTearDown(() => SharedPreferencesStorePlatform.instance = previous);
+        }
+        await t.tap(save);
+        await t.pumpAndSettle();
+        if (failWrite) {
+          expect(find.text('Assistant saved.'), findsNothing);
+          expect(find.text(w.error), findsOneWidget);
+          expect(voiceProfiles.map((p) => p.model), ['legacy']);
+          expect(prefs.getString('voiceActiveProfileId'), active);
+          return;
+        }
+        expect(voiceProfiles.map((v) => v.model), ['legacy', 'reader']);
+        expect(voiceProfiles.last.personality, 'Keep replies short.');
+      },
+    );
+  }
   testWidgets(
     'hands-free waits for speech, ignores chatter, strips wake word and stops at SOS',
     (t) async {
@@ -966,6 +995,41 @@ void main() {
       isNull,
     );
   });
+  test('rejects otherwise valid JSON exceeding 256 KiB', () async {
+    final body = jsonEncode({
+      'choices': [
+        {
+          'message': {
+            'content': jsonEncode({'action': 'chat', 'reply': 'online reply'}),
+          },
+        },
+      ],
+    });
+    final engine = AiVoiceEngine(
+      clientFactory: () => MockClient(
+        (_) async => http.Response('${' ' * (256 * 1024)}$body', 200),
+      ),
+    );
+    final result = await engine.interpret(
+      'hello',
+      w,
+      key: 'key',
+      externalEnabled: true,
+      privacyAccepted: true,
+      url: 'https://example.org/chat',
+      model: 'test',
+      fallback: false,
+    );
+    expect(result.reply, 'Online assistant unavailable. Check voice settings.');
+  });
+
+  test('malformed profile rows preserve adjacent profiles', () async {
+    SharedPreferences.setMockInitialValues({
+      'voiceProfiles': '[{"id":"a"},42,{"id":"bad","photo":"!"},{"id":"b"}]',
+    });
+    preferences.value = await SharedPreferences.getInstance();
+    expect(voiceProfiles.map((p) => p.id), ['a', 'b']);
+  });
   test(
     'blank, malformed, unsupported, timed out and failed responses recover',
     () async {
@@ -1192,10 +1256,7 @@ void main() {
       expect(find.text('Voice Assistant'), findsOneWidget);
       expect(find.text('5 of 6 on'), findsOneWidget);
       await tap(find.text(label));
-      expect(
-        preferences.value!.getString('voiceResponseSpeed'),
-        value,
-      );
+      expect(preferences.value!.getString('voiceResponseSpeed'), value);
       await back();
       await back();
       spoken.clear();

@@ -382,7 +382,12 @@ class _VoiceSettingsState extends State<VoiceSettings> {
       if (mounted) setState(() {});
       return true;
     } catch (_) {
+      // SharedPreferences updates its in-memory cache before the platform write.
+      try {
+        await preferences.value?.reload();
+      } catch (_) {}
       if (mounted) {
+        setState(() {});
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(Words(context).error)));

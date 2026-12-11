@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,28 @@ import 'package:tapcall_two/caregiver.dart';
 import 'package:tapcall_two/calling.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/home.dart';
+
+class PendingDevice extends Fake implements BluetoothDevice {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  int disconnects = 0;
+
+  @override
+  Future<void> connect({Duration? timeout, int? mtu, bool? autoConnect}) {
+    started.complete();
+    return release.future;
+  }
+
+  @override
+  Future<void> disconnect({
+    int? timeout,
+    bool? queue,
+    int? androidDelay,
+  }) async {
+    disconnects++;
+    throw StateError('teardown failed');
+  }
+}
 
 class FakeBoard extends TapBoard {
   final connectedIds = <String>[];
@@ -45,6 +68,38 @@ class RecordingCalls implements CallProvider {
 }
 
 void main() {
+  for (final closeFirst in [true, false]) {
+    test(
+      'pending connection preserves its error during cleanup: $closeFirst',
+      () async {
+        final board = TapBoard(), device = PendingDevice();
+        final original = StateError('connect failed');
+        final pending = expectLater(
+          board.connect(device, (_) => fail('button'), () => fail('lost')),
+          throwsA(
+            closeFirst
+                ? isA<StateError>().having(
+                    (e) => e.message,
+                    'message',
+                    'Connection superseded',
+                  )
+                : same(original),
+          ),
+        );
+        await device.started.future;
+        final closing = closeFirst ? board.close() : null;
+        if (closeFirst) {
+          device.release.complete();
+        } else {
+          device.release.completeError(original);
+        }
+        await pending;
+        await closing;
+        await board.close();
+        expect(device.disconnects, 1);
+      },
+    );
+  }
   test('fall notifications require one complete score from 0 to 100', () {
     for (final score in [0, 88, 100]) {
       expect(boardFall('FALL:$score\n'.codeUnits), score);

@@ -384,7 +384,7 @@ class MainActivity : FlutterActivity() {
         var matched = 0
         contentResolver.query(
             Data.CONTENT_URI, arrayOf(Data._ID, Data.DATA1, RawContacts.ACCOUNT_TYPE, Data.MIMETYPE),
-            "${Data.MIMETYPE} IN (?, ?)", videoTypes.toTypedArray(), "${Data._ID} ASC"
+            "${Data.MIMETYPE} IN (?, ?) AND ${Data.CONTACT_ID} IS NOT NULL", videoTypes.toTypedArray(), "${Data._ID} ASC"
         )?.use { rows ->
             while (rows.moveToNext()) {
                 scanned++
@@ -392,7 +392,7 @@ class MainActivity : FlutterActivity() {
                 if (internationalDigits(identity) != number) continue
                 matched++
                 val client = rows.getString(2)
-                if (client !in clients) continue
+                if (client !in clients || rows.getString(3) != "vnd.android.cursor.item/vnd.$client.video.call") continue
                 val candidate = Shortcut(ContentUris.withAppendedId(Data.CONTENT_URI, rows.getLong(0)),
                     client, rows.getString(3))
                 if (client == clients.first()) {
