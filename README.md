@@ -2,7 +2,7 @@
 
 **TapCall** is a senior-friendly Android calling app designed for one-tap WhatsApp video calls, with optional Bluetooth support for a dedicated **ESP32-S3 Call Stand** hardware board.
 
-> **Interactive Showcase & Team Handoff Hub:** Open [docs/index.html](docs/index.html) (or enable GitHub Pages on `main` → `/docs` to view live at `https://vsd412.github.io/tapcall-2/`) for interactive UI previews, direct links to all 12 experimental feature branches, and the ESP32-S3 hardware test checklist.
+> **Interactive Showcase & Team Handoff Hub:** Open [docs/index.html](docs/index.html) (or enable GitHub Pages on `main` → `/docs` to view live at `https://vsd412.github.io/tapcall-2/`) for interactive UI previews, links to experimental feature branches, and the ESP32-S3 hardware test checklist.
 >
 > **Latest Android Installer:** Download [TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
 
@@ -14,9 +14,9 @@ All contacts, photos, preferences, and SOS history stay locally on the phone.
 
 ### Home Screen (Senior Interface)
 - **3 Large Action Tiles per Page:** Clean, high-contrast, equal-height tiles designed for effortless tapping and 1-to-1 alignment with the 3 physical buttons on the Call Stand.
-- **Unified Configurable Tiles:** Every slot can be assigned to a **Contact** (one-tap WhatsApp video call) or a built-in utility action: **Time**, **Weather**, or **SOS**.
+- **Unified Configurable Tiles:** Every slot can be assigned to a **Contact** (one-tap WhatsApp video call) or a built-in utility action: **Time**, **Weather**, **SOS**, or **Voice Assistant** (local voice commands and/or individual saved AI assistant profiles with custom avatars).
 - **Pagination:** Supports multiple pages of 3 tiles via on-screen controls or the Call Stand's Previous/Next buttons, while keeping partial pages cleanly aligned.
-- **Minimal Top Bar:** Displays the **Call Stand** connection status pill on the top left and the protected **Settings** button on the top right (with a circular hold-progress ring).
+- **Minimal Top Bar:** Displays the **Call Stand** connection status pill on the top left, an optional compact **Hands-Free Voice** indicator pill when enabled, and the protected **Settings** button on the top right (with a circular hold-progress ring).
 - **Theme-Aware Splash Animation:** Launches with a monochrome vector forming-logo animation (black on light background in Light Mode; white on matte black in Dark Mode) that matches Android's native day/night launch theme.
 
 ### Caregiver Settings (Multi-Layer Menu)
@@ -71,7 +71,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 ## ESP32-S3 Call Stand Hardware & Firmware
 
-> **Verification Status:** Core Android calling, auto-return, SOS fused-location SMS + history, contact photo cropping, and carried-mode background/lock-screen fall detection (initial pass) have been tested on a physical Android phone. End-to-end testing with the physical **ESP32-S3 Call Stand** firmware (buttons, volume knob, motion-to-wake, and BLE auto-reconnect) and external **Call Stand Vision** hardware remain pending.
+> **Verification Status:** Core Android calling, auto-return, SOS fused-location SMS + history, contact photo cropping, carried-mode background/lock-screen fall detection (initial pass), and Voice Assistant (local commands, hands-free wake phrases & optional external LLM profiles) have been tested on a physical Android phone. End-to-end testing with the physical **ESP32-S3 Call Stand** firmware (buttons, volume knob, motion-to-wake, and BLE auto-reconnect) and external **Call Stand Vision** hardware remain pending.
 
 The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`).
 
@@ -177,7 +177,6 @@ All experimental features are isolated on their own tested branches so `main` st
 
 | Branch | Feature | Guide |
 | --- | --- | --- |
-| [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | *(Merged to `main`)* Trilingual local-first voice commands, hands-free wake words & optional external LLM profiles | [Guide](EXPERIMENTAL_VOICE_AI.md) |
 | [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | *(Merged to `main` as Experimental)* Carried 50 Hz IMU fall detection (Neural Network v2 + Threshold Only) & Stand Vision prototype | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (check-in, ring phone, opt-in SOS) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
