@@ -15,7 +15,7 @@ class TestCalls implements CallProvider {
   CallOutcome outcome = CallOutcome.manual;
   Completer<CallOutcome>? pending;
   @override
-  Future<CallOutcome> video(String number) async {
+  Future<CallOutcome> video(String number, {String? name}) async {
     videoRequests.add(number);
     return pending?.future ?? Future.value(outcome);
   }
@@ -44,6 +44,26 @@ void main() {
     expect(Person.parseNumber('0044 20 71234567'), '442071234567');
     expect(Person.parseNumber('12abc'), isNull);
     expect(Person.parseNumber('++85223'), isNull);
+  });
+
+  test('WhatsApp supports number-only and named video shortcuts', () async {
+    const channel = MethodChannel('tapcall/whatsapp');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final requests = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'video');
+      requests.add(call.arguments);
+      return 'opened';
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const number = '85255431758';
+    await WhatsApp().video(number);
+    await WhatsApp().video(number, name: 'R');
+    expect(requests, [
+      number,
+      {'number': number, 'name': 'R'},
+    ]);
   });
 
   Future<TestCalls> start(

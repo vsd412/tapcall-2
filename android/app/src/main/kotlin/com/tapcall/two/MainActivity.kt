@@ -26,7 +26,7 @@ class MainActivity : FlutterActivity() {
     private val sosLocation = lazy { SosLocation(applicationContext) }
     private var locationReply: MethodChannel.Result? = null
     private val tools by lazy { DeviceTools(this) }
-    private data class Shortcut(val uri: Uri, val client: String, val mime: String)
+    private data class Shortcut(val uri: Uri, val client: String, val mime: String, val displayName: String?)
 
     private val videoPermissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
     private val lookup = Executors.newSingleThreadExecutor()
@@ -264,7 +264,9 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "video", "chat" -> {
-                    val number = (call.arguments as? String)?.let(::internationalDigits)
+                    val args = call.arguments as? Map<*, *>
+                    val number = (call.arguments as? String ?: args?.get("number") as? String)
+                        ?.let(::internationalDigits)
                     Log.d("TapCallCall", "start method=${call.method} resumed=$resumed cooldown=${now < blockedUntil}")
                     val complete: (String) -> Unit = { outcome ->
                         Log.d("TapCallCall", "result=$outcome")
@@ -273,7 +275,7 @@ class MainActivity : FlutterActivity() {
                     if (number == null || !Regex("[1-9][0-9]{5,14}").matches(number)) complete("invalid")
                     else if (!resumed || now < blockedUntil) complete("ignored")
                     else if (call.method == "chat") complete(if (launchChat(number) != null) "opened" else chatFailure())
-                    else startVideo(number, complete)
+                    else startVideo(number, args?.get("name") as? String, complete)
                 }
                 else -> reply.notImplemented()
             }
@@ -345,7 +347,7 @@ class MainActivity : FlutterActivity() {
         reply?.success(hasVideoPermissions())
     }
 
-    private fun startVideo(number: String, complete: (String) -> Unit) {
+    private fun startVideo(number: String, name: String?, complete: (String) -> Unit) {
         if (!hasVideoPermissions()) {
             complete(if (clientInstalled()) "permission" else "missing")
             return
@@ -367,7 +369,10 @@ class MainActivity : FlutterActivity() {
                     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(shortcut.uri, shortcut.mime)
                         .setPackage(shortcut.client)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    if (launch(intent, directVideo = true)) {
+                    if (launch(intent)) {
+                        val names = listOfNotNull(shortcut.displayName, name)
+                            .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                        ReturnService.arm(shortcut.client, directVideo = true, number = number, expectedNames = names)
                         Log.d("TapCallCall", "shortcut dispatched")
                         complete("opened")
                         return@runOnUiThread
@@ -383,8 +388,8 @@ class MainActivity : FlutterActivity() {
         var scanned = 0
         var matched = 0
         contentResolver.query(
-            Data.CONTENT_URI, arrayOf(Data._ID, Data.DATA1, RawContacts.ACCOUNT_TYPE, Data.MIMETYPE),
-            "${Data.MIMETYPE} IN (?, ?) AND ${Data.CONTACT_ID} IS NOT NULL", videoTypes.toTypedArray(), "${Data._ID} ASC"
+            Data.CONTENT_URI, arrayOf(Data._ID, Data.DATA1, RawContacts.ACCOUNT_TYPE, Data.MIMETYPE, Data.DISPLAY_NAME),
+            "${Data.MIMETYPE} IN (?, ?) AND ${Data.CONTACT_ID} IS NOT NULL", videoTypes.toTypedArray(), "${Data._ID} DESC"
         )?.use { rows ->
             while (rows.moveToNext()) {
                 scanned++
@@ -393,13 +398,9 @@ class MainActivity : FlutterActivity() {
                 matched++
                 val client = rows.getString(2)
                 if (client !in clients || rows.getString(3) != "vnd.android.cursor.item/vnd.$client.video.call") continue
-                val candidate = Shortcut(ContentUris.withAppendedId(Data.CONTENT_URI, rows.getLong(0)),
-                    client, rows.getString(3))
-                if (client == clients.first()) {
-                    best = candidate
-                    break
-                }
-                if (best == null) best = candidate
+                best = Shortcut(ContentUris.withAppendedId(Data.CONTENT_URI, rows.getLong(0)),
+                    client, rows.getString(3), rows.getString(4))
+                break
             }
         }
         Log.d("TapCallCall", "shortcut found=${best != null} rows=$scanned numberMatches=$matched")
@@ -419,10 +420,9 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
-    private fun launch(intent: Intent, directVideo: Boolean = false): Boolean {
+    private fun launch(intent: Intent): Boolean {
         return try {
             startActivity(intent)
-            if (directVideo) ReturnService.arm(intent.`package`, true)
             blockedUntil = now + 1500
             true
         }

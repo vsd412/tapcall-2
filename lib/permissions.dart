@@ -166,11 +166,15 @@ class _PermissionsPageState extends State<PermissionsPage>
         ),
         row(
           'return',
-          pick('Return after calls', '通話後返回', '通话后返回'),
           pick(
-            'Try to return to the home screen when a call ends.',
-            '通話結束後嘗試返回應用程式主畫面。',
-            '通话结束后尝试返回应用主界面。',
+            'One-tap video confirm & return after calls',
+            '一鍵視像確認與通話後返回',
+            '一键视频确认与通话后返回',
+          ),
+          pick(
+            'Automatically confirm WhatsApp video calls started in TapCall and return to TapCall when calls end.',
+            '自動確認從 TapCall 發起的 WhatsApp 視像通話，通話結束後返回 TapCall。',
+            '自动确认从 TapCall 发起的 WhatsApp 视频通话，通话结束后返回 TapCall。',
           ),
           service: true,
         ),

@@ -56,7 +56,7 @@ class FakeBoard extends TapBoard {
 class RecordingCalls implements CallProvider {
   final numbers = <String>[];
   @override
-  Future<CallOutcome> video(String number) async {
+  Future<CallOutcome> video(String number, {String? name}) async {
     numbers.add(number);
     return CallOutcome.opened;
   }

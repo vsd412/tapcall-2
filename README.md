@@ -43,14 +43,16 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 ## How Calling, Auto-Return, and SOS Work
 
 ### 1. One-Tap WhatsApp Video Calling
-- TapCall queries Android's Contacts database for the WhatsApp (`com.whatsapp`) or WhatsApp Business (`com.whatsapp.w4b`) video-call contact shortcut matching the contact's international phone number (8-digit numbers default to Hong Kong `+852`).
-- When found, TapCall launches the shortcut directly via Android `Intent.ACTION_VIEW` with `CALL_PHONE` permission and temporary URI read grant (`FLAG_GRANT_READ_URI_PERMISSION`), handing off straight into WhatsApp's video call screen without simulating screen taps.
+- TapCall queries Android's Contacts database (`Data._ID DESC`, preferring the newest attached contact row) for the WhatsApp (`com.whatsapp`) or WhatsApp Business (`com.whatsapp.w4b`) video-call contact shortcut matching the contact's international phone number (8-digit numbers default to Hong Kong `+852`) and reads its Contacts display name.
+- When found, TapCall launches the shortcut directly via Android `Intent.ACTION_VIEW` with `CALL_PHONE` permission and temporary URI read grant (`FLAG_GRANT_READ_URI_PERMISSION`), handing off to WhatsApp.
 - During the brief handoff transition, TapCall displays a short "Connecting…" cover so WhatsApp's trampoline activity does not flash the contact list back on screen.
 - **Fallback:** If the video shortcut is unavailable, choose **Open chat** to start the call manually.
+- **Contact storage tip:** Store each contact in a single address book (for example, phone contacts only — avoid saving a second duplicate copy separately inside WhatsApp's private contact store) so WhatsApp's contact shortcut resolves cleanly.
 
-### 2. Automatic Return After a Call (Optional)
-- Normal one-tap dialing **does not require** Android Accessibility Services.
-- For a dedicated senior phone, caregivers can optionally enable **Return to TapCall after calls** in Android Accessibility. It watches only calls initiated from TapCall, detects when WhatsApp exits the active call screen and releases call audio, and brings TapCall back to the foreground without ever interrupting an active call on a timer.
+### 2. One-Tap Video Confirmation & Return After Calls (Optional)
+- Launching a shortcut requires no Accessibility service. On recent WhatsApp builds that show an external confirmation dialog (`"Start video call?"` / `"開始視像通話嗎？"` / `"開始視訊通話嗎？"` / `"开始视频通话吗？"`), enable **One-tap video confirm & return after calls** in Android Accessibility to restore true one-tap calling.
+- Within a strict **4.5-second window** after a TapCall-initiated dial, the service verifies the foreground WhatsApp dialog (package, non-chat/non-call window, visible Cancel button, unique actionable Video Call button, explicit trilingual video-call wording in English / Traditional Chinese HK & TW / Simplified Chinese, and exact recipient number or display-name match), clears pending authorization atomically, and confirms once.
+- The same service watches calls initiated from TapCall, detects when WhatsApp exits the active call screen and releases call audio, and brings TapCall back to the foreground without ever interrupting an active call on a timer.
 - TapCall can also be set as Android's default **Home app** (`Settings → Apps → Default apps → Home app`) so pressing Home always returns to the contact screen.
 
 ### 3. SOS Call & Messaging
@@ -121,7 +123,7 @@ tapcall-2/
 │   └── words.dart           # EN / 繁體中文 / 简体中文 localization helpers
 ├── android/app/src/main/kotlin/com/tapcall/two/
 │   ├── MainActivity.kt      # WhatsApp shortcut lookup, permissions, and method channels
-│   ├── CallServices.kt      # Optional Accessibility services (Answer/End & auto-return)
+│   ├── CallServices.kt      # Optional Accessibility services (Answer/End, video confirmation & auto-return)
 │   ├── DeviceTools.kt       # Offline TTS engine, volume, wake, and permission checks
 │   ├── FallClassifier.kt    # Native 50Hz accel-only MLP v2 & threshold-only classifier
 │   ├── FallMonitorService.kt# Native Android health foreground service for background/lock-screen IMU

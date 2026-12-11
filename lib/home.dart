@@ -827,7 +827,10 @@ class _HomeState extends State<Home>
       Future<CallOutcome> video() async {
         setState(() => launchingVideo = true);
         try {
-          final result = await widget.provider.video(person.number);
+          final result = await widget.provider.video(
+            person.number,
+            name: person.name,
+          );
           if (mounted && result == CallOutcome.opened) handoff.forward(from: 0);
           return result;
         } finally {

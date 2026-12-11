@@ -167,10 +167,10 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pumpAndSettle();
     expect(find.textContaining('Granted · Find saved'), findsOneWidget);
-    await t.ensureVisible(find.text('Return after calls'));
+    await t.ensureVisible(find.text('One-tap video confirm & return after calls'));
     await t.tap(
       find.descendant(
-        of: find.widgetWithText(ListTile, 'Return after calls'),
+        of: find.widgetWithText(ListTile, 'One-tap video confirm & return after calls'),
         matching: find.byType(IconButton),
       ),
     );

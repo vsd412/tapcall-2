@@ -30,9 +30,75 @@ internal fun internationalDigits(value: String): String? {
     return digits.toString().removePrefix("00").takeIf { it.isNotEmpty() }
 }
 
+private val embeddedNumber = Regex("""\+?\p{Nd}(?:[\s\p{Zs}().\-\u200e\u200f]*\p{Nd}){5,}""")
+
 internal fun matchesRecipient(values: List<String>, number: String): Boolean {
-    val numbers = values.mapNotNull(::internationalDigits)
+    val numbers = values.flatMap { text ->
+        embeddedNumber.findAll(text).mapNotNull { internationalDigits(it.value) }
+    }
     return numbers.isNotEmpty() && numbers.all { it == number }
+}
+
+internal data class PendingConfirm(val target: String, val number: String, val names: Set<String>, val deadline: Long)
+
+internal data class DialogButton(
+    val labels: List<String>,
+    val visible: Boolean,
+    val enabled: Boolean,
+    val clickable: Boolean
+)
+
+private val videoLabels = setOf(
+    "视频通话", "开始视频通话", "发起视频通话", "视频",
+    "視像通話", "視訊通話", "開始視像通話", "開始視訊通話",
+    "發起視像通話", "發起視訊通話", "視像", "視訊",
+    "video call", "start video call", "video"
+)
+private val videoPhrase = Regex("""\bvideo\s+call\b|视频通话|視像通話|視訊通話""")
+private val englishVideo = Regex("""\bvideo\b""")
+private val englishCall = Regex("""\bcall\b""")
+
+// Generic prompt words alone must not identify contacts named "Start" or "Video".
+private val promptWords = Regex(
+    """\b(?:start|video|call)\b|开始|開始|发起|發起|视频|視像|視訊|通话|通話""",
+    RegexOption.IGNORE_CASE
+)
+
+private fun namedRecipient(texts: List<String>, names: Set<String>) = names.any { raw ->
+    val name = raw.trim()
+    if (name.isEmpty()) return@any false
+    val pattern = Regex("(?<![A-Za-z0-9])" + Regex.escape(name) + "(?![A-Za-z0-9])", RegexOption.IGNORE_CASE)
+    texts.any { text ->
+        pattern.findAll(text).any { match ->
+            promptWords.findAll(text).none { match.range.first in it.range }
+        }
+    }
+}
+
+// Return the index in this window's button list. Never combine evidence across windows.
+internal fun videoConfirmIndex(
+    pending: PendingConfirm, owner: String?, texts: List<String>, buttons: List<DialogButton>,
+    hasInput: Boolean, hasHangup: Boolean
+): Int? {
+    if (owner != pending.target || owner !in clients || hasInput || hasHangup) return null
+    val body = texts.joinToString(" ").lowercase()
+    val explicit = videoPhrase.containsMatchIn(body)
+    if (!explicit && !(englishVideo.containsMatchIn(body) && englishCall.containsMatchIn(body)) &&
+        !("视频" in body && "通话" in body) &&
+        !(("視像" in body || "視訊" in body) && "通話" in body)) return null
+
+    val labels = buttons.map { button -> button.labels.map { it.trim().lowercase() } }
+    val index = buttons.indices.singleOrNull { i ->
+        val button = buttons[i]
+        button.visible && button.enabled && button.clickable &&
+            labels[i].any { it in videoLabels || (it == "call" && explicit) }
+    } ?: return null
+    if (buttons.indices.none { i ->
+        i != index && buttons[i].visible && labels[i].any { it == "cancel" || it == "取消" }
+    }) return null
+
+    if (!matchesRecipient(texts, pending.number) && !namedRecipient(texts, pending.names)) return null
+    return index
 }
 
 internal fun ownedIncomingActions(owner: String, answerCreator: String?, declineCreator: String?) =
@@ -87,18 +153,102 @@ class ReturnService : AccessibilityService() {
         fun awaitingCallScreen() = directVideoLaunch && client != null && !seenCall &&
             SystemClock.elapsedRealtime() - armedAt < 2500
 
-        fun arm(target: String?, directVideo: Boolean = false) {
+        fun arm(
+            target: String?, directVideo: Boolean = false,
+            number: String? = null, expectedNames: Set<String> = emptySet()
+        ) {
+            instance?.cancelPending()
             directVideoLaunch = directVideo
             expiryHandler.removeCallbacks(expire)
             if (target != null) expiryHandler.postDelayed(expire, 60_000)
             client = target
             seenCall = false
             armedAt = SystemClock.elapsedRealtime()
+            // Enabling this optional service opts into both confirmation and return.
+            val service = instance ?: return
+            if (directVideo && target != null && target in clients && !number.isNullOrBlank()) {
+                service.pendingConfirm = PendingConfirm(target, number, expectedNames, armedAt + 4500)
+                service.handler.postDelayed(service.retry, 120)
+            }
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
     override fun onServiceConnected() { instance = this }
+
+    private var pendingConfirm: PendingConfirm? = null
+    private val retry = object : Runnable {
+        override fun run() {
+            inspectDialog()
+            val pending = pendingConfirm ?: return
+            val remaining = pending.deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0) cancelPending() else handler.postDelayed(this, minOf(120L, remaining))
+        }
+    }
+
+    private fun cancelPending() {
+        pendingConfirm = null
+        handler.removeCallbacks(retry)
+    }
+
+    private fun AccessibilityNodeInfo.labels() =
+        listOfNotNull(text?.toString(), contentDescription?.toString()).filter { it.isNotBlank() }
+
+    private fun AccessibilityNodeInfo.button() =
+        DialogButton(labels(), isVisibleToUser, isEnabled, isClickable)
+
+    private fun inspectDialog() {
+        val pending = pendingConfirm ?: return
+        if (SystemClock.elapsedRealtime() >= pending.deadline) return cancelPending()
+
+        // HyperOS can expose the AlertDialog separately from the landing activity.
+        val roots = windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(rootInActiveWindow) }
+        var candidate: AccessibilityNodeInfo? = null
+        for (root in roots) {
+            val owner = root.packageName?.toString()
+            if (owner != pending.target) continue
+            val texts = mutableListOf<String>()
+            val buttons = mutableListOf<AccessibilityNodeInfo>()
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var inspected = 0
+            var hasInput = false
+            var hasHangup = false
+            while (queue.isNotEmpty()) {
+                // A truncated window cannot establish uniqueness.
+                if (++inspected > 500) return
+                val node = queue.removeFirst()
+                val id = node.viewIdResourceName?.substringAfterLast('/')
+                if (node.isEditable || id == "entry" || id == "conversation_entry") hasInput = true
+                if (node.isVisibleToUser && hangup.matches(node)) hasHangup = true
+                if (node.packageName?.toString() == owner && node.isVisibleToUser) {
+                    if (node.className?.endsWith("Button") == true ||
+                        node.viewIdResourceName == "android:id/button1" ||
+                        node.viewIdResourceName == "android:id/button2") {
+                        buttons.add(node)
+                    } else if (!node.isClickable) {
+                        texts.addAll(node.labels())
+                    }
+                }
+                for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+            }
+            if (hasHangup) return cancelPending()
+            val index = videoConfirmIndex(pending, owner, texts, buttons.map { it.button() }, hasInput, hasHangup)
+                ?: continue
+            if (candidate != null) return
+            candidate = buttons[index]
+        }
+
+        val node = candidate ?: return
+        val before = node.button()
+        if (!node.refresh() || node.packageName?.toString() != pending.target ||
+            !node.isVisibleToUser || !node.isEnabled || !node.isClickable || node.button() != before) return
+        if (SystemClock.elapsedRealtime() >= pending.deadline) return cancelPending()
+        cancelPending()
+        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            Log.d("TapCallCall", "video confirm clicked")
+        }
+    }
 
     private var confirming = false
     private var checksLeft = 0
@@ -137,8 +287,17 @@ class ReturnService : AccessibilityService() {
             arm(null)
             return
         }
-        val root = currentWindow() ?: return
-        if (find(root, hangup) != null) {
+        if (pendingConfirm != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val screen = event.className?.toString().orEmpty()
+            val simple = screen.substringAfterLast('.')
+            // Cancel if WhatsApp navigated away to an unrelated Activity, but keep armed across AlertDialog / landing activity.
+            if (screen.endsWith("Activity") && simple != "CallContactLandingActivity" && simple != "ProfileActivity") {
+                cancelPending()
+            }
+        }
+        val root = currentWindow()
+        if (root != null && find(root, hangup) != null) {
+            cancelPending()
             if (!seenCall) Log.d("TapCallCall", "call screen observed")
             handler.removeCallbacks(confirm)
             confirming = false
@@ -147,7 +306,9 @@ class ReturnService : AccessibilityService() {
                 expiryHandler.postDelayed(expire, 12 * 60 * 60 * 1000L)
             }
             seenCall = true
-        } else if (seenCall && !confirming && find(root, postCall) != null) {
+        } else if (pendingConfirm != null) {
+            inspectDialog()
+        } else if (root != null && seenCall && !confirming && find(root, postCall) != null) {
             // Android may release call audio after the last WhatsApp window event.
             // Each check re-reads the active window and the current audio mode.
             confirming = true
@@ -163,8 +324,8 @@ class ReturnService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        instance = null
         onInterrupt()
+        instance = null
         super.onDestroy()
     }
 }
