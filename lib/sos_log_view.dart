@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'preferences.dart';
 import 'sos_history.dart';
+import 'ui_sheets.dart';
 import 'words.dart';
 
 class SosLogView extends StatefulWidget {
@@ -20,7 +21,7 @@ class _SosLogViewState extends State<SosLogView> {
 
   Future<void> clear() async {
     final w = Words(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showTapCallDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(w.pick('Clear SOS history?', '清空 SOS 紀錄？', '清空 SOS 记录？')),

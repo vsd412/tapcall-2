@@ -8,16 +8,21 @@ const locales = [
   Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans', countryCode: 'CN'),
 ];
 
-Future<void> savePreference(String key, Object value) async {
+Future<void> savePreference(
+  String key,
+  Object value, {
+  bool notify = true,
+}) async {
   final prefs = preferences.value!;
   final ok = switch (value) {
     bool v => await prefs.setBool(key, v),
     int v => await prefs.setInt(key, v),
+    double v => await prefs.setDouble(key, v),
     String v => await prefs.setString(key, v),
     _ => false,
   };
   if (!ok) throw StateError('Preference write failed');
-  appearance.value++;
+  if (notify) appearance.value++;
 }
 
 final appearance = ValueNotifier<int>(0);

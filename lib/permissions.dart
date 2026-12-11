@@ -95,8 +95,8 @@ class _PermissionsPageState extends State<PermissionsPage>
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row(
           'contacts',
@@ -120,6 +120,11 @@ class _PermissionsPageState extends State<PermissionsPage>
           'sms',
           pick('SMS', '簡訊', '短信'),
           pick('Send an optional SOS text.', '可傳送緊急簡訊。', '可发送紧急短信。'),
+        ),
+        row(
+          'microphone',
+          pick('Microphone', '麥克風', '麦克风'),
+          pick('Listen to voice commands.', '聆聽語音指令。', '听取语音指令。'),
         ),
         row(
           'location',
@@ -170,6 +175,10 @@ class _PermissionsPageState extends State<PermissionsPage>
           service: true,
         ),
       ],
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(12),
+      child: Card(child: content),
     );
   }
 }

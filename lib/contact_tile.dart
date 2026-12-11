@@ -1,3 +1,4 @@
+import 'voice_profiles.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'avatar.dart';
@@ -7,6 +8,9 @@ import 'words.dart';
 
 extension HomeItemStyle on HomeItem {
   String title(Words w) => switch (this) {
+    UtilityItem(action: Utility.voiceAssistant, :final profileId) =>
+      findVoiceProfile(profileId)?.name ??
+          w.pick('Voice Assistant', '語音助手', '语音助手'),
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
@@ -14,6 +18,10 @@ extension HomeItemStyle on HomeItem {
   };
 
   (IconData, Color) get badge => switch (this) {
+    UtilityItem(action: Utility.voiceAssistant) => (
+      Icons.mic_none_rounded,
+      const Color(0xff51488b),
+    ),
     Person() => (Icons.videocam_rounded, const Color(0xff087565)),
     UtilityItem(action: Utility.time) => (
       Icons.schedule_rounded,
@@ -59,9 +67,11 @@ class HomeActionTile extends StatelessWidget {
     super.key,
     required this.item,
     this.weatherReading,
+    this.activeStatus,
     required this.onTap,
   });
   final HomeItem item;
+  final String? activeStatus;
   final String? weatherReading;
   final VoidCallback? onTap;
 
@@ -73,6 +83,9 @@ class HomeActionTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(26),
       side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
     );
+    final profile = item is UtilityItem
+        ? findVoiceProfile((item as UtilityItem).profileId)
+        : null;
     final photo = switch (item) {
       Person(:final photo) => photo,
       _ => null,
@@ -81,7 +94,9 @@ class HomeActionTile extends StatelessWidget {
       button: true,
       child: Material(
         shape: shape,
-        color: Theme.of(context).colorScheme.surface,
+        color: activeStatus == null
+            ? Theme.of(context).colorScheme.surface
+            : Theme.of(context).colorScheme.secondaryContainer,
         elevation: 2,
         shadowColor: Colors.black.withValues(alpha: .16),
         clipBehavior: Clip.antiAlias,
@@ -94,7 +109,7 @@ class HomeActionTile extends StatelessWidget {
               final limit = math.max(0.0, math.min(hTile - 20, wTile * .42));
               final avatarShape = item is Person
                   ? (item as Person).avatarShape
-                  : AvatarShape.circle;
+                  : profile?.avatarShape ?? AvatarShape.circle;
               final size = math
                   .sqrt(
                     .25 *
@@ -108,7 +123,9 @@ class HomeActionTile extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    if (photo == null)
+                    if (profile != null)
+                      VoiceProfileAvatar(profile, size: size)
+                    else if (photo == null)
                       IconBadge(icon, color, size: 58)
                     else
                       clipAvatar(
@@ -116,6 +133,11 @@ class HomeActionTile extends StatelessWidget {
                         size,
                         Image.memory(
                           photo,
+                          gaplessPlayback: true,
+                          cacheWidth:
+                              (size * MediaQuery.devicePixelRatioOf(context))
+                                  .round()
+                                  .clamp(64, 512),
                           width: size,
                           height: size,
                           fit: BoxFit.cover,
@@ -141,6 +163,12 @@ class HomeActionTile extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
+                                if (activeStatus != null)
+                                  Text(activeStatus!)
+                                else if (profile != null)
+                                  Text(
+                                    w.pick('AI Assistant', 'AI 助手', 'AI 助手'),
+                                  ),
                                 if (item is Person) Text(w.video),
                                 if (item case UtilityItem(
                                   action: Utility.weather,

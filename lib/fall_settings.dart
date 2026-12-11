@@ -198,7 +198,7 @@ class _FallSettingsState extends State<FallSettings> {
               ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
       ],
     );
     return ListenableBuilder(
@@ -349,7 +349,7 @@ class _FallSettingsState extends State<FallSettings> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             if (!m.shadowMode)
               Text(
                 w.pick(

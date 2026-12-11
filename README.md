@@ -27,7 +27,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 3. **Appearance & Language:**
    - **Theme:** Follow System (default), Light, or Dark / Night.
    - **Language:** Follow System (default), Traditional Chinese (`繁體中文`), Simplified Chinese (`简体中文`), or English.
-4. **Spoken Feedback (TTS):** Free offline spoken announcements using Android's built-in speech engine (for contacts, page changes, time, weather, SOS, and actionable errors). Voice selection is independent of the menu language and includes a **Preview** button. Caregiver settings interactions stay silent.
+4. **Voice Assistant & Spoken Feedback:** Unified offline spoken announcements (Android built-in TTS) and local-first trilingual voice commands (call contacts, time, weather, SOS confirmation) with customizable spoken feedback items (page switching, contact calls, time/weather, SOS, assistant, notices), response speed (**Fast / Balanced / Slower**), custom voice tone presets, optional hands-free wake phrases on the Home screen, and optional user-configured **AI Assistant** profiles (BYOK cloud HTTPS or private LAN LLM endpoints, with explicit privacy notices and multiple custom-avatar Home tiles). See [EXPERIMENTAL_VOICE_AI.md](EXPERIMENTAL_VOICE_AI.md).
 5. **Call Stand & Call Controls:** Pair, reconnect, or forget the Bluetooth Call Stand, with a quick link to the Permissions page.
 6. **SOS Emergency:**
    - Choose an SOS contact and customize the emergency text message.
@@ -65,6 +65,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 - **Fall detection is experimental (not clinically validated):** The carried `v2` neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
 - **Standby battery & OEM background restrictions (Carried fall detection):** On phones whose accelerometer is `non-wakeUp`, TapCall holds a scoped `PARTIAL_WAKE_LOCK` while fall monitoring is armed so 50 Hz sampling does not drop during sleep. Aggressive OEM battery savers may still restrict background monitoring unless battery optimization exemption and background autostart are enabled.
 - **Call Stand Vision, external edge AI camera bring-up & ESP32-S3 hardware still pending:** The built-in front-camera Stand Vision mode is an early silhouette prototype. Bring-up of the standalone edge AI vision module (K230 CanMV camera intended to relay fall alerts over UART to the ESP32-S3 Call Stand) is currently blocked awaiting a healthy, writable **16 GB or 32 GB Class 10 TF (microSD) card** — the module requires a TF card to boot (no onboard eMMC), 64 GB SDXC cards can fail K230 SDIO initialization (`PROBE FAILED`), and aging cards may silently enter permanent hardware read-only lock. End-to-end testing with the physical ESP32-S3 Call Stand hardware also remains pending.
+- **Voice Assistant speech recognition & TTS voice quality depend on Android's system speech engines:** TapCall uses Android's built-in speech recognizer and offline system TTS to stay lightweight and avoid extra RAM usage on entry-level phones. As a result, speech-to-text accuracy varies by language pack/device service and built-in TTS voices sound synthetic compared to neural cloud/local voices. External LLM chat requires a user-provided API key or private LAN server; spoken text sent to an external endpoint is handled directly by that provider, not by the TapCall team.
 
 ---
 
@@ -104,6 +105,11 @@ tapcall-2/
 │   ├── fall_monitor.dart    # Fall detection state, native bridge & 30-day history
 │   ├── fall_settings.dart   # Fall Detection (Experimental) settings, readiness & telemetry UI
 │   ├── fall_alert.dart      # Full-screen cancelable SOS countdown overlay
+│   ├── ai_voice.dart        # Local-first voice command parser & optional external LLM client
+│   ├── voice_profiles.dart  # AI assistant profiles, tone presets & speech categories
+│   ├── voice_settings.dart  # AI Assistant privacy, profiles & safeguard settings UI
+│   ├── voice_sheet.dart     # Voice assistant test/simulation sheet
+│   ├── ui_sheets.dart       # Unified frosted sheets, dialogs & keyboard-safe inset padding
 │   ├── avatar.dart          # Contact avatar display & geometric shape selector
 │   ├── photo_cropper.dart   # Interactive pan/zoom contact photo cropper
 │   ├── calling.dart         # WhatsApp call bridge & provider interface
@@ -121,6 +127,7 @@ tapcall-2/
 │   ├── FallSensors.kt       # Front-camera silhouette adapter for Stand Vision prototype
 │   ├── FallVoice.kt         # On-device voice cancellation recognizer ("I'm OK")
 │   ├── SosSms.kt            # Background SMS submission
+│   ├── VoiceInput.kt        # Android speech recognizer bridge with N-best candidates
 │   └── WeatherLocation.kt   # Device location lookup for SOS & local weather
 ├── tools/
 │   └── fall_detection_colab.ipynb # Shareable Colab pipeline for training & exporting MLP weights
@@ -170,7 +177,7 @@ All experimental features are isolated on their own tested branches so `main` st
 
 | Branch | Feature | Guide |
 | --- | --- | --- |
-| [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | LLM voice control + trilingual offline fallback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/ai-voice-assistant/EXPERIMENTAL_VOICE_AI.md) |
+| [`experimental/ai-voice-assistant`](https://github.com/vsd412/tapcall-2/tree/experimental/ai-voice-assistant) | *(Merged to `main`)* Trilingual local-first voice commands, hands-free wake words & optional external LLM profiles | [Guide](EXPERIMENTAL_VOICE_AI.md) |
 | [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | *(Merged to `main` as Experimental)* Carried 50 Hz IMU fall detection (Neural Network v2 + Threshold Only) & Stand Vision prototype | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (check-in, ring phone, opt-in SOS) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |

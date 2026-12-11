@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'avatar.dart';
@@ -30,33 +28,17 @@ class _ContactEditorState extends State<ContactEditor> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final file = await (widget.picker ?? ImagePicker()).pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        requestFullMetadata: false,
+      final result = await chooseAvatarPhoto(
+        context,
+        shape,
+        picker: widget.picker,
+        maxSize: 1200,
       );
-      if (file == null) return;
-      final codec = await ui.instantiateImageCodec(await file.readAsBytes());
-      try {
-        final frame = await codec.getNextFrame();
-        if (!mounted) {
-          frame.image.dispose();
-          return;
-        }
-        final route = MaterialPageRoute<CropResult>(
-          builder: (_) => PhotoCropperPage(frame.image, shape),
-        );
-        final result = await Navigator.push(context, route);
-        unawaited(route.completed.whenComplete(frame.image.dispose));
-        if (result != null && mounted) {
-          setState(() {
-            photo = result.bytes;
-            shape = result.shape;
-          });
-        }
-      } finally {
-        codec.dispose();
+      if (result != null && mounted) {
+        setState(() {
+          photo = result.bytes;
+          shape = result.shape;
+        });
       }
     } catch (_) {
       if (mounted) {
@@ -96,18 +78,25 @@ class _ContactEditorState extends State<ContactEditor> {
           padding: const EdgeInsets.all(24),
           children: [
             Center(
-              child: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: name,
-                builder: (_, value, _) {
-                  final initial = value.text.trim().characters;
-                  return clipAvatar(
-                    shape,
-                    88,
-                    SizedBox.square(
-                      dimension: 88,
-                      child: photo != null
-                          ? Image.memory(photo!, fit: BoxFit.cover)
-                          : ColoredBox(
+              child: photo != null
+                  ? clipAvatar(
+                      shape,
+                      88,
+                      SizedBox.square(
+                        dimension: 88,
+                        child: Image.memory(photo!, fit: BoxFit.cover),
+                      ),
+                    )
+                  : ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: name,
+                      builder: (_, value, _) {
+                        final initial = value.text.trim().characters;
+                        return clipAvatar(
+                          shape,
+                          88,
+                          SizedBox.square(
+                            dimension: 88,
+                            child: ColoredBox(
                               color: Theme.of(
                                 context,
                               ).colorScheme.secondaryContainer,
@@ -120,10 +109,10 @@ class _ContactEditorState extends State<ContactEditor> {
                                       ),
                               ),
                             ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
             const SizedBox(height: 12),
             Center(
@@ -149,7 +138,7 @@ class _ContactEditorState extends State<ContactEditor> {
                   ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             TextField(
               readOnly: busy,
               controller: name,
@@ -160,7 +149,7 @@ class _ContactEditorState extends State<ContactEditor> {
                 border: const OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             TextField(
               readOnly: busy,
               controller: number,

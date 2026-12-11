@@ -22,12 +22,31 @@ class DeviceTools(private val activity: MainActivity) {
     private var closed = false
     private var engine: TextToSpeech? = null
     private var speechGeneration = 0
-    private val waiting = mutableListOf<() -> Unit>()
+    private val waiting = mutableListOf<(Boolean) -> Unit>()
+
+    private var cachedAllVoices = emptyList<Voice>()
+    private var cachedOfflineVoices = emptyList<Voice>()
+    private var cachedDefaultVoiceName: String? = null
+    private var appliedVoiceName: String? = null
+    private var appliedLocaleTag: String? = null
+    private var appliedPitch = Float.NaN
+    private var appliedRate = Float.NaN
+
+    private fun resetEngineState() {
+        cachedAllVoices = emptyList()
+        cachedOfflineVoices = emptyList()
+        cachedDefaultVoiceName = null
+        appliedVoiceName = null
+        appliedLocaleTag = null
+        appliedPitch = Float.NaN
+        appliedRate = Float.NaN
+    }
 
     val speaking: Boolean get() = engine?.isSpeaking == true
 
     fun close() {
         closed = true
+        resetEngineState()
         waiting.clear()
         main.removeCallbacksAndMessages(null)
         engine?.shutdown()
@@ -42,6 +61,7 @@ class DeviceTools(private val activity: MainActivity) {
             }
             "volume" -> setVolume(call.arguments as Int)
             "wake" -> wakeScreen()
+            "speaking" -> { result.success(speaking); return }
             "stop" -> {
                 speechGeneration++
                 engine?.stop()
@@ -49,8 +69,8 @@ class DeviceTools(private val activity: MainActivity) {
             "voices", "preview", "speak" -> {
                 // Keep only the latest announcement if Android is still starting its engine.
                 val generation = if (call.method == "voices") speechGeneration else ++speechGeneration
-                withEngine {
-                    if (call.method == "voices" || generation == speechGeneration) speech(call, result)
+                withEngine { justInitialized ->
+                    if (call.method == "voices" || generation == speechGeneration) speech(call, result, justInitialized)
                     else result.success(false)
                 }
                 return
@@ -80,21 +100,23 @@ class DeviceTools(private val activity: MainActivity) {
         power.newWakeLock(flags, "TapCall:motion").acquire(3000)
     }
 
-    private fun withEngine(action: () -> Unit) {
+    private fun withEngine(action: (Boolean) -> Unit) {
         if (ready) {
-            action()
+            action(false)
             return
         }
         waiting.add(action)
         if (engine != null) return
+        resetEngineState()
         engine = TextToSpeech(activity.applicationContext) { status ->
             // On a phone without a speech engine, Android may call back inside the constructor.
             main.post {
                 if (closed) return@post
                 ready = status == TextToSpeech.SUCCESS
+                if (ready) refreshVoices()
                 val pending = waiting.toList()
                 waiting.clear()
-                pending.forEach { it() }
+                pending.forEach { it(ready) }
                 if (!ready) {
                     engine?.shutdown()
                     engine = null
@@ -103,31 +125,96 @@ class DeviceTools(private val activity: MainActivity) {
         }
     }
 
-    private fun offlineVoices(tts: TextToSpeech?): List<Voice> =
-        if (ready) tts?.voices.orEmpty().filter {
+    private fun refreshVoices() {
+        cachedAllVoices = engine?.voices.orEmpty().toList()
+        cachedOfflineVoices = cachedAllVoices.filter {
             !it.isNetworkConnectionRequired && "notInstalled" !in it.features.orEmpty()
-        }.sortedBy { it.name } else emptyList()
+        }.sortedBy { it.name }
+        cachedDefaultVoiceName = engine?.defaultVoice?.name
+    }
 
-    private fun speech(call: MethodCall, result: MethodChannel.Result) {
+    private fun applyVoice(voice: Voice): Boolean {
+        if (appliedVoiceName == voice.name) return true
+        if (engine?.setVoice(voice) != TextToSpeech.SUCCESS) return false
+        appliedVoiceName = voice.name
+        appliedLocaleTag = null
+        return true
+    }
+
+    private fun applyLanguage(locale: Locale): Boolean {
+        val tag = locale.toLanguageTag()
+        if (appliedLocaleTag == tag) return true
+        val status = engine?.setLanguage(locale) ?: return false
+        if (status < TextToSpeech.LANG_AVAILABLE) return false
+        appliedLocaleTag = tag
+        appliedVoiceName = null
+        return true
+    }
+
+    private fun languageRank(locale: Locale, tag: String?): Int {
+        val lang = locale.language.lowercase(Locale.ROOT)
+        val region = locale.country.uppercase(Locale.ROOT)
+        return when (tag) {
+            "zh-HK" -> if (lang == "yue" || lang == "zh" && region == "HK") 0 else 2
+            "zh-CN" -> if (lang == "cmn" && region !in setOf("HK", "TW") || lang == "zh" && region == "CN") 0 else 2
+            "en-US", "en" -> if (lang != "en") 2 else if (region == "US") 0 else 1
+            else -> 2
+        }
+    }
+
+    private fun speech(call: MethodCall, result: MethodChannel.Result, justInitialized: Boolean) {
         val tts = engine
-        val offline = offlineVoices(tts)
+        if (ready && !justInitialized && (call.method == "voices" || cachedAllVoices.isEmpty())) refreshVoices()
+        val offline = cachedOfflineVoices
         if (call.method == "voices") {
             result.success(offline.associate { it.name to "${it.locale.displayName} · ${it.name}" })
             return
         }
         val name = call.argument<String>("voice")
-        val voice = if (name.isNullOrBlank()) {
-            offline.find { it.name == tts?.defaultVoice?.name }
+        val tag = call.argument<String>("language")
+        val forceLanguage = call.argument<Boolean>("forceLanguage") == true
+        val saved = offline.find { it.name == name }
+        val matchingOffline = offline.filter { languageRank(it.locale, tag) < 2 }
+            .minByOrNull { languageRank(it.locale, tag) }
+        val matchingAny = if (matchingOffline != null) null else cachedAllVoices.filter {
+            "notInstalled" !in it.features.orEmpty() && languageRank(it.locale, tag) < 2
+        }.minByOrNull { languageRank(it.locale, tag) }
+        val voice = when {
+            saved != null && (!forceLanguage || languageRank(saved.locale, tag) == 0) -> saved
+            tag != null && matchingOffline != null -> matchingOffline
+            tag != null && matchingAny != null -> matchingAny
+            !name.isNullOrBlank() && saved == null -> null
+            else -> null
+        }
+        val fallbacks = when (tag) {
+            "zh-HK" -> listOf(Locale.forLanguageTag("yue-HK"), Locale.forLanguageTag("zh-HK"))
+            "zh-CN" -> listOf(Locale.SIMPLIFIED_CHINESE)
+            "en-US", "en" -> listOf(Locale.US)
+            else -> emptyList()
+        }
+        var locale = if (voice != null && applyVoice(voice)) {
+            voice.locale
+        } else {
+            fallbacks.firstOrNull { candidate ->
+                applyLanguage(candidate)
+            }
+        }
+        if (locale == null && (name.isNullOrBlank() || forceLanguage)) {
+            val safeFallback = saved
+                ?: offline.find { it.name == cachedDefaultVoiceName }
                 ?: offline.find { it.locale == Locale.getDefault() }
                 ?: offline.find { it.locale.language == Locale.getDefault().language }
                 ?: offline.firstOrNull()
-        } else offline.find { it.name == name }
-        if (tts == null || voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS) {
+            if (safeFallback != null && applyVoice(safeFallback)) {
+                locale = safeFallback.locale
+            }
+        }
+        if (tts == null || locale == null) {
             result.error("voice", "Offline voice unavailable", null)
             return
         }
-        val locale = voice.locale
         val language = when (locale.language) {
+            "cmn" -> 2
             "yue" -> 1
             "zh" -> if (locale.script == "Hant" || locale.country in setOf("HK", "TW", "MO")) 1 else 2
             else -> 0
@@ -137,8 +224,12 @@ class DeviceTools(private val activity: MainActivity) {
         } else {
             call.argument<List<String>>("translations")?.getOrNull(language)
                 ?: call.argument<String>("text")
-                ?: listOf("Hello, this is your TapCall voice.", "你好，這是語音試聽。", "你好，这是语音试听。")[language]
+                ?: listOf("Hello, this is your selected voice.", "你好，這是語音試聽。", "你好，这是语音试听。")[language]
         }
+        val pitch = call.argument<Number>("pitch")?.toFloat()?.coerceIn(0.5f, 1.6f) ?: 1.0f
+        if (pitch != appliedPitch && tts.setPitch(pitch) == TextToSpeech.SUCCESS) appliedPitch = pitch
+        val rate = call.argument<Number>("rate")?.toFloat()?.coerceIn(0.5f, 1.5f) ?: 1.0f
+        if (rate != appliedRate && tts.setSpeechRate(rate) == TextToSpeech.SUCCESS) appliedRate = rate
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tapcall") == TextToSpeech.SUCCESS) {
             result.success(true)
         } else result.error("voice", "Speech unavailable", null)

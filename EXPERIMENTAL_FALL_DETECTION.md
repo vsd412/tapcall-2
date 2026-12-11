@@ -25,7 +25,7 @@ TapCall speaks the prompt and cancellation message through its existing offline 
 
 Every full 150-sample window uses the earliest peak in indices 25–100. The eight inputs are unloading over the preceding 25 intervals, peak magnitude, mean squared magnitude deviation from 1 g around impact (±5 samples), maximum magnitude step over that interval, angle between the first 25 and final 40 mean vectors, final three-axis variance, initial magnitude energy and absolute change projected on the initial gravity direction. The gate requires ≥2 g with unloading ≥0.22 or tilt ≥35°, or ≥1.55 g with tilt ≥50° and final variance ≤0.08 g². Kotlin and Dart hold the same versioned scaler and 8 → 8 ReLU → 1 sigmoid parameters. For a trained model, copy the scaler mean and scale, transpose the first dense kernel to hidden-by-input order and flatten the output kernel.
 
-### Redmi A7 Pro / HyperOS field check
+### Physical Android handset field check
 
 1. In Fall Detection choose Carried and enable Shadow mode. The target handset reports a non-wake-up acc_bma510 with a 100-event FIFO. Its 200 Hz hardware maximum exceeds the requested 50 Hz. The gyroscope is optional.
 2. Grant notifications, full-screen lock alerts and the battery optimization exemption using the readiness card. Where available, enable **Settings → Apps → Permissions → Background autostart** and select **No restrictions** in the app’s battery settings. Menu labels vary by release. [Background autostart](https://www.mi.com/global/support/faq/details/KA-497677/) · [App battery restrictions](https://www.mi.com/global/support/faq/details/KA-538010/)

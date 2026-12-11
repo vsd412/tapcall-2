@@ -7,10 +7,18 @@ sealed class HomeItem {
   const HomeItem();
 }
 
-enum Utility { time, weather, sos }
+enum Utility { time, weather, sos, voiceAssistant }
 
 final class UtilityItem extends HomeItem {
-  const UtilityItem(this.action);
+  const UtilityItem(this.action, {this.profileId});
+  final String? profileId;
+  @override
+  bool operator ==(Object other) =>
+      other is UtilityItem &&
+      action == other.action &&
+      profileId == other.profileId;
+  @override
+  int get hashCode => Object.hash(action, profileId);
   final Utility action;
 }
 
@@ -52,7 +60,12 @@ class ContactBook {
     final items = (rows ?? legacy ?? <String>[]).map<HomeItem>((row) {
       final data = jsonDecode(row) as Map<String, dynamic>;
       final action = data['utility'] as String?;
-      if (action != null) return UtilityItem(Utility.values.byName(action));
+      if (action != null) {
+        return UtilityItem(
+          Utility.values.byName(action),
+          profileId: data['profileId'],
+        );
+      }
       final image = data['photo'] as String?;
       return Person(
         data['name'] as String,
@@ -78,7 +91,10 @@ class ContactBook {
             'number': item.number,
             if (item.photo != null) 'photo': base64Encode(item.photo!),
           },
-          UtilityItem() => {'utility': item.action.name},
+          UtilityItem() => {
+            'utility': item.action.name,
+            if (item.profileId != null) 'profileId': item.profileId,
+          },
         }),
     ]);
     if (!saved) throw StateError('Home tile write failed');

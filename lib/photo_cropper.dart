@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:image_picker/image_picker.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -7,6 +9,37 @@ import 'contacts.dart';
 import 'words.dart';
 
 typedef CropResult = ({Uint8List bytes, AvatarShape shape});
+
+Future<CropResult?> chooseAvatarPhoto(
+  BuildContext context,
+  AvatarShape shape, {
+  ImagePicker? picker,
+  required double maxSize,
+}) async {
+  final file = await (picker ?? ImagePicker()).pickImage(
+    source: ImageSource.gallery,
+    maxWidth: maxSize,
+    maxHeight: maxSize,
+    requestFullMetadata: false,
+  );
+  if (file == null) return null;
+  final codec = await ui.instantiateImageCodec(await file.readAsBytes());
+  try {
+    final frame = await codec.getNextFrame();
+    if (!context.mounted) {
+      frame.image.dispose();
+      return null;
+    }
+    final route = MaterialPageRoute<CropResult>(
+      builder: (_) => PhotoCropperPage(frame.image, shape),
+    );
+    final result = Navigator.push(context, route);
+    unawaited(route.completed.whenComplete(frame.image.dispose));
+    return await result;
+  } finally {
+    codec.dispose();
+  }
+}
 
 class PhotoCropperPage extends StatefulWidget {
   const PhotoCropperPage(this.image, this.shape, {super.key});
