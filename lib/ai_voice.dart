@@ -419,7 +419,16 @@ class AiVoiceEngine {
         });
       final response = await client
           .send(request)
-          .then(http.Response.fromStream)
+          .then((streamed) async {
+            final bytes = <int>[];
+            await for (final chunk in streamed.stream) {
+              if (bytes.length + chunk.length > 256 * 1024) {
+                throw const FormatException('Response too large');
+              }
+              bytes.addAll(chunk);
+            }
+            return http.Response.bytes(bytes, streamed.statusCode);
+          })
           .timeout(timeout);
       if (response.statusCode != 200) {
         return (

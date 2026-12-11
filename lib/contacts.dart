@@ -57,25 +57,32 @@ class ContactBook {
     final prefs = await SharedPreferences.getInstance();
     final rows = prefs.getStringList(_key);
     final legacy = rows == null ? prefs.getStringList('people.v1') : null;
-    final items = (rows ?? legacy ?? <String>[]).map<HomeItem>((row) {
-      final data = jsonDecode(row) as Map<String, dynamic>;
-      final action = data['utility'] as String?;
-      if (action != null) {
-        return UtilityItem(
-          Utility.values.byName(action),
-          profileId: data['profileId'],
-        );
-      }
-      final image = data['photo'] as String?;
-      return Person(
-        data['name'] as String,
-        data['number'] as String,
-        image == null ? null : base64Decode(image),
-        data['avatarShape'] == 'roundedSquare'
-            ? AvatarShape.roundedSquare
-            : AvatarShape.circle,
-      );
-    }).toList();
+    final items = (rows ?? legacy ?? <String>[])
+        .map<HomeItem?>((row) {
+          try {
+            final data = jsonDecode(row) as Map<String, dynamic>;
+            final action = data['utility'] as String?;
+            if (action != null) {
+              return UtilityItem(
+                Utility.values.byName(action),
+                profileId: data['profileId'],
+              );
+            }
+            final image = data['photo'] as String?;
+            return Person(
+              data['name'] as String,
+              data['number'] as String,
+              image == null ? null : base64Decode(image),
+              data['avatarShape'] == 'roundedSquare'
+                  ? AvatarShape.roundedSquare
+                  : AvatarShape.circle,
+            );
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<HomeItem>()
+        .toList();
     if (legacy != null) await write(items);
     return items;
   }

@@ -7,13 +7,18 @@ namespace {
 constexpr char serviceId[] = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
 constexpr char outputId[] = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 struct Button { uint8_t pin, slot; };
-constexpr Button buttons[] = {{6, 1}, {8, 2}, {13, 3}, {14, 254}, {19, 255},
-                              {36, 252}, {38, 251}, {42, 253}};
+constexpr Button buttons[] = {{6, 1}, {8, 2}, {13, 3}, {14, 254}, {15, 255},
+                              {40, 252}, {41, 251}, {42, 253}};
 constexpr uint8_t volumePin = 1, motionPin = 4;
 constexpr uint8_t visionRxPin = 18, visionTxPin = 17;
 constexpr unsigned visionBaud = 115200;
 VisionSensor vision;
 SemaphoreHandle_t visionLock;
+
+bool pinInUse(uint8_t pin) {
+  for (const auto& button : buttons) if (pin == button.pin) return true;
+  return pin == volumePin || pin == motionPin || pin == visionRxPin || pin == visionTxPin;
+}
 
 void drainVision() {
   for (int count = Serial2.available(); count > 0; --count) Serial2.read();
@@ -47,7 +52,7 @@ void poll(ble_npl_event*) {
     if (digitalRead(buttons[i].pin) == HIGH) mask |= 1u << i;
   }
   const int key = keypad.sample(mask, now);
-  if (key) send(key > 0 ? "BTN" : "REL", buttons[abs(key) - 1].slot);
+  if (key > 0) send("BTN", buttons[key - 1].slot);
   if (motion.sample(digitalRead(motionPin) == HIGH, now)) send("PIR", 1);
   if (now - lastAdc >= 50) {
     lastAdc = now;
@@ -58,7 +63,7 @@ void poll(ble_npl_event*) {
 }
 
 void setSubscription(bool enabled) {
-  if (enabled == subscribed) return;
+  if (!visionLock || enabled == subscribed) return;
   xSemaphoreTake(visionLock, portMAX_DELAY);
   vision.reset();
   drainVision();
@@ -88,6 +93,7 @@ class Connection : public NimBLEServerCallbacks {
 
 void setup() {
   visionLock = xSemaphoreCreateMutex();
+  if (!visionLock) return;
   Serial2.begin(visionBaud, SERIAL_8N1, visionRxPin, visionTxPin);
   // Active-high modules drive these lines; disconnected inputs should read low.
   for (const auto& button : buttons) pinMode(button.pin, INPUT_PULLDOWN);
@@ -95,7 +101,7 @@ void setup() {
   analogSetAttenuation(ADC_11db);
   analogReadResolution(12);
 #ifdef RGB_BUILTIN
-  neopixelWrite(RGB_BUILTIN, 0, 0, 0);
+  if (!pinInUse(RGB_BUILTIN)) neopixelWrite(RGB_BUILTIN, 0, 0, 0);
 #endif
   // Omit a public device name and bonding so Android Bluetooth settings does
   // not list or hold the BLE link; TapCall discovers the stand by service UUID.
@@ -116,6 +122,7 @@ void setup() {
 }
 
 void loop() {
+  if (!visionLock) { delay(1000); return; }
   xSemaphoreTake(visionLock, portMAX_DELAY);
   if (!subscribed) drainVision();
   xSemaphoreGive(visionLock);

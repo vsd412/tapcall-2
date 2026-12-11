@@ -91,7 +91,11 @@ class _Track:
         aspect = width/max(1, height)
         collapsed = (angle > 52 and height < 0.72*ref) or (aspect > 0.88 and height < 0.55*ref)
         low = angle > 36 or height < 0.66*ref
-        history = [s for s in self.history if t-s[0] <= cfg.descent_window_sec]
+        if t-self.last > cfg.window_sec:
+            self.history = []
+            if self.state == "FALL_CANDIDATE":
+                self.state = "LYING_SLOW"
+        history = [s for s in self.history[-63:] if t-s[0] <= cfg.descent_window_sec]
         history.append((t, center[1], angle, pts))
         self.history = history
         # 3-frame median over (y, angle) rejects single-frame keypoint dropout spikes.
@@ -100,7 +104,8 @@ class _Track:
         n = len(history)
         med_y = [sorted(ys[max(0,i-1):min(n,i+2)])[len(ys[max(0,i-1):min(n,i+2)])//2] for i in range(n)]
         med_a = [sorted(angs[max(0,i-1):min(n,i+2)])[len(angs[max(0,i-1):min(n,i+2)])//2] for i in range(n)]
-        velocity = distance = ang_vel = delta_angle = movement = 0
+        velocity = distance = ang_vel = delta_angle = 0
+        movement = 1e6
         for j in range(n):
             end = history[j][0]
             for i in range(j):
@@ -204,6 +209,10 @@ class PoseFallDetector:
             if i not in matches and j not in used:
                 matches[i] = self.tracks[j]
                 used.append(j)
+        for j, tr in enumerate(self.tracks):
+            if j not in used and tr.state == "FALL_CANDIDATE":
+                tr.state = "LYING_SLOW"
+                tr.history = []
         result = []
         for i, pose in enumerate(poses):
             if not pose:
@@ -309,8 +318,17 @@ def main():
             res = app.run(img)
             boxes = res[0] if res and len(res) >= 2 and res[0] else []
             poses = res[1] if boxes else []
-            persons = [[[float(p[0]),float(p[1]),float(p[2])] for p in poses[i]]
-                       for i in range(len(boxes))]
+            persons = []
+            for i in range(min(len(boxes), len(poses) if poses is not None else 0)):
+                try:
+                    row = poses[i]
+                    if len(row) == 17:
+                        points = [[float(p[0]), float(p[1]), float(p[2])] for p in row]
+                        if all(abs(x) < 1e7 and abs(y) < 1e7 and 0 <= c <= 1
+                               for x, y, c in points):
+                            persons.append(points)
+                except (TypeError, IndexError, KeyError, ValueError, OverflowError):
+                    continue
             now = time.ticks_ms()
             dt = max(1,time.ticks_diff(now,prev))
             prev = now

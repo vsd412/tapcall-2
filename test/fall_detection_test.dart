@@ -357,7 +357,9 @@ void main() {
             'features': List.filled(8, 0.0),
           };
         }
+        if (call.method == 'claimFallAlert') return 'resolved';
         if (call.method == 'resolveFallAlert') {
+          expect(calls.numbers, ['85223456789']);
           resolved.add(call.arguments);
           return 'resolved';
         }

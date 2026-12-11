@@ -46,7 +46,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 - TapCall queries Android's Contacts database for the WhatsApp (`com.whatsapp`) or WhatsApp Business (`com.whatsapp.w4b`) video-call contact shortcut matching the contact's international phone number (8-digit numbers default to Hong Kong `+852`).
 - When found, TapCall launches the shortcut directly via Android `Intent.ACTION_VIEW` with `CALL_PHONE` permission and temporary URI read grant (`FLAG_GRANT_READ_URI_PERMISSION`), handing off straight into WhatsApp's video call screen without simulating screen taps.
 - During the brief handoff transition, TapCall displays a short "Connecting…" cover so WhatsApp's trampoline activity does not flash the contact list back on screen.
-- **Fallback:** If a contact shortcut is unavailable, TapCall can optionally open the WhatsApp chat (`https://wa.me/<number>`) and—if the optional Accessibility Service is enabled—click WhatsApp's visible video call button once; otherwise it offers a clean **Open chat** prompt.
+- **Fallback:** If the video shortcut is unavailable, choose **Open chat** to start the call manually.
 
 ### 2. Automatic Return After a Call (Optional)
 - Normal one-tap dialing **does not require** Android Accessibility Services.
@@ -73,18 +73,18 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 > **Verification Status:** Core Android calling, auto-return, SOS fused-location SMS + history, contact photo cropping, carried-mode background/lock-screen fall detection, Voice Assistant (local commands, hands-free wake phrases & optional external LLM profiles), and the **K230 Edge-AI Vision → ESP32-S3 UART2/BLE → TapCall** fall-alert pipeline (with independent Phone Carried & Call Stand Vision switches) have been verified on physical hardware. Full Call Stand button/knob/PIR enclosure assembly remains pending.
 
-The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`), and the K230 edge-AI vision detector lives in [firmware/k230/](firmware/k230/).
+The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`), the step-by-step wiring guide lives in [firmware/WIRING.md](firmware/WIRING.md), and the K230 edge-AI vision detector lives in [firmware/k230/](firmware/k230/).
 
 | Physical Control | ESP32-S3 Pin | Behavior |
 | --- | --- | --- |
-| Volume slider / knob | `GPIO 1` | Adjusts media volume normally; switches to call volume during active communication |
+| Volume slider / knob | `GPIO 1` | Establishes a baseline on connection. Moving the knob adjusts media volume, or call volume during active communication. |
 | Motion sensor | `GPIO 4` | Holding high for ~3 seconds requests a brief screen wake while connected |
 | Contact buttons 1, 2, 3 | `GPIO 6`, `GPIO 8`, `GPIO 13` | Triggers slot 1, 2, or 3 on the currently displayed home page |
 | Previous page | `GPIO 14` | Moves to the previous page of tiles |
 | Vision camera UART (`Serial2` TX / RX) | `GPIO 17` (TX), `GPIO 18` (RX) | Receives `FALL:<0-100>\n` at 115200 8N1 from the K230 edge-AI camera (`IO9` TX / `IO10` RX + common `GND`) and forwards over BLE |
-| Next page | `GPIO 19` | Moves to the next page of tiles *(note: shares native USB D−; use the USB-to-UART port when cabled)* |
-| End / Reject call | `GPIO 36` | Declines ringing or hangs up active WhatsApp call via optional Accessibility Service *(check module variant; some ESP32-S3 modules reserve GPIO 36 for octal flash/PSRAM)* |
-| Accept / Answer call | `GPIO 38` | Answers incoming WhatsApp call via optional Accessibility Service |
+| Next page | `GPIO 15` | Moves to the next page of tiles |
+| End / Reject call | `GPIO 40` | Declines ringing or hangs up active WhatsApp call via optional Accessibility Service |
+| Accept / Answer call | `GPIO 41` | Answers incoming calls via optional Accessibility Service |
 | SOS button | `GPIO 42` | Triggers the configured SOS call, optional SMS/location, and history entry while on TapCall's home screen |
 
 ---
@@ -133,6 +133,7 @@ tapcall-2/
 ├── tools/
 │   └── fall_detection_colab.ipynb # Shareable Colab pipeline for training & exporting MLP weights
 ├── firmware/
+│   ├── WIRING.md            # Step-by-step GPIO wiring diagrams, voltage notes & troubleshooting
 │   ├── platformio.ini       # ESP32-S3 PlatformIO configuration
 │   ├── src/main.cpp         # Call Stand BLE firmware, UART2 vision bridge & pin mappings
 │   ├── src/inputs.h         # Debounce, input state handling & UART FALL:<score> parser

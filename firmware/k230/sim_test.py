@@ -168,6 +168,18 @@ load();setInterval(()=>{if(running){i=(i+1)%frames.length;render()}},1000/15)
 
 
 def main():
+    detector = PoseFallDetector()
+    rng = random.Random(42)
+    for i in range(150):
+        t = i / 15
+        pose = skeleton("sudden_side_fall", t, 230, rng)
+        if detector.update([pose], t)["status"] == "FALL_CANDIDATE":
+            detector.update([], t + 0.1)
+            after = detector.update([pose], t + 2.1)
+            assert after["status"] != "FALL_CONFIRMED" and not after["triggered_event"]
+            break
+    else:
+        raise AssertionError("Expected a fall candidate before the observation gap")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path(__file__).with_name("sim_report.html"))
     args = parser.parse_args()

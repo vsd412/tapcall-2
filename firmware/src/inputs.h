@@ -74,10 +74,15 @@ class VolumeSensor {
     previous_ = value;
     if (samples_ < 3) ++samples_;
     if (samples_ < 3) return -1;
-    if (last_ >= 0 && now - sentAt_ < 200) return -1;
+    if (last_ < 0) {
+      last_ = median;
+      sentAt_ = now;
+      return -1;
+    }
+    if (now - sentAt_ < 200) return -1;
     if (median == last_) return -1;
     const bool endpoint = median == 0 || median == 100;
-    if (last_ >= 0 && !endpoint && std::abs(median - last_) < 3) return -1;
+    if (!endpoint && std::abs(median - last_) < 3) return -1;
     last_ = median;
     sentAt_ = now;
     return median;
@@ -95,13 +100,13 @@ class VolumeSensor {
 class VisionSensor {
  public:
   int feed(uint8_t byte) {
-    if (byte == '\r') return -1;
     if (byte != '\n') {
       if (length_ < sizeof(line_)) line_[length_] = byte;
       if (length_ <= sizeof(line_)) ++length_;
       return -1;
     }
-    const unsigned length = length_;
+    unsigned length = length_;
+    if (length && length <= sizeof(line_) && line_[length - 1] == '\r') --length;
     reset();
     if (length < 6 || length > 8) return -1;
     for (unsigned i = 0; i < 5; ++i) {

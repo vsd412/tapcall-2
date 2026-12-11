@@ -39,54 +39,87 @@ class TapBoard {
     return FlutterBluePlus.lastScanResults.map((r) => r.device).toList();
   }
 
+  int _generation = 0;
+  Future<void> _operations = Future.value();
+
   Future<void> connect(
     BluetoothDevice device,
     void Function(int) onButton,
     void Function() onLost,
-  ) async {
-    await close();
-    _device = device;
-    try {
-      await device.connect(timeout: const Duration(seconds: 10));
-      final services = await device.discoverServices();
-      final service = services.singleWhere((s) => s.uuid == serviceId);
-      final output = service.characteristics.singleWhere(
-        (c) => c.uuid == outputId,
-      );
-      _values = output.onValueReceived.listen((bytes) {
-        final slot = boardButton(bytes);
-        if (slot != null) {
-          onButton(slot);
-          return;
-        }
-        final score = boardFall(bytes);
-        if (score != null) {
-          onFall?.call(score);
-          return;
-        }
-        final line = String.fromCharCodes(bytes);
-        if (line == 'PIR:1\n') onMotion?.call();
-        final match = RegExp(r'^VOL:(\d{1,3})\n$').firstMatch(line);
-        if (match != null) {
-          final value = int.parse(match[1]!);
-          if (value <= 100) onVolume?.call(value);
-        }
-      });
-      await output.setNotifyValue(true);
-      _state = device.connectionState.listen((state) {
-        if (state == BluetoothConnectionState.disconnected) onLost();
-      });
-    } catch (_) {
-      await close();
-      rethrow;
+  ) {
+    final generation = ++_generation;
+    void check() {
+      if (generation != _generation) throw StateError('Connection superseded');
     }
+
+    final operation = _operations.then((_) async {
+      await _disconnect();
+      check();
+      _device = device;
+      try {
+        await device.connect(timeout: const Duration(seconds: 10));
+        check();
+        final services = await device.discoverServices();
+        check();
+        final service = services.singleWhere((s) => s.uuid == serviceId);
+        final output = service.characteristics.singleWhere(
+          (c) => c.uuid == outputId,
+        );
+        _values = output.onValueReceived.listen((bytes) {
+          if (generation != _generation) return;
+          final slot = boardButton(bytes);
+          if (slot != null) {
+            onButton(slot);
+            return;
+          }
+          final score = boardFall(bytes);
+          if (score != null) {
+            onFall?.call(score);
+            return;
+          }
+          final line = String.fromCharCodes(bytes);
+          if (line == 'PIR:1\n') onMotion?.call();
+          final match = RegExp(r'^VOL:(\d{1,3})\n$').firstMatch(line);
+          if (match != null) {
+            final value = int.parse(match[1]!);
+            if (value <= 100) onVolume?.call(value);
+          }
+        });
+        await output.setNotifyValue(true);
+        check();
+        _state = device.connectionState.listen((state) {
+          if (generation == _generation &&
+              state == BluetoothConnectionState.disconnected) {
+            onLost();
+          }
+        });
+      } catch (_) {
+        await _disconnect();
+        rethrow;
+      }
+    });
+    _operations = operation.catchError((Object _) {});
+    return operation;
   }
 
-  Future<void> close() async {
+  Future<void> close() {
+    ++_generation;
+    return _operations = _operations.then((_) => _disconnect());
+  }
+
+  Future<void> _disconnect() async {
     final device = _device;
     _device = null;
-    await _state?.cancel();
-    await _values?.cancel();
-    await device?.disconnect();
+    try {
+      await _state?.cancel();
+    } catch (_) {}
+    _state = null;
+    try {
+      await _values?.cancel();
+    } catch (_) {}
+    _values = null;
+    try {
+      await device?.disconnect();
+    } catch (_) {}
   }
 }

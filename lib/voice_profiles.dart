@@ -289,8 +289,20 @@ List<VoiceProfile> _decodedProfiles = [];
 List<VoiceProfile> get voiceProfiles {
   final encoded = preferences.value?.getString('voiceProfiles') ?? '[]';
   if (encoded != _encodedProfiles) {
-    final rows = jsonDecode(encoded) as List;
-    _decodedProfiles = rows.whereType<Map>().map(VoiceProfile.read).toList();
+    _decodedProfiles = [];
+    try {
+      for (final row in (jsonDecode(encoded) as List).whereType<Map>()) {
+        try {
+          _decodedProfiles.add(VoiceProfile.read(row));
+        } catch (_) {
+          continue;
+        }
+      }
+    } on FormatException {
+      /* Invalid preference. */
+    } on TypeError {
+      /* Invalid list. */
+    }
     _encodedProfiles = encoded;
   }
   return [..._decodedProfiles];

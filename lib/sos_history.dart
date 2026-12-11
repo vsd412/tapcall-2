@@ -50,9 +50,13 @@ class SosHistory {
   List<SosEntry> entries({DateTime? now}) {
     final cutoff = (now ?? DateTime.now()).subtract(Duration(days: days));
     return [
-      for (final entry in (prefs.getStringList(_key) ?? []).map(
-        SosEntry.decode,
-      ))
+      for (final entry in (prefs.getStringList(_key) ?? []).map((row) {
+        try {
+          return SosEntry.decode(row);
+        } catch (_) {
+          return null;
+        }
+      }).whereType<SosEntry>())
         if (days == 0 || !entry.time.isBefore(cutoff)) entry,
     ];
   }

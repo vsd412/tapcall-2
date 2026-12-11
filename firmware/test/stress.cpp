@@ -110,7 +110,7 @@ void stressSensors() {
   VolumeSensor knob;
   assert(knob.sample(2048, 0) == -1);
   assert(knob.sample(2048, 50) == -1);
-  assert(knob.sample(2048, 100) == 50);
+  assert(knob.sample(2048, 100) == -1);
   for (int i = 3; i < 3000; ++i) {
     assert(knob.sample(i % 3 == 0 ? 4095 : 2048, i * 50) == -1);
   }
@@ -126,6 +126,7 @@ void testVision() {
     while (*input) assert(sensor.feed(*input++) == -1);
     assert(sensor.feed('\n') == expected);
   };
+  line("FA\rLL:88", -1);
   line("FALL:0", 0);
   line("FALL:88\r", 88);
   line("FALL:100", 100);

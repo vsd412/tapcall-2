@@ -70,7 +70,9 @@ class MainActivity : FlutterActivity() {
         val sm = getSystemService(android.hardware.SensorManager::class.java)
         val accel = FallMonitorService.sensor(sm)
         val nm = getSystemService(android.app.NotificationManager::class.java)
-        return with(FallMonitorService) { mapOf(
+        return with(FallMonitorService) {
+            val snap = last
+            mapOf(
             "hasAccelerometer" to (accel != null),"accelerometerName" to accel?.name.orEmpty(),
             "accelerometerVendor" to accel?.vendor.orEmpty(),"accelerometerWakeUp" to (accel?.isWakeUpSensor == true),
             "accelerometerFifo" to (accel?.fifoMaxEventCount ?: 0),
@@ -81,7 +83,7 @@ class MainActivity : FlutterActivity() {
             "canUseFullScreenIntent" to (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent()),
             "ignoringBatteryOptimizations" to getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
             "serviceRunning" to running,"usingWakeLock" to locked,"sampleCount" to samples,"gapCount" to gaps,
-            "maxDeliveryDelayMs" to delayMs,"liveG" to liveG,"lastScore" to last.score,"lastFeatures" to last.features.toList(),
+            "maxDeliveryDelayMs" to delayMs,"liveG" to liveG,"lastScore" to snap.score,"lastFeatures" to snap.features.toList(),
             "lastSampleElapsedMs" to sampleMs,"stopped" to fallState.getBoolean("stopped", false),
             "useNeural" to fallState.getBoolean("neural", true))
         }
@@ -91,7 +93,6 @@ class MainActivity : FlutterActivity() {
         super.onResume()
         acceptFallIntent(intent)
         if (!ReturnService.awaitingCallScreen()) {
-            ReturnService.instance?.cancelVideo()
             ReturnService.arm(null)
             blockedUntil = 0
         }
@@ -144,11 +145,11 @@ class MainActivity : FlutterActivity() {
                         "remaining" to maxOf(0L, it.getLong("deadline") - now),"action" to fallState.getString("action", null),
                         "features" to List(8) { i -> it.getJSONArray("features").getDouble(i) }) })
                 }
-                "resolveFallAlert" -> {
+                "claimFallAlert", "resolveFallAlert" -> {
                     val active = fallState.getString("pending", null)
                     val match = active != null && org.json.JSONObject(active).getString("id") == call.arguments
                     val requestedAction = fallState.getString("action", null)
-                    if (match) {
+                    if (match && call.method == "resolveFallAlert") {
                         fallState.edit().remove("action").remove("pending").commit()
                         getSystemService(android.app.NotificationManager::class.java).cancel(FallMonitorService.ALERT)
                         lockAlert(false)
@@ -372,17 +373,7 @@ class MainActivity : FlutterActivity() {
                         return@runOnUiThread
                     }
                 }
-                val service = ReturnService.instance
-                Log.d("TapCallCall", "chat fallback serviceBound=${service != null}")
-                if (service == null) {
-                    complete(if (clientInstalled()) "manual" else "missing")
-                    return@runOnUiThread
-                }
-                val client = launchChat(number, shortcut?.client?.let(::listOf) ?: clients)
-                if (client == null) complete(chatFailure())
-                else service.awaitVideo(client, number) { opened ->
-                    complete(if (opened) "opened" else "manual")
-                }
+                complete(if (clientInstalled()) "manual" else "missing")
             }
         }
     }
@@ -431,7 +422,7 @@ class MainActivity : FlutterActivity() {
     private fun launch(intent: Intent, directVideo: Boolean = false): Boolean {
         return try {
             startActivity(intent)
-            ReturnService.arm(intent.`package`, directVideo)
+            if (directVideo) ReturnService.arm(intent.`package`, true)
             blockedUntil = now + 1500
             true
         }
@@ -453,7 +444,6 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        ReturnService.instance?.cancelVideo()
         if (sosLocation.isInitialized()) sosLocation.value.close()
         locationReply?.success(false)
         locationReply = null

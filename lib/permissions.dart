@@ -168,9 +168,9 @@ class _PermissionsPageState extends State<PermissionsPage>
           'return',
           pick('Return after calls', '通話後返回', '通话后返回'),
           pick(
-            'Return to TapCall automatically when a call ends.',
-            '通話結束後自動返回 TapCall。',
-            '通话结束后自动返回 TapCall。',
+            'Try to return to the home screen when a call ends.',
+            '通話結束後嘗試返回應用程式主畫面。',
+            '通话结束后尝试返回应用主界面。',
           ),
           service: true,
         ),

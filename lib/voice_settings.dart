@@ -376,16 +376,18 @@ class _VoiceSettingsState extends State<VoiceSettings> {
     } catch (_) {}
   }
 
-  Future<void> store(String key, Object value) async {
+  Future<bool> store(String key, Object value) async {
     try {
       await savePreference(key, value);
       if (mounted) setState(() {});
+      return true;
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(Words(context).error)));
       }
+      return false;
     }
   }
 
@@ -406,7 +408,7 @@ class _VoiceSettingsState extends State<VoiceSettings> {
 
   Future<void> remove(VoiceProfile profile) async {
     final rows = voiceProfiles..removeWhere((p) => p.id == profile.id);
-    await store('voiceProfiles', jsonEncode(rows));
+    if (!await store('voiceProfiles', jsonEncode(rows))) return;
     if (preferences.value?.getString('voiceActiveProfileId') == profile.id) {
       await store('voiceActiveProfileId', rows.firstOrNull?.id ?? '');
     }
@@ -435,12 +437,16 @@ class _VoiceSettingsState extends State<VoiceSettings> {
     } else {
       rows[index] = saved;
     }
-    await store('voiceProfiles', jsonEncode(rows));
-    if (rows.length == 1) await store('voiceActiveProfileId', saved.id);
-    await store(
+    if (!await store('voiceProfiles', jsonEncode(rows))) return;
+    if (rows.length == 1 && !await store('voiceActiveProfileId', saved.id)) {
+      return;
+    }
+    if (!await store(
       'voiceConnection',
       jsonEncode({'externalEnabled': external, 'privacyAccepted': accepted}),
-    );
+    )) {
+      return;
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

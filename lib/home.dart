@@ -282,7 +282,12 @@ class _HomeState extends State<Home>
 
   Future<void> restoreBoard() async {
     final id = preferences.value?.getString('board');
-    if (!mounted || connected || reconnecting || id == null || id.isEmpty) {
+    if (!mounted ||
+        working ||
+        connected ||
+        reconnecting ||
+        id == null ||
+        id.isEmpty) {
       return;
     }
     setState(() => reconnecting = true);
@@ -355,13 +360,19 @@ class _HomeState extends State<Home>
   }
 
   Timer? fallPoll;
-  void pollFall() => falls?.pollNative(
-    () =>
-        mounted &&
-        !working &&
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
-    (sos) => finishFall?.call(sos),
-  );
+  (FallReading, bool)? deferredFall;
+  void pollFall() {
+    final deferred = deferredFall;
+    if (deferred != null) showFall(deferred.$1, deferred.$2);
+    falls?.pollNative(
+      () =>
+          mounted &&
+          !working &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      (sos) => finishFall?.call(sos),
+    );
+  }
+
   FallMonitor? falls;
   void Function(bool)? finishFall;
 
@@ -369,10 +380,12 @@ class _HomeState extends State<Home>
     final monitor = falls!;
     if (!mounted ||
         working ||
+        (!demo && ModalRoute.of(context)?.isCurrent != true) ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      monitor.resolved();
+      deferredFall = (reading, demo);
       return;
     }
+    deferredFall = null;
     final nav = Navigator.of(context);
     late final MaterialPageRoute<void> route;
     final at = DateTime.now();
@@ -384,7 +397,7 @@ class _HomeState extends State<Home>
       if (id != null) {
         try {
           final claimed = await FallMonitor.device.invokeMethod<String>(
-            'resolveFallAlert',
+            'claimFallAlert',
             id,
           );
           if (claimed == null || claimed == 'fall.ok') trigger = false;
@@ -409,12 +422,15 @@ class _HomeState extends State<Home>
           demo,
         ),
       );
-      monitor.resolved();
       if (trigger) {
         sos();
       } else {
         speak(reassurance(Words(context)), translate: reassurance, fall: true);
       }
+      if (id != null) {
+        await FallMonitor.device.invokeMethod<String>('resolveFallAlert', id);
+      }
+      if (mounted) monitor.resolved();
       saved.then(
         (ok) {
           if (!ok && mounted) notice(Words(context).error);

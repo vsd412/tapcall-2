@@ -46,7 +46,9 @@ class DeviceTools(private val activity: MainActivity) {
 
     fun close() {
         closed = true
+        ready = false
         resetEngineState()
+        waiting.toList().forEach { it(false) }
         waiting.clear()
         main.removeCallbacksAndMessages(null)
         engine?.shutdown()
@@ -56,7 +58,11 @@ class DeviceTools(private val activity: MainActivity) {
         when (call.method) {
             "accessibility" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             "control" -> {
-                result.success(BoardCallService.instance?.press(call.arguments == 251) ?: false)
+                result.success(when (call.arguments) {
+                    251 -> BoardCallService.instance?.press(true) ?: false
+                    252 -> BoardCallService.instance?.press(false) ?: false
+                    else -> false
+                })
                 return
             }
             "volume" -> setVolume(call.arguments as Int)
@@ -106,6 +112,15 @@ class DeviceTools(private val activity: MainActivity) {
             return
         }
         waiting.add(action)
+        main.postDelayed({
+            if (waiting.remove(action)) {
+                if (!ready && waiting.isEmpty()) {
+                    engine?.shutdown()
+                    engine = null
+                }
+                action(false)
+            }
+        }, 5000)
         if (engine != null) return
         resetEngineState()
         engine = TextToSpeech(activity.applicationContext) { status ->
@@ -209,7 +224,7 @@ class DeviceTools(private val activity: MainActivity) {
                 locale = safeFallback.locale
             }
         }
-        if (tts == null || locale == null) {
+        if (!ready || tts == null || locale == null) {
             result.error("voice", "Offline voice unavailable", null)
             return
         }

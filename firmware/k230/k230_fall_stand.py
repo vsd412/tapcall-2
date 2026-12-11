@@ -100,8 +100,17 @@ def main():
             res = app.run(img)
             boxes = res[0] if res and len(res) >= 2 and res[0] else []
             poses = res[1] if boxes else []
-            persons = [[[float(p[0]),float(p[1]),float(p[2])] for p in poses[i]]
-                       for i in range(len(boxes))]
+            persons = []
+            for i in range(min(len(boxes), len(poses) if poses is not None else 0)):
+                try:
+                    row = poses[i]
+                    if len(row) == 17:
+                        points = [[float(p[0]), float(p[1]), float(p[2])] for p in row]
+                        if all(abs(x) < 1e7 and abs(y) < 1e7 and 0 <= c <= 1
+                               for x, y, c in points):
+                            persons.append(points)
+                except (TypeError, IndexError, KeyError, ValueError, OverflowError):
+                    continue
             now = time.ticks_ms()
             dt = max(1,time.ticks_diff(now,prev))
             prev = now

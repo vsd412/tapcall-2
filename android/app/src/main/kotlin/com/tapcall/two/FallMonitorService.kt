@@ -162,7 +162,7 @@ class FallMonitorService : Service(), SensorEventListener {
         running = false
         sm.unregisterListener(this)
         thread.quitSafely()
-        thread.join()
+        thread.join(1000)
         lock?.let { if (it.isHeld) it.release() }
         locked = false; running = false
         super.onDestroy()
