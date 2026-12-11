@@ -80,9 +80,9 @@ The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (
 | Volume slider / knob | `GPIO 1` | Establishes a baseline on connection. Moving the knob adjusts media volume, or call volume during active communication. |
 | Motion sensor | `GPIO 4` | Holding high for ~3 seconds requests a brief screen wake while connected |
 | Contact buttons 1, 2, 3 | `GPIO 6`, `GPIO 8`, `GPIO 13` | Triggers slot 1, 2, or 3 on the currently displayed home page |
-| Previous page | `GPIO 14` | Moves to the previous page of tiles |
+| Previous page | `GPIO 15` | Moves to the previous page of tiles |
 | Vision camera UART (`Serial2` TX / RX) | `GPIO 17` (TX), `GPIO 18` (RX) | Receives `FALL:<0-100>\n` at 115200 8N1 from the K230 edge-AI camera (`IO9` TX / `IO10` RX + common `GND`) and forwards over BLE |
-| Next page | `GPIO 15` | Moves to the next page of tiles |
+| Next page | `GPIO 16` | Moves to the next page of tiles |
 | End / Reject call | `GPIO 40` | Declines ringing or hangs up active WhatsApp call via optional Accessibility Service |
 | Accept / Answer call | `GPIO 41` | Answers incoming calls via optional Accessibility Service |
 | SOS button | `GPIO 42` | Triggers the configured SOS call, optional SMS/location, and history entry while on TapCall's home screen |

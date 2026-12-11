@@ -758,7 +758,7 @@
                 <tr><td>Volume Knob / Slider</td><td><code>GPIO 1</code></td><td>Media volume normally; call volume during calls</td></tr>
                 <tr><td>PIR Motion Sensor</td><td><code>GPIO 4</code></td><td>High ~3s triggers brief screen wake</td></tr>
                 <tr><td>Contact Buttons 1 / 2 / 3</td><td><code>GPIO 6, 8, 13</code></td><td>Activates slots 1, 2, 3 on current page</td></tr>
-                <tr><td>Previous / Next Page</td><td><code>GPIO 14, 15</code></td><td>Moves to previous / next page of tiles</td></tr>
+                <tr><td>Previous / Next Page</td><td><code>GPIO 15, 16</code></td><td>Moves to previous / next page of tiles</td></tr>
                 <tr><td>End / Reject Call</td><td><code>GPIO 40</code></td><td>Optional Accessibility; declines ringing or ends active call</td></tr>
                 <tr><td>Accept / Answer Call</td><td><code>GPIO 41</code></td><td>Optional Accessibility; supports call notifications</td></tr>
                 <tr><td>SOS Button</td><td><code>GPIO 42</code></td><td>Triggers SOS call + SMS from Home screen</td></tr>
@@ -876,7 +876,7 @@
     const checklistItems = [
       'Flash latest firmware onto ESP32-S3 via USB-to-UART port (safe conflict-free GPIO map).',
       'Pair Call Stand in Settings → Call Stand & Call Controls and verify BLE auto-reconnect after power-cycle.',
-      'Test Contact buttons 1–3 (GPIO 6, 8, 13) and Previous/Next page keys (GPIO 14, 15).',
+      'Test Contact buttons 1–3 (GPIO 6, 8, 13) and Previous/Next page keys (GPIO 15, 16).',
       'Test Volume knob (GPIO 1) both on Home screen (media) and during an active WhatsApp video call.',
       'Test PIR motion sensor (GPIO 4) screen wake after phone has slept for several minutes.',
       'Test physical Answer (GPIO 41) and End/Reject (GPIO 40) during incoming WhatsApp calls (unlocked & lock screen).',

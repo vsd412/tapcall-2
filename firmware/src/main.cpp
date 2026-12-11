@@ -7,7 +7,7 @@ namespace {
 constexpr char serviceId[] = "4fafc201-1fb5-459e-8fcc-c5c9c331914b";
 constexpr char outputId[] = "beb5483e-36e1-4688-b7f5-ea07361b26a8";
 struct Button { uint8_t pin, slot; };
-constexpr Button buttons[] = {{6, 1}, {8, 2}, {13, 3}, {14, 254}, {15, 255},
+constexpr Button buttons[] = {{6, 1}, {8, 2}, {13, 3}, {15, 254}, {16, 255},
                               {40, 252}, {41, 251}, {42, 253}};
 constexpr uint8_t volumePin = 1, motionPin = 4;
 constexpr uint8_t visionRxPin = 18, visionTxPin = 17;

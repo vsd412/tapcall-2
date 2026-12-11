@@ -27,8 +27,8 @@ All assigned pins below have been chosen to avoid **every** boot-strapping, nati
 | Tile / Contact Button 1 | `GPIO 6` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:1\n` | Activates Tile 1 on current page; cancels Fall Alert countdown ("I'm OK") | `25 ms` press / `45 ms` release debounce |
 | Tile / Contact Button 2 | `GPIO 8` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:2\n` | Activates Tile 2 on current page | `25 ms` press / `45 ms` release debounce |
 | Tile / Contact Button 3 | `GPIO 13` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:3\n` | Activates Tile 3 on current page | `25 ms` press / `45 ms` release debounce |
-| Previous Page | `GPIO 14` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:254\n` | Moves to previous page of tiles | Home screen only |
-| Next Page | `GPIO 15` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:255\n` | Moves to next page of tiles | Adjacent to `GPIO 14`; safe on all revisions |
+| Previous Page | `GPIO 15` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:254\n` | Moves to previous page of tiles | Home screen only; safe on all 44-pin DevKitC-1 headers |
+| Next Page | `GPIO 16` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:255\n` | Moves to next page of tiles | Adjacent to `GPIO 15`; safe on all 44-pin DevKitC-1 headers |
 | Edge AI Camera UART TX | `GPIO 17` | `Serial2` TX (115200 8N1) | 3.3 V UART | — | Optional return path to camera RX (`IO10`) | Connect common `GND` |
 | Edge AI Camera UART RX | `GPIO 18` | `Serial2` RX (115200 8N1) | 3.3 V UART | `FALL:<0-100>\n` | Receives `FALL:<score>\n` from camera TX (`IO9`) | Connect common `GND` |
 | End / Reject Call | `GPIO 40` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:252\n` | Rejects ringing or ends active call (optional Accessibility service) | Safe on Octal PSRAM (`N16R8`/`N8R8`) |
@@ -45,6 +45,7 @@ Do **not** wire external buttons, potentiometers, or sensors to the following pi
 | --- | --- |
 | `GPIO 0` | **Boot strapping pin** (`BOOT` button). Pulling it low during reset enters ROM download mode instead of running firmware. |
 | `GPIO 3` | **JTAG signal source strapping pin.** External pull-ups or active outputs can alter boot strapping behavior. |
+| `GPIO 14` | **Not broken out on standard 44-pin ESP32-S3-DevKitC-1 headers.** Avoid in standard Call Stand pin maps so wiring works across 44-pin boards. |
 | `GPIO 19`, `GPIO 20` | **Native USB OTG (`D-` / `D+`).** Using these pins breaks native USB connectivity and can cause erratic reads when USB is connected. |
 | `GPIO 26` – `GPIO 32` | **Internal SPI Flash.** Connected directly to the onboard flash chip (not broken out on standard DevKitC-1 headers). |
 | `GPIO 33` – `GPIO 37` | **Octal SPI Flash / Octal PSRAM.** Reserved internally on Octal PSRAM modules such as `N8R8` and `N16R8` (note `GPIO 35`, `36`, `37` appear on DevKitC-1 headers and will cause crashes or boot loops if driven on `R8` boards). |
@@ -56,7 +57,7 @@ Do **not** wire external buttons, potentiometers, or sensors to the following pi
 
 **Safe spare GPIOs still available** (if you ever add extra switches or remap a pin):
 - Analog ADC1 + Digital: `GPIO 2`, `GPIO 5`, `GPIO 7`, `GPIO 9`, `GPIO 10`
-- Digital only (ADC2 is unavailable while BLE is active, so use for digital I/O only): `GPIO 11`, `GPIO 12`, `GPIO 16`, `GPIO 21`, `GPIO 39`, `GPIO 47`
+- Digital only (ADC2 is unavailable while BLE is active, so use for digital I/O only): `GPIO 11`, `GPIO 12`, `GPIO 21`, `GPIO 39`, `GPIO 47`
 
 ---
 
@@ -73,7 +74,7 @@ Wire every 3-pin button module to **`3V3`** and **`GND`**, and connect its **`OU
 -------------------        --------
 VCC                 ---->  3V3
 GND                 ---->  GND
-OUT                 ---->  Assigned GPIO (6, 8, 13, 14, 15, 40, 41, or 42)
+OUT                 ---->  Assigned GPIO (6, 8, 13, 15, 16, 40, 41, or 42)
 ```
 
 **Important polarity check for 3-pin modules:**
@@ -90,7 +91,7 @@ ESP32-S3 3V3 rail ----+----+----+----+----+----+----+----+
                     [SW1][SW2][SW3][PRV][NXT][END][ANS][SOS]
                       |    |    |    |    |    |    |    |
                       v    v    v    v    v    v    v    v
-                    GPIO6  8   13   14   15   40   41   42
+                    GPIO6  8   13   15   16   40   41   42
 ```
 
 **4-pin tactile switch tip:** Always wire to **diagonally opposite legs** so you do not accidentally connect across a permanently shorted pair.
@@ -165,7 +166,7 @@ For camera setup and standalone scripts, see [firmware/k230/README.md](k230/READ
 
 1. Plug the ESP32-S3 into your Mac via the **USB-to-UART (`UART` / `COM`)** port.
 2. Jumper **`GPIO 1` -> `GND`** so the unused volume ADC stays silent.
-3. Wire your 3-pin button module: `VCC -> 3V3`, `GND -> GND`, `OUT -> GPIO 6` (Tile 1; you can move `OUT` to `GPIO 8`, `13`, `14`, `15`, `40`, `41`, or `42` to test every slot one by one).
+3. Wire your 3-pin button module: `VCC -> 3V3`, `GND -> GND`, `OUT -> GPIO 6` (Tile 1; you can move `OUT` to `GPIO 8`, `13`, `15`, `16`, `40`, `41`, or `42` to test every slot one by one).
 4. Wire your PIR module: `VCC -> 3V3`, `GND -> GND`, `OUT -> GPIO 4`.
 5. All other unused button pins are internally pulled `LOW` and can remain disconnected.
 
