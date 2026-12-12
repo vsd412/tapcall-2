@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -112,9 +113,12 @@ internal object WatchCompanion {
         return action == FIND
     }
 
+    private fun readEvents(c: Context): JSONArray =
+        runCatching { JSONArray(journal(c).getString("events", "[]")) }.getOrElse { JSONArray() }
+
     private fun record(c: Context, action: String) {
         val prefs = journal(c)
-        val events = JSONArray(prefs.getString("events", "[]"))
+        val events = readEvents(c)
         if (events.length() >= 30) events.remove(0)
         events.put(JSONObject().put("action", action).put("time", System.currentTimeMillis())
             .put("id", UUID.randomUUID().toString()))
@@ -125,19 +129,47 @@ internal object WatchCompanion {
     // With retained delivery Flutter acknowledges IDs after persisting its history.
     fun drain(c: Context, call: MethodCall): List<Map<String, Any>> {
         val prefs = journal(c)
-        val events = JSONArray(prefs.getString("events", "[]"))
+        val events = readEvents(c)
         val acknowledged = call.argument<List<String>>("ack").orEmpty().toSet()
         val remaining = JSONArray()
         val result = buildList {
             for (i in 0 until events.length()) {
-                val e = events.getJSONObject(i)
-                if (e.getString("id") in acknowledged) continue
+                val e = events.optJSONObject(i) ?: continue
+                val id = e.optString("id")
+                val action = e.optString("action")
+                val time = e.optLong("time", -1L)
+                if (id.isEmpty() || action.isEmpty() || time < 0L || id in acknowledged) continue
                 remaining.put(e)
-                add(mapOf("id" to e.getString("id"), "action" to e.getString("action"), "time" to e.getLong("time")))
+                add(mapOf("id" to id, "action" to action, "time" to time))
             }
         }
         prefs.edit().putString("events", if (call.argument<Boolean>("retain") == true) remaining.toString() else "[]").apply()
         return result
+    }
+
+    internal fun findPhonePrompt(languagePref: Int, systemLocale: Locale = Locale.getDefault()): Pair<Locale, String> {
+        val resolved = when (languagePref) {
+            1 -> "en"
+            2 -> "zh-Hant"
+            3 -> "zh-Hans"
+            else -> when {
+                systemLocale.language != "zh" -> "en"
+                systemLocale.script == "Hant" || systemLocale.country in setOf("HK", "MO", "TW") -> "zh-Hant"
+                else -> "zh-Hans"
+            }
+        }
+        return when (resolved) {
+            "zh-Hant" -> Locale.forLanguageTag("zh-HK") to "TapCall 電話喺呢度！"
+            "zh-Hans" -> Locale.SIMPLIFIED_CHINESE to "TapCall 手机在这里！"
+            else -> Locale.ENGLISH to "TapCall phone is right here!"
+        }
+    }
+
+    internal fun readLanguagePref(c: Context): Int {
+        val p = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        return runCatching { p.getLong("flutter.language", 0L).toInt() }
+            .recoverCatching { p.getInt("flutter.language", 0) }
+            .getOrDefault(0)
     }
 }
 
@@ -146,8 +178,11 @@ class WatchActionReceiver : BroadcastReceiver() {
         if (!WatchCompanion.receive(context, intent)) return
         val pending = goAsync()
         val main = Handler(Looper.getMainLooper())
-        val chime = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 90) }.getOrNull()
-        chime?.startTone(ToneGenerator.TONE_PROP_ACK, 450)
+        val chime = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 95) }
+            .recoverCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 95) }
+            .getOrNull()
+        chime?.startTone(ToneGenerator.TONE_PROP_ACK, 550)
+        val (targetLocale, prompt) = WatchCompanion.findPhonePrompt(WatchCompanion.readLanguagePref(context))
         var engine: TextToSpeech? = null
         var finished = false
         val finish = Runnable {
@@ -163,14 +198,27 @@ class WatchActionReceiver : BroadcastReceiver() {
             main.post {
                 val tts = engine
                 if (finished || status != TextToSpeech.SUCCESS || tts == null) return@post
-                tts.language = Locale.ENGLISH
+                tts.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                val availability = tts.setLanguage(targetLocale)
+                if (availability == TextToSpeech.LANG_MISSING_DATA || availability == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    if (targetLocale.language == "zh") {
+                        tts.setLanguage(Locale.SIMPLIFIED_CHINESE)
+                    } else {
+                        tts.setLanguage(Locale.ENGLISH)
+                    }
+                }
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { main.post(finish) }
                     @Deprecated("Android callback")
                     override fun onError(id: String?) { main.postDelayed(finish, 500) }
                 })
-                tts.speak("TapCall phone is right here!", TextToSpeech.QUEUE_FLUSH, null, "watch-find")
+                tts.speak(prompt, TextToSpeech.QUEUE_FLUSH, null, "watch-find")
             }
         }
     }

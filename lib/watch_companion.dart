@@ -36,10 +36,18 @@ class WatchCompanion extends ChangeNotifier with WidgetsBindingObserver {
       prefs.getBool('watch.${key.name}') ?? (key == WatchOption.allowFindPhone);
   bool get enabled => option(WatchOption.enabled);
   bool get sosAllowed => enabled && option(WatchOption.allowWatchSos);
-  List<WatchEvent> get history => [
-    for (final row in prefs.getStringList('watch.history') ?? <String>[])
-      WatchEvent.fromMap(jsonDecode(row) as Map),
-  ];
+  List<WatchEvent> get history {
+    final result = <WatchEvent>[];
+    for (final row in prefs.getStringList('watch.history') ?? <String>[]) {
+      try {
+        final decoded = jsonDecode(row);
+        if (decoded is Map) result.add(WatchEvent.fromMap(decoded));
+      } catch (_) {
+        // Ignore malformed local history entries instead of crashing Settings.
+      }
+    }
+    return result;
+  }
 
   void start() {
     _active = true;
