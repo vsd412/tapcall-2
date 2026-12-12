@@ -15,6 +15,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
+import 'medication_alert.dart';
+import 'medications.dart';
+import 'medication_settings.dart';
 import 'checkin.dart';
 import 'checkin_prompt.dart';
 import 'checkin_settings.dart';
@@ -44,9 +47,11 @@ class Home extends StatefulWidget {
     required this.book,
     required this.provider,
     this.board,
+    this.now = DateTime.now,
     this.voiceEngine = const AiVoiceEngine(),
   });
   final AiVoiceEngine voiceEngine;
+  final DateTime Function() now;
   final TapBoard? board;
   final ContactBook book;
   final CallProvider provider;
@@ -144,6 +149,8 @@ class _HomeState extends State<Home>
     board.onFall = null;
     falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    medicationTimer?.cancel();
+    meds?.removeListener(refreshMedications);
     warmTimer?.cancel();
     guardianTimer?.cancel();
     handoff.dispose();
@@ -171,6 +178,7 @@ class _HomeState extends State<Home>
     scheduleWarm();
     if (state == AppLifecycleState.resumed) {
       pollFall();
+      checkMedications();
       scheduleHandsFree();
     } else if (state != AppLifecycleState.inactive ||
         !requestingDirectMicrophone) {
@@ -535,6 +543,7 @@ class _HomeState extends State<Home>
         working ||
         (!demo &&
             promptRoute?.isCurrent != true &&
+            !medicationVisible &&
             ModalRoute.of(context)?.isCurrent != true) ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       deferredFall = (reading, demo);
@@ -642,6 +651,16 @@ class _HomeState extends State<Home>
       if (slot == 253) promptSos();
       return;
     }
+    if (mounted && connected && foreground && medicationVisible) {
+      if (slot == 253) {
+        sos();
+      } else if (slot == 1 || slot == 2) {
+        activeAlert!.currentState?.choose(
+          slot == 1 ? CheckIn.taken : CheckIn.snoozed,
+        );
+      }
+      return;
+    }
     if (!mounted ||
         !connected ||
         managing ||
@@ -717,9 +736,193 @@ class _HomeState extends State<Home>
       case UtilityItem(action: Utility.weather):
         recordActivity(ActivitySource.touch);
         weather();
+      case UtilityItem(action: Utility.medications):
+        recordActivity(ActivitySource.touch);
+        showChecklist();
       case UtilityItem(action: Utility.sos):
         sos();
     }
+  }
+
+  Medications? meds;
+  Timer? medicationTimer;
+  GlobalKey<MedicationAlertState>? activeAlert;
+  bool checkingMedications = false;
+  DateTime? checkedDay, alertDay;
+
+  void refreshMedications() {
+    if (!mounted) return;
+    setState(() {});
+    if (meds!.reminders.any((r) => r.enabled) ||
+        meds!.pendingSample(widget.now()) != null) {
+      medicationTimer ??= Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => checkMedications(),
+      );
+    } else {
+      medicationTimer?.cancel();
+      medicationTimer = null;
+    }
+  }
+
+  bool get medicationVisible {
+    final ctx = activeAlert?.currentContext;
+    return ctx != null && ModalRoute.of(ctx)?.isCurrent == true;
+  }
+
+  Future<void> checkMedications() async {
+    final store = meds;
+    if (!mounted ||
+        store == null ||
+        checkingMedications ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    checkingMedications = true;
+    try {
+      final now = widget.now();
+      if (!DateUtils.isSameDay(now, checkedDay)) {
+        final alertContext = activeAlert?.currentContext;
+        if (alertContext != null && !DateUtils.isSameDay(now, alertDay)) {
+          final route = ModalRoute.of(alertContext);
+          if (route != null && route.isActive) {
+            Navigator.of(alertContext).removeRoute(route);
+          }
+        }
+        await store.prune(now);
+        checkedDay = now;
+        if (mounted) setState(() {});
+      }
+      await store.checkMissed(now, notifyMissed);
+      if (!mounted ||
+          activeAlert != null ||
+          promptRoute != null ||
+          finishFall != null ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          working ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      final next = store.due(now).firstOrNull;
+      if (next != null) unawaited(showMedication(next));
+    } catch (_) {
+      if (mounted) notice(Words(context).error);
+    } finally {
+      checkingMedications = false;
+    }
+  }
+
+  Future<void> notifyMissed(MedicationReminder _) async {
+    debugPrint('Missed reminder SMS simulated locally. No SMS sent.');
+  }
+
+  Future<void> announceMedication(String Function(Words) words) =>
+      speak(words(Words(context)), translate: words);
+
+  Future<void> showMedication(MedicationReminder r) async {
+    if (activeAlert != null || finishFall != null || promptRoute != null) {
+      return;
+    }
+    final day = widget.now();
+    final key = GlobalKey<MedicationAlertState>();
+    activeAlert = key;
+    alertDay = day;
+    unawaited(
+      announceMedication(
+        (w) => r.id.startsWith('sample-')
+            ? w.pick(
+                'This is a practice reminder. Press the green button to try checking in.',
+                '這是模擬提醒，請按綠色按鈕練習確認。',
+                '这是模拟提醒，请按绿色按钮练习确认。',
+              )
+            : w.pick(
+                'Reminder for ${r.name}. ${r.dosageNote} Press the green button once you have taken it.',
+                '現在提醒您：${r.name}。${r.dosageNote} 完成後請按綠色按鈕。',
+                '现在提醒您：${r.name}。${r.dosageNote} 完成后请按绿色按钮。',
+              ),
+      ),
+    );
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => MedicationAlert(
+            key: key,
+            reminder: r,
+            respond: (status) async {
+              final now = widget.now();
+              if (!DateUtils.isSameDay(now, day)) return;
+              recordActivity(ActivitySource.touch);
+              await meds!.checkIn(r, status, now);
+              if (mounted && medicationVisible && status == CheckIn.taken) {
+                await confirmTaken();
+              }
+            },
+          ),
+        ),
+      );
+    } finally {
+      activeAlert = null;
+    }
+  }
+
+  Future<void> confirmTaken() => announceMedication(
+    (w) => w.pick(
+      'Thank you. Your check-in is saved.',
+      '謝謝，已記錄您的確認。',
+      '谢谢，已记录您的确认。',
+    ),
+  );
+
+  String get medicationProgress {
+    final now = widget.now();
+    final enabled =
+        meds?.reminders.where((r) => r.enabled) ?? const <MedicationReminder>[];
+    return '${enabled.where((r) => meds!.taken(r, now)).length} / ${enabled.length}';
+  }
+
+  void showChecklist() {
+    final store = meds!;
+    final now = widget.now();
+    final enabled = store.reminders.where((r) => r.enabled);
+    final remaining = enabled.where((r) => !store.taken(r, now)).toList()
+      ..sort((a, b) => store.dueAt(a, now).compareTo(store.dueAt(b, now)));
+    final next = remaining.firstOrNull;
+    final at = next == null
+        ? ''
+        : TimeOfDay.fromDateTime(store.dueAt(next, now)).format(context);
+    announceMedication(
+      (w) => enabled.isEmpty
+          ? w.pick('No reminders today.', '今天沒有提醒。', '今天没有提醒。')
+          : next == null
+          ? w.pick(
+              'All done for today. Thank you!',
+              '今天全部完成了，謝謝！',
+              '今天全部完成了，谢谢！',
+            )
+          : w.pick(
+              'Next reminder: ${next.name}, $at.',
+              '下一項提醒：${next.name}，$at。',
+              '下一项提醒：${next.name}，$at。',
+            ),
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MedicationChecklist(
+          store: store,
+          clock: widget.now,
+          onTaken: (r) async {
+            try {
+              recordActivity(ActivitySource.touch);
+              await store.checkIn(r, CheckIn.taken, widget.now());
+              if (mounted) await confirmTaken();
+            } catch (_) {
+              if (mounted) notice(Words(context).error);
+            }
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> load() async {
@@ -735,6 +938,9 @@ class _HomeState extends State<Home>
           items = rows;
           loadFailed = false;
         });
+        meds ??= Medications(preferences.value!)
+          ..addListener(refreshMedications);
+        refreshMedications();
         falls ??= FallMonitor(preferences.value!, showFall);
         falls!.refresh();
         pollFall();
@@ -752,6 +958,7 @@ class _HomeState extends State<Home>
           await history.prune();
         }
         tickGuardian();
+        checkMedications();
       }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
@@ -1602,6 +1809,9 @@ class _HomeState extends State<Home>
       return VoiceSettings(simulate: simulateVoiceCommand);
     }
     if (current == SettingsSection.fall) return FallSettings(monitor: falls!);
+    if (current == SettingsSection.medications) {
+      return MedicationSettings(store: meds!, simulate: showMedication);
+    }
     if (current == SettingsSection.checkIn) {
       return CheckInSettings(
         store: guardian!,
@@ -1830,6 +2040,7 @@ class _HomeState extends State<Home>
                         activeStatus: directTile == page * 3 + slot
                             ? directStatus
                             : null,
+                        medicationProgress: medicationProgress,
                         lastCheckIn: guardian?.lastCheckIn,
                         weatherReading: weatherReading(),
                         onTap: working

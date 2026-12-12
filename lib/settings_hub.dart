@@ -16,7 +16,8 @@ enum SettingsSection {
   feedbackEvents(Icons.tune_rounded, 0xff41729a),
   voiceAssistant(Icons.mic_none_rounded, 0xff51488b),
   fall(Icons.sensors, 0xff13765e),
-  checkIn(Icons.favorite_outline_rounded, 0xff087565);
+  checkIn(Icons.favorite_outline_rounded, 0xff087565),
+  medications(Icons.medication_rounded, 0xff04775e);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
@@ -32,6 +33,7 @@ enum SettingsSection {
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
     fall => w.pick('Fall Detection (Experimental)', '跌倒偵測（實驗）', '摔倒检测（实验）'),
+    medications => w.pick('Medication Reminders', '服藥提醒', '吃药提醒'),
     checkIn => w.pick('Daily Check-In', '平安簽到與守護', '平安签到与守护'),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
@@ -64,6 +66,7 @@ class SettingsHub extends StatelessWidget {
     String status(SettingsSection section) => switch (section) {
       SettingsSection.feedbackEvents => '',
       SettingsSection.voiceAssistant => w.pick('Experimental', '實驗功能', '实验功能'),
+      SettingsSection.medications => w.pick('Experimental', '實驗功能', '实验功能'),
       SettingsSection.checkIn => checkInStatus,
       SettingsSection.tiles => w.pick(
         count == 1 ? '1 button' : '$count buttons',
