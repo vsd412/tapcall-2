@@ -9,12 +9,10 @@ class MedicationCard extends StatelessWidget {
     required this.reminder,
     required this.state,
     required this.tap,
-    this.slot,
   });
   final MedicationReminder reminder;
   final CheckIn? state;
   final VoidCallback? tap;
-  final int? slot;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +29,7 @@ class MedicationCard extends StatelessWidget {
         : reminder.dosageNote;
     final label = done
         ? checkInLabel(w, state!)
-        : w.pick('Tap to mark taken', '按一下記錄已服藥', '点击记录已服药');
+        : w.pick('Tap to mark taken', '服藥後點此確認', '服药后点此确认');
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -43,69 +41,43 @@ class MedicationCard extends StatelessWidget {
         onTap: done ? null : tap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (slot != null) ...[
-                CircleAvatar(
-                  radius: 19,
-                  child: Text(
-                    '$slot',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+              Text(
+                reminder.name,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${reminder.clock} · $dose',
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
+                    state == CheckIn.skipped
+                        ? Icons.skip_next
+                        : done
+                        ? Icons.check_circle
+                        : Icons.touch_app_outlined,
+                    color: theme.colorScheme.primary,
                   ),
-                ),
-                const SizedBox(width: 14),
-              ],
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, bounds) {
-                    final details = Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          reminder.name,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${reminder.clock} · $dose',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(
-                              state == CheckIn.skipped
-                                  ? Icons.skip_next
-                                  : done
-                                  ? Icons.check_circle
-                                  : Icons.touch_app_outlined,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                label,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                    if (!bounds.hasBoundedHeight) return details;
-                    return FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(width: bounds.maxWidth, child: details),
-                    );
-                  },
-                ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

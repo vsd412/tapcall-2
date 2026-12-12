@@ -73,6 +73,20 @@ class SlowBoard extends FakeBoard {
   }
 }
 
+class RetryingBoard extends FakeBoard {
+  int attempts = 0;
+  @override
+  Future<void> connect(
+    BluetoothDevice device,
+    void Function(int) onButton,
+    void Function() onLost,
+  ) async {
+    attempts++;
+    if (attempts == 2 || attempts == 3) throw StateError('Offline');
+    await super.connect(device, onButton, onLost);
+  }
+}
+
 class RecordingCalls implements CallProvider {
   final numbers = <String>[];
   @override
@@ -114,6 +128,76 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(board.connectedIds, ['test']);
   });
+  testWidgets('automatic connection stays silent until a manual tap joins it', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({'board': 'saved'});
+    final board = SlowBoard();
+    await t.pumpWidget(
+      MaterialApp(
+        home: Home(
+          book: ContactBook(),
+          board: board,
+          provider: RecordingCalls(),
+        ),
+      ),
+    );
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Stand offline'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await t.tap(find.text('Stand offline'));
+    await t.pump();
+    expect(find.text('Connecting…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    board.pairing.complete();
+    await t.pumpAndSettle();
+    expect(board.connectedIds, ['saved']);
+    expect(find.text('Stand connected'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets(
+    'disconnect, repeated failures and successful retry preserve page two',
+    (t) async {
+      SharedPreferences.setMockInitialValues({'board': 'saved'});
+      final board = RetryingBoard();
+      final book = ContactBook();
+      await book.write([
+        for (var i = 0; i < 4; i++) Person('Person $i', '8521234567$i'),
+      ]);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(book: book, board: board, provider: RecordingCalls()),
+        ),
+      );
+      await t.pumpAndSettle();
+      board.press(255);
+      await t.pumpAndSettle();
+      board.loseConnection();
+      await t.pump();
+      for (var attempt = 1; attempt <= 4; attempt++) {
+        expect(board.attempts, attempt);
+        expect(find.text('2 / 2'), findsOneWidget);
+        expect(find.text('Person 3'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(find.text('Reconnecting…'), findsNothing);
+        await t.pump(const Duration(seconds: 5));
+        await t.pump();
+      }
+      expect(find.text('Stand connected'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(book: book, board: board, provider: RecordingCalls()),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('1 / 2'), findsOneWidget);
+    },
+  );
+
   for (final closeFirst in [true, false]) {
     test(
       'pending connection preserves its error during cleanup: $closeFirst',

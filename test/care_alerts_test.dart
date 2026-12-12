@@ -6,6 +6,7 @@ import 'package:tapcall_two/caregiver.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/home.dart';
 import 'package:tapcall_two/medications.dart';
+import 'package:tapcall_two/medication_card.dart';
 import 'board_test.dart' show RecordingCalls, FakeBoard;
 
 void main() {
@@ -104,27 +105,33 @@ void main() {
     },
   );
 
-  for (final dedicated in [true, false]) {
+  for (final oldLayout in [true, false]) {
     testWidgets(
-      'multiple medicines use correct home and stand slots, dedicated=$dedicated',
+      'page zero is touch-only and scrolls for either legacy layout: $oldLayout',
       (t) async {
+        await prefs.setBool('medicationPage', oldLayout);
         await prefs.setString('board', 'stand');
-        final board = FakeBoard();
+        await prefs.setString('sos', contacts.keys.first);
+        final controls = <Object?>[];
+        final messenger = t.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(deviceTools, (call) async {
+          if (call.method == 'control') controls.add(call.arguments);
+          return null;
+        });
+        final board = FakeBoard(), calls = RecordingCalls();
         final meds = Medications(prefs);
-        await meds.setDedicated(dedicated);
-        for (var i = 0; i < 5; i++) {
+        for (var i = 0; i < 40; i++) {
           await meds.save(
             MedicationReminder(
               id: '$i',
               name: 'Dose $i',
-              hour: i + 13,
-              minute: 0,
+              hour: 13,
+              minute: i,
               dosageNote: '1 tablet',
             ),
           );
         }
         t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-        final calls = RecordingCalls();
         await t.pumpWidget(
           MaterialApp(
             home: Home(
@@ -136,28 +143,67 @@ void main() {
           ),
         );
         await t.pumpAndSettle();
-        if (dedicated) {
-          expect(find.text('Dose 0'), findsNothing);
-          board.press(3);
-          expect(Medications(prefs).history, isEmpty);
-          board.press(255);
-          await t.pumpAndSettle();
-        }
+        expect(find.text('1 / 1'), findsOneWidget);
+        expect(find.text('One'), findsOneWidget);
+        expect(find.byType(MedicationCard), findsNothing);
+        board.press(254);
+        await t.pumpAndSettle();
+        expect(find.text('0 · Medications'), findsOneWidget);
         expect(find.text('13:00 · 1 tablet'), findsOneWidget);
-        board.press(dedicated ? 1 : 3);
-        await t.pumpAndSettle();
-        await t.tap(find.text('Dose 0'));
-        await t.pumpAndSettle();
-        expect(Medications(prefs).history.single.id, '0');
-        if (!dedicated) {
-          board.press(255);
-          await t.pumpAndSettle();
+        final size = t.getSize(find.byKey(const ValueKey('0')));
+        for (final key in [1, 2, 3, 251, 252, 253, 254]) {
+          board.press(key);
         }
-        await t.tap(find.text('Dose 1'));
         await t.pumpAndSettle();
-        expect(Medications(prefs).history.first.id, '1');
+        expect(controls, isEmpty);
         expect(calls.numbers, isEmpty);
+        expect(Medications(prefs).history, isEmpty);
+        await t.scrollUntilVisible(
+          find.text('Dose 39'),
+          420,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await t.pumpAndSettle();
+        expect(t.getSize(find.byKey(const ValueKey('39'))), size);
+        await t.tap(find.text('Dose 39'));
+        await t.pumpAndSettle();
+        expect(Medications(prefs).history.single.id, '39');
+        board.loseConnection();
+        await t.pump(const Duration(seconds: 16));
+        await t.pumpAndSettle();
+        expect(find.text('Dose 39').hitTestable(), findsOneWidget);
+        board.press(255);
+        await t.pumpAndSettle();
+        expect(find.text('One'), findsOneWidget);
+        board.press(1);
+        await t.pumpAndSettle();
+        expect(calls.numbers, [contacts.keys.first]);
       },
     );
   }
+
+  testWidgets('an empty list stays left of page one even with no contacts', (
+    t,
+  ) async {
+    await book.write([]);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Home(book: book, provider: RecordingCalls()),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('No contacts yet'), findsOneWidget);
+    final nextButton = t.getCenter(find.byIcon(Icons.chevron_right));
+    await t.timedDrag(
+      find.text('No contacts yet'),
+      const Offset(220, 0),
+      const Duration(seconds: 2),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('No medications to show'), findsOneWidget);
+    expect(t.getCenter(find.byIcon(Icons.chevron_right)), nextButton);
+    await t.tap(find.byIcon(Icons.chevron_right));
+    await t.pumpAndSettle();
+    expect(find.text('1 / 1'), findsOneWidget);
+  });
 }

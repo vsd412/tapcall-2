@@ -188,6 +188,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byType(BackButton));
       await t.pumpAndSettle();
+      expect(find.text('No contacts yet'), findsOneWidget);
+      await t.tap(find.byIcon(Icons.chevron_left));
+      await t.pumpAndSettle();
       expect(find.text('Tap to mark taken'), findsOneWidget);
       expect(find.text('00:00 · After breakfast'), findsOneWidget);
       await t.tap(find.text('Breakfast pill'));
@@ -287,7 +290,7 @@ void main() {
       expect(methods, isNot(contains('sendSosSms')));
       await t.tap(find.text('Remind me in 10 min'));
       await t.pumpAndSettle();
-      await t.tap(find.byIcon(Icons.chevron_right));
+      await t.tap(find.byIcon(Icons.chevron_left));
       await t.pumpAndSettle();
       await t.tap(find.text('Breakfast pill'));
       await t.pumpAndSettle();

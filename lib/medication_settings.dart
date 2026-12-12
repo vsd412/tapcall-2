@@ -60,15 +60,13 @@ class MedicationSettings extends StatelessWidget {
             icon: const Icon(Icons.add),
             label: Text(pick('Add reminder', '新增提醒', '添加提醒')),
           ),
-          SwitchListTile(
-            value: store.dedicated,
-            onChanged: (v) => run(() => store.setDedicated(v)),
-            title: Text(pick('Full medication page', '用藥專頁', '用药专页')),
-            subtitle: Text(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
               pick(
-                'Combine all three slots into one list. Turn off for individual home cards.',
-                '合併三個按鍵區顯示用藥清單，關閉後改用獨立卡片。',
-                '合并三个按键区显示用药清单，关闭后改用独立卡片。',
+                'Use the left arrow on page 1 for medications. Tap a card after taking a dose.',
+                '在第 1 頁按左箭頭查看用藥清單。服藥後，點一下藥物卡片。',
+                '在第 1 页按左箭头查看用药清单。服药后，点一下药物卡片。',
               ),
             ),
           ),
@@ -247,7 +245,7 @@ class _EditorState extends State<_Editor> {
             contentPadding: EdgeInsets.zero,
             value: onHome,
             onChanged: (v) => setState(() => onHome = v),
-            title: Text(pick('Show on home screen', '在主畫面顯示', '在首页显示')),
+            title: Text(pick('Show in medication list', '在用藥清單顯示', '在用药清单显示')),
           ),
           DropdownButtonFormField<int>(
             initialValue: grace,

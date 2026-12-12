@@ -123,11 +123,13 @@ void main() {
       ]);
       await t.pumpWidget(TapCall(book: book, provider: WhatsApp()));
       await t.pumpAndSettle();
+      final nextButton = t.getCenter(find.byIcon(Icons.chevron_right));
       final first = t.getRect(find.byType(HomeActionTile).first);
       expect(find.byType(HomeActionTile), findsNWidgets(3));
       await t.tap(find.byIcon(Icons.chevron_right));
       await t.pumpAndSettle();
       expect(find.text('2 / 2'), findsOneWidget);
+      expect(t.getCenter(find.byIcon(Icons.chevron_right)), nextButton);
       expect(find.text('Time'), findsOneWidget);
       expect(t.getRect(find.byType(HomeActionTile)), first);
       await t.tap(find.byIcon(Icons.chevron_left));

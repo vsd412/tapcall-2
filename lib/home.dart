@@ -61,7 +61,7 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
-enum _BoardPhase { scanning, connecting, reconnecting }
+enum _BoardPhase { scanning, connecting }
 
 enum _Choice { lookup, chat }
 
@@ -138,7 +138,13 @@ class _HomeState extends State<Home>
     falls?.setStandConnected(value);
   }
 
-  int page = 0;
+  // Regular pages are numbered from 1. Page 0 never occupies a tile slot.
+  int page = 1;
+  double pageDrag = 0;
+  bool get onMedicinePage => page == 0;
+  int get lastPage =>
+      items == null || items!.isEmpty ? 1 : (items!.length + 2) ~/ 3;
+  int get firstTile => (page - 1) * 3;
 
   @override
   void dispose() {
@@ -235,23 +241,6 @@ class _HomeState extends State<Home>
   });
   String? guardianResult, medicationResult;
   Object? guardianPlan;
-  final medicationListKey = GlobalKey();
-  final medicationSlotKeys = List.generate(3, (_) => GlobalKey());
-  bool visibleMedicationSlot(int i) {
-    final panel = medicationListKey.currentContext?.findRenderObject();
-    final card = medicationSlotKeys[i].currentContext?.findRenderObject();
-    if (panel is! RenderBox ||
-        card is! RenderBox ||
-        !card.hasSize ||
-        !panel.hasSize) {
-      return false;
-    }
-    final center = card.localToGlobal(
-      card.size.center(Offset.zero),
-      ancestor: panel,
-    );
-    return (Offset.zero & panel.size).contains(center);
-  }
 
   String? alertStatus(Words w, String? value) => switch (value) {
     'simulated' => w.pick(
@@ -379,12 +368,13 @@ class _HomeState extends State<Home>
   }
 
   Timer? retry;
+  // A manual tap can join a pending retry without starting a second BLE operation.
+  Future<void>? automaticConnection;
   _BoardPhase? boardPhase;
   bool get boardBusy => boardPhase != null;
   String boardStatus(Words w) => switch (boardPhase) {
     _BoardPhase.scanning => w.pick('Scanning…', '搜尋底座中…', '正在搜索底座…'),
     _BoardPhase.connecting => w.pick('Connecting…', '連接底座中…', '正在连接底座…'),
-    _BoardPhase.reconnecting => w.pick('Reconnecting…', '重新連接中…', '正在重新连接…'),
     null => connectionLabel(w, connected),
   };
   Widget boardProgress(double size) => SizedBox.square(
@@ -463,10 +453,7 @@ class _HomeState extends State<Home>
 
   void lost() {
     if (!mounted) return;
-    setState(() {
-      connected = false;
-      page = 0;
-    });
+    if (connected) setState(() => connected = false);
     armBoardRetry();
   }
 
@@ -483,22 +470,31 @@ class _HomeState extends State<Home>
   Future<void> restoreBoard() async {
     final id = preferences.value?.getString('board');
     if (!mounted ||
-        working ||
         connected ||
-        boardBusy ||
+        automaticConnection != null ||
         id == null ||
         id.isEmpty) {
       return;
     }
-    setState(() => boardPhase = _BoardPhase.reconnecting);
+    if (working) {
+      armBoardRetry();
+      return;
+    }
+    try {
+      automaticConnection = reconnectSavedBoard(id);
+      await automaticConnection;
+    } finally {
+      automaticConnection = null;
+      if (mounted && !boardBusy) armBoardRetry();
+    }
+  }
+
+  Future<void> reconnectSavedBoard(String id) async {
     try {
       await board.connect(BluetoothDevice.fromId(id), handleButton, lost);
       if (mounted) setState(() => connected = true);
     } catch (_) {
-      lost();
-    } finally {
-      boardPhase = null;
-      if (mounted) setState(() {});
+      // Keep the offline badge and current page unchanged between attempts.
     }
   }
 
@@ -511,13 +507,18 @@ class _HomeState extends State<Home>
       if (connected) {
         await preferences.value?.remove('board');
         await board.close();
-        if (mounted) {
-          setState(() {
-            connected = false;
-            page = 0;
-          });
-        }
+        if (mounted) setState(() => connected = false);
         return;
+      }
+      final pending = automaticConnection;
+      if (pending != null) {
+        setState(() => boardPhase = _BoardPhase.connecting);
+        await pending;
+        if (!mounted) return;
+        if (connected) {
+          notice(w.boardConnected);
+          return;
+        }
       }
       setState(() => boardPhase = _BoardPhase.scanning);
       final devices = await board.scan();
@@ -683,6 +684,15 @@ class _HomeState extends State<Home>
   }
 
   void handleButton(int slot) {
+    // Only navigation keys operate the list. Separate safety dialogs keep their own controls.
+    if (onMedicinePage &&
+        !managing &&
+        finishFall == null &&
+        promptRoute == null &&
+        slot != 254 &&
+        slot != 255) {
+      return;
+    }
     if (mounted && connected && (slot == 251 || slot == 252)) {
       hardware('control', slot);
       return;
@@ -721,16 +731,9 @@ class _HomeState extends State<Home>
     if (slot == 254 || slot == 255) {
       changePage(slot == 254 ? -1 : 1);
     } else if (slot >= 1 && slot <= 3) {
-      activateTile(page * 3 + slot - 1);
+      activateTile(firstTile + slot - 1);
     }
   }
-
-  bool get dedicated => meds?.dedicated == true && meds!.home.isNotEmpty;
-  int get regularPages => ((items?.length ?? 0) + 2) ~/ 3;
-  int get pages => dedicated
-      ? regularPages + 1
-      : ((items?.length ?? 0) + (meds?.home.length ?? 0) + 2) ~/ 3;
-  bool get onMedicinePage => dedicated && page == regularPages;
 
   Future<void> takeMedication(MedicationReminder r) async {
     try {
@@ -744,10 +747,11 @@ class _HomeState extends State<Home>
 
   void changePage(int delta) {
     final next = page + delta;
-    if (working || next < 0 || next >= pages) return;
+    if (working || next < 0 || next > lastPage) return;
     setState(() => page = next);
-    String announce(Words v) =>
-        v.pick('Page ${next + 1}', '第 ${next + 1} 頁', '第 ${next + 1} 页');
+    String announce(Words v) => next == 0
+        ? v.pick('Medication list', '用藥清單', '用药清单')
+        : v.pick('Page $next', '第 $next 頁', '第 $next 页');
     speak(
       announce(Words(context)),
       translate: announce,
@@ -757,16 +761,11 @@ class _HomeState extends State<Home>
 
   void activateTile(int index) {
     final rows = items;
-    if (working || rows == null) return;
-    if (index >= rows.length) {
-      if (dedicated && !onMedicinePage) return;
-      final i = index - (dedicated ? regularPages * 3 : rows.length);
-      final drugs = meds!.home;
-      if (i >= 0 &&
-          i < drugs.length &&
-          (!dedicated || (i < 3 && visibleMedicationSlot(i)))) {
-        unawaited(takeMedication(drugs[i]));
-      }
+    if (working ||
+        rows == null ||
+        onMedicinePage ||
+        index < 0 ||
+        index >= rows.length) {
       return;
     }
     if (directTile != null) {
@@ -815,9 +814,7 @@ class _HomeState extends State<Home>
 
   void refreshMedications() {
     if (!mounted) return;
-    setState(() {
-      if (page >= pages) page = 0;
-    });
+    setState(() {});
     if (meds!.reminders.any((r) => r.enabled) ||
         meds!.pendingSample(widget.now()) != null) {
       medicationTimer ??= Timer.periodic(
@@ -1039,7 +1036,7 @@ class _HomeState extends State<Home>
       if (mounted) {
         setState(() {
           items = next;
-          page = 0;
+          if (page > lastPage) page = lastPage;
         });
       }
       if (removedSos && replacementSos != null) {
@@ -2066,109 +2063,155 @@ class _HomeState extends State<Home>
       );
     }
     final l10n = MaterialLocalizations.of(context);
-    final drugs = meds!.home;
-    Widget dose(int i, {int? slot}) {
-      final r = drugs[i];
-      return MedicationCard(
-        key: slot == null ? ValueKey(r.id) : medicationSlotKeys[slot - 1],
-        reminder: r,
-        state: meds!.completed(r, widget.now()),
-        tap: working ? null : () => takeMedication(r),
-        slot: slot,
-      );
-    }
-
-    if (rows.isEmpty && drugs.isEmpty) {
-      return Padding(
+    final first = firstTile;
+    final listName = w.pick('Medications', '用藥清單', '用药清单');
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) => pageDrag = 0,
+      onHorizontalDragUpdate: (details) => pageDrag += details.delta.dx,
+      onHorizontalDragEnd: (details) {
+        final speed = details.primaryVelocity ?? 0;
+        // A deliberate slow swipe should work even when the finger stops before lifting.
+        if (pageDrag.abs() >= 64) {
+          changePage(pageDrag < 0 ? 1 : -1);
+        } else if (speed.abs() >= 250) {
+          changePage(speed < 0 ? 1 : -1);
+        }
+      },
+      child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
         child: Column(
           children: [
-            Expanded(
-              child: Center(
-                child: Text(
-                  w.empty,
-                  style: Theme.of(context).textTheme.titleLarge,
+            if (onMedicinePage)
+              Expanded(child: medicationList(w))
+            else if (rows.isEmpty)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    w.empty,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              )
+            else
+              for (var slot = 0; slot < 3; slot++) ...[
+                if (slot > 0) const SizedBox(height: 14),
+                Expanded(
+                  child: SizedBox.expand(
+                    child: first + slot < rows.length
+                        ? HomeActionTile(
+                            item: rows[first + slot],
+                            activeStatus: directTile == first + slot
+                                ? directStatus
+                                : null,
+                            weatherReading: weatherReading(),
+                            onTap: working
+                                ? null
+                                : () => activateTile(first + slot),
+                          )
+                        : null,
+                  ),
+                ),
+              ],
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: page == 1
+                            ? TextButton.icon(
+                                onPressed: working
+                                    ? null
+                                    : () => changePage(-1),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(56, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.chevron_left, size: 30),
+                                label: Text(
+                                  listName,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              )
+                            : IconButton(
+                                tooltip: l10n.previousPageTooltip,
+                                onPressed: working || onMedicinePage
+                                    ? null
+                                    : () => changePage(-1),
+                                iconSize: 30,
+                                style: IconButton.styleFrom(
+                                  minimumSize: const Size(56, 48),
+                                ),
+                                icon: const Icon(Icons.chevron_left),
+                              ),
+                      ),
+                    ),
+                    if (onMedicinePage)
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '0 · $listName',
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    else
+                      Text('$page / $lastPage'),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton(
+                          tooltip: l10n.nextPageTooltip,
+                          onPressed: working || page >= lastPage
+                              ? null
+                              : () => changePage(1),
+                          iconSize: 30,
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(56, 48),
+                          ),
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget medicationList(Words w) {
+    final drugs = meds!.home;
+    if (drugs.isEmpty) {
+      return Center(
+        child: Text(
+          w.pick('No medications to show', '暫無用藥項目', '暂无用药项目'),
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
-      child: Column(
-        children: [
-          if (onMedicinePage)
-            Expanded(
-              child: ListView.separated(
-                key: medicationListKey,
-                itemCount: drugs.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (_, i) => dose(i, slot: i < 3 ? i + 1 : null),
-              ),
-            )
-          else
-            for (var slot = 0; slot < 3; slot++) ...[
-              if (slot > 0) const SizedBox(height: 14),
-              Expanded(
-                child: SizedBox.expand(
-                  child: page * 3 + slot < rows.length
-                      ? HomeActionTile(
-                          item: rows[page * 3 + slot],
-                          activeStatus: directTile == page * 3 + slot
-                              ? directStatus
-                              : null,
-
-                          weatherReading: weatherReading(),
-                          onTap: working
-                              ? null
-                              : () => activateTile(page * 3 + slot),
-                        )
-                      : !dedicated &&
-                            page * 3 + slot - rows.length < drugs.length
-                      ? dose(page * 3 + slot - rows.length)
-                      : null,
-                ),
-              ),
-            ],
-          if (pages > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: l10n.previousPageTooltip,
-                    onPressed: working || page == 0
-                        ? null
-                        : () => changePage(-1),
-                    iconSize: 30,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(56, 48),
-                    ),
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    child: Text('${page + 1} / $pages'),
-                  ),
-                  IconButton(
-                    tooltip: l10n.nextPageTooltip,
-                    onPressed: working || page + 1 >= pages
-                        ? null
-                        : () => changePage(1),
-                    iconSize: 30,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(56, 48),
-                    ),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
+    final now = widget.now();
+    return ListView.separated(
+      key: const PageStorageKey('medication-list'),
+      itemCount: drugs.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (_, i) {
+        final r = drugs[i];
+        return MedicationCard(
+          key: ValueKey(r.id),
+          reminder: r,
+          state: meds!.completed(r, now),
+          tap: working ? null : () => takeMedication(r),
+        );
+      },
     );
   }
 

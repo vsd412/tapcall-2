@@ -118,7 +118,7 @@ class TileManager extends StatelessWidget {
             if (medications != null)
               ActionChip(
                 avatar: const Icon(Icons.medication_outlined, size: 18),
-                label: Text(w.pick('Medication cards', '服藥卡片', '用药卡片')),
+                label: Text(w.pick('Medication list', '用藥清單', '用药清单')),
                 onPressed: busy ? null : medications,
               ),
           ],

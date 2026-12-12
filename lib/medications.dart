@@ -108,13 +108,6 @@ class Medications extends ChangeNotifier {
       _entries.reversed.where((e) => !e.hidden);
   bool get notifySms => prefs.getBool('medicationSms') == true;
 
-  bool get dedicated => prefs.getBool('medicationPage') ?? true;
-  Future<void> setDedicated(bool value) => _update(() async {
-    if (!await prefs.setBool('medicationPage', value)) {
-      throw StateError('Page save failed');
-    }
-    notifyListeners();
-  });
   List<MedicationReminder> get home =>
       _reminders.where((r) => r.enabled && r.onHome).toList();
 
