@@ -53,6 +53,26 @@ class FakeBoard extends TapBoard {
   }
 }
 
+class SlowBoard extends FakeBoard {
+  final scanning = Completer<void>();
+  final pairing = Completer<void>();
+  @override
+  Future<List<BluetoothDevice>> scan() async {
+    await scanning.future;
+    return devices;
+  }
+
+  @override
+  Future<void> connect(
+    BluetoothDevice device,
+    void Function(int) onButton,
+    void Function() onLost,
+  ) async {
+    await pairing.future;
+    await super.connect(device, onButton, onLost);
+  }
+}
+
 class RecordingCalls implements CallProvider {
   final numbers = <String>[];
   @override
@@ -68,6 +88,32 @@ class RecordingCalls implements CallProvider {
 }
 
 void main() {
+  testWidgets('stand progress follows scanning and pairing', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final board = SlowBoard();
+    await t.pumpWidget(
+      MaterialApp(
+        home: Home(
+          book: ContactBook(),
+          provider: RecordingCalls(),
+          board: board,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Stand offline'));
+    await t.pump();
+    expect(find.text('Scanning…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    board.scanning.complete();
+    await t.pump();
+    await t.pump();
+    expect(find.text('Connecting…'), findsOneWidget);
+    board.pairing.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(board.connectedIds, ['test']);
+  });
   for (final closeFirst in [true, false]) {
     test(
       'pending connection preserves its error during cleanup: $closeFirst',

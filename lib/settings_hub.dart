@@ -45,14 +45,14 @@ class SettingsHub extends StatelessWidget {
   const SettingsHub({
     super.key,
     required this.count,
-    required this.connected,
+    required this.boardStatus,
     required this.sosName,
     required this.open,
     required this.checkInStatus,
   });
   final String checkInStatus;
   final int count;
-  final bool connected;
+  final String boardStatus;
   final String? sosName;
   final ValueChanged<SettingsSection> open;
 
@@ -84,7 +84,7 @@ class SettingsHub extends StatelessWidget {
         w.pick('Dark', '深色', '深色'),
       ][p.getInt('theme') ?? 0],
       SettingsSection.speech => p.getBool('speech') == false ? off : on,
-      SettingsSection.board => connectionLabel(w, connected),
+      SettingsSection.board => boardStatus,
       SettingsSection.sos =>
         sosName ?? w.pick('No contact selected', '未選擇聯絡人', '未选择联系人'),
       SettingsSection.permissions => w.pick(

@@ -54,6 +54,8 @@ class Home extends StatefulWidget {
   State<Home> createState() => _HomeState();
 }
 
+enum _BoardPhase { scanning, connecting, reconnecting }
+
 enum _Choice { lookup, chat }
 
 class _HomeState extends State<Home>
@@ -327,7 +329,18 @@ class _HomeState extends State<Home>
   }
 
   Timer? retry;
-  bool reconnecting = false;
+  _BoardPhase? boardPhase;
+  bool get boardBusy => boardPhase != null;
+  String boardStatus(Words w) => switch (boardPhase) {
+    _BoardPhase.scanning => w.pick('Scanning…', '搜尋底座中…', '正在搜索底座…'),
+    _BoardPhase.connecting => w.pick('Connecting…', '連接底座中…', '正在连接底座…'),
+    _BoardPhase.reconnecting => w.pick('Reconnecting…', '重新連接中…', '正在重新连接…'),
+    null => connectionLabel(w, connected),
+  };
+  Widget boardProgress(double size) => SizedBox.square(
+    dimension: size,
+    child: const CircularProgressIndicator(strokeWidth: 2.5),
+  );
   Future<void> hardware(String method, Object? args) async {
     try {
       final result = await deviceTools.invokeMethod(method, args);
@@ -422,25 +435,25 @@ class _HomeState extends State<Home>
     if (!mounted ||
         working ||
         connected ||
-        reconnecting ||
+        boardBusy ||
         id == null ||
         id.isEmpty) {
       return;
     }
-    setState(() => reconnecting = true);
+    setState(() => boardPhase = _BoardPhase.reconnecting);
     try {
       await board.connect(BluetoothDevice.fromId(id), handleButton, lost);
       if (mounted) setState(() => connected = true);
     } catch (_) {
       lost();
     } finally {
-      reconnecting = false;
+      boardPhase = null;
       if (mounted) setState(() {});
     }
   }
 
   Future<void> configureBoard() async {
-    if (reconnecting) return;
+    if (boardBusy || working) return;
     retry?.cancel();
     final w = Words(context);
     setState(() => working = true);
@@ -456,12 +469,14 @@ class _HomeState extends State<Home>
         }
         return;
       }
+      setState(() => boardPhase = _BoardPhase.scanning);
       final devices = await board.scan();
       if (!mounted) return;
       if (devices.isEmpty) {
         notice(w.noBoard);
         return;
       }
+      if (devices.length > 1) setState(() => boardPhase = null);
       final device = devices.length == 1
           ? devices.first
           : await showTapCallDialog<BluetoothDevice>(
@@ -478,6 +493,7 @@ class _HomeState extends State<Home>
               ),
             );
       if (device == null || !mounted) return;
+      setState(() => boardPhase = _BoardPhase.connecting);
       await board.connect(device, handleButton, lost);
       if (!mounted) {
         await board.close();
@@ -490,7 +506,10 @@ class _HomeState extends State<Home>
       if (mounted) notice(w.boardError);
     } finally {
       if (mounted) {
-        setState(() => working = false);
+        setState(() {
+          working = false;
+          boardPhase = null;
+        });
         armBoardRetry();
       }
     }
@@ -1577,7 +1596,7 @@ class _HomeState extends State<Home>
       return SettingsHub(
         checkInStatus: guardianStatus(w),
         count: items!.length,
-        connected: connected,
+        boardStatus: boardStatus(w),
         sosName: names[preferences.value?.getString('sos')],
         open: (value) => setState(() => section = value),
       );
@@ -1616,14 +1635,10 @@ class _HomeState extends State<Home>
       people: names,
       onError: notice,
       boardControl: ListTile(
-        leading: const Icon(Icons.bluetooth),
+        leading: boardBusy ? boardProgress(24) : const Icon(Icons.bluetooth),
         title: Text(connected ? w.disconnectBoard : w.connectBoard),
-        subtitle: Text(
-          reconnecting
-              ? w.pick('Reconnecting…', '重新連接中…', '正在重新连接…')
-              : connectionLabel(w, connected),
-        ),
-        onTap: working || reconnecting ? null : configureBoard,
+        subtitle: Text(boardStatus(w)),
+        onTap: working || boardBusy ? null : configureBoard,
       ),
     );
   }
@@ -1903,7 +1918,7 @@ class _HomeState extends State<Home>
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(32),
-                    onTap: connected || working || reconnecting
+                    onTap: connected || working || boardBusy
                         ? null
                         : configureBoard,
                     child: Padding(
@@ -1914,19 +1929,22 @@ class _HomeState extends State<Home>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.circle,
-                            size: 9,
-                            color: connected
-                                ? const Color(0xff16966e)
-                                : const Color(0xff9a7351),
-                          ),
+                          if (boardBusy)
+                            boardProgress(18)
+                          else
+                            Icon(
+                              Icons.circle,
+                              size: 9,
+                              color: connected
+                                  ? const Color(0xff16966e)
+                                  : const Color(0xff9a7351),
+                            ),
                           const SizedBox(width: 6),
                           const Icon(Icons.bluetooth, size: 18),
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              connectionLabel(w, connected),
+                              boardStatus(w),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.labelLarge,
