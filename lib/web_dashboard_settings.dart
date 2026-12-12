@@ -79,7 +79,18 @@ class _WebDashboardSettingsState extends State<WebDashboardSettings> {
             trailing: IconButton(
               tooltip: w.pick('Copy URL', '複製網址', '复制网址'),
               icon: const Icon(Icons.copy),
-              onPressed: () => Clipboard.setData(ClipboardData(text: url)),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: url));
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        w.pick('URL copied', '已複製網址', '已复制网址'),
+                      ),
+                    ),
+                  );
+                }
+              },
             ),
           ),
         const SizedBox(height: 20),
@@ -111,16 +122,27 @@ class _WebDashboardSettingsState extends State<WebDashboardSettings> {
               '自定义六位数 PIN',
             ),
           ),
-          onChanged: (_) => setState(() {}),
         ),
-        TextButton(
-          onPressed: customPin.text.length == 6
-              ? () => setState(() {
-                  api.changePin(customPin.text);
-                  customPin.clear();
-                })
-              : null,
-          child: Text(w.pick('Set PIN', '設定 PIN', '设置 PIN')),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: customPin,
+          builder: (_, value, _) => TextButton(
+            onPressed: value.text.length == 6
+                ? () {
+                    setState(() {
+                      api.changePin(customPin.text);
+                      customPin.clear();
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          w.pick('PIN updated', '已更新 PIN', '已更新 PIN'),
+                        ),
+                      ),
+                    );
+                  }
+                : null,
+            child: Text(w.pick('Set PIN', '設定 PIN', '设置 PIN')),
+          ),
         ),
         const SizedBox(height: 16),
         OutlinedButton(

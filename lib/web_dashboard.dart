@@ -34,6 +34,15 @@ class DashboardApi {
     _failures = 0;
   }
 
+  bool _constantTimeEquals(String a, String b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
   int authorize(String? supplied) {
     final now = DateTime.now();
     if (!now.isBefore(_windowEnd)) {
@@ -41,10 +50,11 @@ class DashboardApi {
       _failures = 0;
     }
     if (_failures >= 10) return 429;
-    if (supplied != pin) {
+    if (supplied == null || !_constantTimeEquals(supplied, pin)) {
       _failures++;
       return 401;
     }
+    _failures = 0;
     return 200;
   }
 
