@@ -10,6 +10,10 @@ Open **Settings → Daily Check-In**. The feature starts off. Tap a time to edit
 - Prompt times and the timeout are independent. Pick a timeout longer than the largest gap between prompts to leave time to respond. Changing the timeout changes the deadline for the current window, so shortening it can trigger an immediate alert.
 - Prompts appear in the foreground. On resume, missed times collapse into one prompt. The app keeps 30 days of local history. Clearing history preserves the active window.
 
+## Spoken greeting
+
+Open [**Check-in greeting**](EXPERIMENTAL_MORNING_BRIEFING.md) to preview a time and weather greeting after confirmation. Local presets are the default. You can also choose a saved LLM profile or give it a separate greeting personality. The timer resets independently of weather and speech.
+
 ## Caregiver SMS
 
 Add contacts in **Settings → Contacts & Home Buttons**. Expand **Caregivers** in Daily Check-In and select one or more contacts. Simulation is the default. Enable **Send real SMS** and grant SMS permission to use the phone's default SMS SIM. Changing the recipient list switches the feature back to simulation. Medication alerts have separate selections.

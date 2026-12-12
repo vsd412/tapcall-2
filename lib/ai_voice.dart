@@ -216,11 +216,13 @@ class AiVoiceEngine {
       mode,
       text,
       w,
-      personality,
-      reserveTurn,
-      alternatives,
-      currentTime,
-      local.action == VoiceAction.tellWeather ? weatherLookup : null,
+      personality: personality,
+      reserveTurn: reserveTurn,
+      alternatives: alternatives,
+      currentTime: currentTime,
+      weatherLookup: local.action == VoiceAction.tellWeather
+          ? weatherLookup
+          : null,
     );
     final answer = result.$2;
     if (answer != null) {
@@ -354,19 +356,63 @@ class AiVoiceEngine {
     (await _request(url, model, key, mode, null, null)).$1,
   );
 
+  // Briefings are speech only. Never route generated content to a device action.
+  Future<String?> generateBriefing({
+    required String url,
+    required String model,
+    required String key,
+    required VoiceEndpointMode mode,
+    required String personality,
+    required Words words,
+    required DateTime now,
+    required num temperature,
+    required num humidity,
+    required Future<bool> Function() reserveTurn,
+  }) async {
+    final (_, reply) = await _request(
+      url,
+      model,
+      key,
+      mode,
+      'Local time: ${now.toIso8601String().substring(0, 16)}. '
+      'Temperature: $temperature C. Relative humidity: $humidity%.',
+      words,
+      personality: personality,
+      reserveTurn: reserveTurn,
+      briefing: true,
+    );
+    if (reply == null ||
+        reply.action != VoiceAction.chat ||
+        reply.reply.length > 480) {
+      return null;
+    }
+    // Reject changed readings and invented numbers before sending text to speech.
+    final values = RegExp(r'-?\d+(?:\.\d+)?')
+        .allMatches(reply.reply.replaceAll('−', '-'))
+        .map((match) => num.tryParse(match[0]!))
+        .toList();
+    if (values.length != 2 ||
+        values[0] != temperature ||
+        values[1] != humidity) {
+      return null;
+    }
+    return reply.reply;
+  }
+
   Future<(VoiceConnectionStatus, VoiceIntent?)> _request(
     String url,
     String model,
     String key,
     VoiceEndpointMode mode,
     String? text,
-    Words? w, [
+    Words? w, {
     String personality = '',
     Future<bool> Function()? reserveTurn,
     List<String> alternatives = const [],
     String? currentTime,
     Future<String> Function(Words)? weatherLookup,
-  ]) async {
+    bool briefing = false,
+  }) async {
     if (url.trim().isEmpty) return (VoiceConnectionStatus.missingConfig, null);
     if (!validVoiceUrl(url, mode)) {
       return (VoiceConnectionStatus.invalidUrl, null);
@@ -376,7 +422,10 @@ class AiVoiceEngine {
       return (VoiceConnectionStatus.missingConfig, null);
     }
     if (reserveTurn != null && !await reserveTurn()) {
-      return (VoiceConnectionStatus.rateLimited, offline(text!, w!));
+      return (
+        VoiceConnectionStatus.rateLimited,
+        briefing ? null : offline(text!, w!),
+      );
     }
     final style = String.fromCharCodes(personality.trim().runes.take(400));
     final persona = style.isEmpty
@@ -412,6 +461,13 @@ class AiVoiceEngine {
               'role': 'system',
               'content': text == null
                   ? 'Return JSON {"action":"chat","reply":"ok"}'
+                  : briefing
+                  ? 'Return only JSON {"action":"chat","reply":"..."}. '
+                        'Greet an older adult warmly in ${w!.pick("English", "spoken Cantonese in traditional Chinese", "Mandarin in simplified Chinese")}. '
+                        'Use 2 or 3 short spoken sentences. Greet for the given time of day, '
+                        'include the exact Celsius temperature followed by relative humidity as digits, use no other numbers or emoji, '
+                        'and offer one practical clothing or comfort tip. '
+                        'Do not infer rain from humidity, invent facts, give medical advice or issue commands.$persona'
                   : 'Return JSON with action (call_contact, tell_time, tell_weather, trigger_sos or chat), contact_name copied from a direct call request, and a brief reply in ${w!.pick("English", "Cantonese", "Mandarin")}. Input comes from speech recognition and may contain homophone typos; infer intended meaning across alternatives. Never invent weather or time. $facts$persona',
             },
             {'role': 'user', 'content': userMessage},
@@ -429,7 +485,11 @@ class AiVoiceEngine {
             }
             return http.Response.bytes(bytes, streamed.statusCode);
           })
-          .timeout(timeout);
+          .timeout(
+            briefing && timeout.inSeconds > 5
+                ? const Duration(seconds: 5)
+                : timeout,
+          );
       if (response.statusCode != 200) {
         return (
           switch (response.statusCode) {

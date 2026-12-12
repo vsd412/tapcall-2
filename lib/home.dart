@@ -21,6 +21,8 @@ import 'medication_card.dart';
 import 'medications.dart';
 import 'medication_settings.dart';
 import 'checkin.dart';
+import 'briefing_settings.dart';
+import 'morning_briefing.dart';
 import 'checkin_prompt.dart';
 import 'checkin_settings.dart';
 import 'sos_history.dart';
@@ -50,9 +52,11 @@ class Home extends StatefulWidget {
     required this.provider,
     this.board,
     this.now = DateTime.now,
+    this.loadWeather = briefingWeather,
     this.voiceEngine = const AiVoiceEngine(),
   });
   final AiVoiceEngine voiceEngine;
+  final Future<WeatherReading?> Function(SharedPreferences) loadWeather;
   final DateTime Function() now;
   final TapBoard? board;
   final ContactBook book;
@@ -179,6 +183,7 @@ class _HomeState extends State<Home>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     guardianTimer?.cancel();
+    if (state != AppLifecycleState.resumed) briefingGeneration++;
     if (state == AppLifecycleState.resumed && items != null) {
       guardianPlan = null;
       unawaited(watchGuardian(guardian!.prune()));
@@ -300,12 +305,67 @@ class _HomeState extends State<Home>
     final g = guardian!;
     if (g.promptAt == null) return;
     final confirm = ok && !g.simulated;
-    guardianChanged(g.respond(ok));
-    if (confirm) {
-      String thanks(Words w) =>
-          w.pick('Thank you. Checked in.', '謝謝，已確認平安。', '谢谢，已确认平安。');
-      speak(thanks(Words(context)), translate: thanks);
-    }
+    final generation = ++briefingGeneration;
+    guardianChanged(
+      g.respond(ok).then((_) async {
+        if (!confirm ||
+            !mounted ||
+            generation != briefingGeneration ||
+            !foreground) {
+          return;
+        }
+        notice(
+          Words(
+            context,
+          ).pick('Thank you. Checked in.', '謝謝，已確認平安。', '谢谢，已确认平安。'),
+        );
+        final prefs = preferences.value!;
+        if (prefs.getBool('speech') == false) return;
+        await playBriefing(context, BriefingOptions.load(prefs));
+      }),
+    );
+  }
+
+  int briefingGeneration = 0;
+
+  Future<BriefingResult?> playBriefing(
+    BuildContext route,
+    BriefingOptions options,
+  ) async {
+    final generation = ++briefingGeneration;
+    bool current() =>
+        mounted &&
+        route.mounted &&
+        generation == briefingGeneration &&
+        foreground &&
+        !working &&
+        finishFall == null &&
+        promptRoute == null &&
+        activeAlert == null &&
+        directTile == null &&
+        ModalRoute.of(route)?.isCurrent == true;
+    if (!current()) return null;
+    final result = await prepareBriefing(
+      options: options,
+      now: widget.now(),
+      app: Words(context),
+      engine: widget.voiceEngine,
+      weather: widget.loadWeather,
+      current: current,
+    );
+    if (result == null || !current()) return null;
+    final profile = result.profile;
+    await speak(
+      result.text,
+      language: result.language,
+      forceLanguage: true,
+      voiceName: profile != null && profile.voiceName.isNotEmpty
+          ? profile.voiceName
+          : null,
+      pitch: profile?.pitch,
+      rate: profile?.rate,
+    );
+    return result;
   }
 
   Future<void> watchGuardian(Future<void> work) async {
@@ -422,6 +482,7 @@ class _HomeState extends State<Home>
             (category != null && !speechCategoryEnabled(category)))) {
       return;
     }
+    briefingGeneration++;
     try {
       await deviceTools.invokeMethod('speak', {
         'text': text,
@@ -1860,6 +1921,11 @@ class _HomeState extends State<Home>
     }
     if (current == SettingsSection.checkIn) {
       return CheckInSettings(
+        openBriefing: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BriefingSettings(preview: playBriefing),
+          ),
+        ),
         recipients: CareRecipients(
           alerts: alerts('checkin'),
           changed: tickGuardian,

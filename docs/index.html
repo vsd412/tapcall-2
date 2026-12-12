@@ -858,11 +858,11 @@
       },
       {
         name: 'experimental/morning-briefing',
-        title: 'Morning Voice Briefing Tile',
+        title: 'Spoken Check-In Greetings',
         cat: 'care',
-        tests: '26/26 tests',
+        merged: true,
         doc: 'EXPERIMENTAL_MORNING_BRIEFING.md',
-        desc: 'One-tap daily briefing speaking greeting, date, weekday, time, weather, and clothing/umbrella tips—with optional automatic once-per-morning playback.'
+        desc: 'After a confirmed check-in, hear a time and weather greeting using local presets or a saved LLM profile.'
       },
     ];
 
@@ -888,7 +888,7 @@
           <h4>${b.title}</h4>
           <p>${b.desc}</p>
           <div class="branch-links">
-            <a class="mini-btn" href="${REPO}/tree/${b.name}" target="_blank" rel="noopener">Branch ↗</a>
+            <a class="mini-btn" href="${REPO}/tree/${b.merged ? 'main' : b.name}" target="_blank" rel="noopener">${b.merged ? 'Main' : 'Branch'}</a>
             <a class="mini-btn" href="${REPO}/blob/${b.merged ? 'main' : b.name}/${b.doc}" target="_blank" rel="noopener">Read Guide</a>
           </div>
         </article>

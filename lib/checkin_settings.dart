@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'care_alerts.dart';
+import 'briefing_settings.dart';
 import 'checkin.dart';
 import 'words.dart';
 
@@ -10,12 +11,13 @@ class CheckInSettings extends StatelessWidget {
     required this.store,
     required this.changed,
     required this.simulate,
+    required this.openBriefing,
     required this.recipients,
     required this.status,
   });
   final CheckInStore store;
   final void Function(Future<void>) changed;
-  final VoidCallback simulate;
+  final VoidCallback simulate, openBriefing;
   final CareRecipients recipients;
   final String? status;
 
@@ -93,6 +95,15 @@ class CheckInSettings extends StatelessWidget {
           ),
           value: store.enabled,
           onChanged: (v) => changed(store.enable(v)),
+        ),
+        ListTile(
+          leading: const Icon(Icons.wb_sunny_outlined),
+          title: Text(briefingTitle(w)),
+          subtitle: Text(
+            p('Time, weather and daily tips', '時段問候、天氣與生活提示', '时段问候、天气与生活提示'),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: openBriefing,
         ),
         Card(
           child: Column(
