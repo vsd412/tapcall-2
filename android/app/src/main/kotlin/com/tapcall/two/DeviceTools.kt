@@ -57,10 +57,16 @@ class DeviceTools(private val activity: MainActivity) {
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "accessibility" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            "notificationAccess" -> activity.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             "control" -> {
+                fun press(accept: Boolean) =
+                    CallNotificationService.instance?.pressIncoming(accept) == true ||
+                        BoardCallService.instance?.press(accept) == true ||
+                        (!accept && CallNotificationService.instance?.pressOngoingHangup() == true)
+
                 result.success(when (call.arguments) {
-                    251 -> BoardCallService.instance?.press(true) ?: false
-                    252 -> BoardCallService.instance?.press(false) ?: false
+                    251 -> press(true)
+                    252 -> press(false)
                     else -> false
                 })
                 return

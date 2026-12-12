@@ -58,7 +58,7 @@ class _PermissionsPageState extends State<PermissionsPage>
       String key,
       String title,
       String purpose, {
-      bool service = false,
+      String action = 'appSettings',
     }) {
       final enabled = status[key];
       final label = failed
@@ -80,9 +80,7 @@ class _PermissionsPageState extends State<PermissionsPage>
           icon: const Icon(Icons.open_in_new),
           onPressed: () async {
             try {
-              await deviceTools.invokeMethod(
-                service ? 'accessibility' : 'appSettings',
-              );
+              await deviceTools.invokeMethod(action);
             } on PlatformException {
               if (context.mounted) {
                 ScaffoldMessenger.of(
@@ -148,11 +146,25 @@ class _PermissionsPageState extends State<PermissionsPage>
           padding: const EdgeInsets.all(16),
           child: Text(
             pick(
-              'Accessibility services (optional)\nDialing works without Accessibility.',
-              '無障礙服務（選用）\n撥號無需啟用無障礙服務。',
-              '无障碍服务（可选）\n拨号无需启用无障碍服务。',
+              'Optional call services\nDialing works without these services.',
+              '通話服務（選用）\n撥號無需啟用這些服務。',
+              '通话服务（可选）\n拨号无需启用这些服务。',
             ),
           ),
+        ),
+        row(
+          'callNotifications',
+          pick(
+            'Notification access (Incoming calls)',
+            '通知使用權（來電控制）',
+            '通知使用权（来电控制）',
+          ),
+          pick(
+            'Answer or decline incoming WhatsApp calls with the Call Stand. Reads only WhatsApp call alerts.',
+            '透過通話底座接聽或拒接 WhatsApp 來電。僅讀取 WhatsApp 來電通知。',
+            '通过通话底座接听或拒接 WhatsApp 来电。仅读取 WhatsApp 来电通知。',
+          ),
+          action: 'notificationAccess',
         ),
         row(
           'buttons',
@@ -162,7 +174,7 @@ class _PermissionsPageState extends State<PermissionsPage>
             '使用底座的實體按鍵。',
             '使用底座的实体按键。',
           ),
-          service: true,
+          action: 'accessibility',
         ),
         row(
           'return',
@@ -176,7 +188,7 @@ class _PermissionsPageState extends State<PermissionsPage>
             '自動確認從 TapCall 發起的 WhatsApp 視像通話，通話結束後返回 TapCall。',
             '自动确认从 TapCall 发起的 WhatsApp 视频通话，通话结束后返回 TapCall。',
           ),
-          service: true,
+          action: 'accessibility',
         ),
       ],
     );

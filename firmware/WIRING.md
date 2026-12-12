@@ -31,8 +31,8 @@ All assigned pins below have been chosen to avoid **every** boot-strapping, nati
 | Next Page | `GPIO 16` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:255\n` | Moves to next page of tiles | Adjacent to `GPIO 15`; safe on all 44-pin DevKitC-1 headers |
 | Edge AI Camera UART TX | `GPIO 17` | `Serial2` TX (115200 8N1) | 3.3 V UART | — | Optional return path to camera RX (`IO10`) | Connect common `GND` |
 | Edge AI Camera UART RX | `GPIO 18` | `Serial2` RX (115200 8N1) | 3.3 V UART | `FALL:<0-100>\n` | Receives `FALL:<score>\n` from camera TX (`IO9`) | Connect common `GND` |
-| End / Reject Call | `GPIO 40` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:252\n` | Rejects ringing or ends active call (optional Accessibility service) | Safe on Octal PSRAM (`N16R8`/`N8R8`) |
-| Accept / Answer Call | `GPIO 41` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:251\n` | Answers incoming call (optional Accessibility service) | Safe on DevKitC-1 v1.0 and v1.1 |
+| End / Reject Call | `GPIO 40` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:252\n` | Rejects ringing calls (Notification Access) or ends active calls (Accessibility / Notification Access) | Safe on Octal PSRAM (`N16R8`/`N8R8`) |
+| Accept / Answer Call | `GPIO 41` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:251\n` | Answers incoming calls via optional Notification Access (`CallNotificationService`) | Safe on DevKitC-1 v1.0 and v1.1 |
 | SOS Button | `GPIO 42` | Digital Input (`INPUT_PULLDOWN`) | Active-HIGH (`3.3 V`) | `BTN:253\n` | Triggers SOS call + SMS from Home screen; sends SOS immediately during Fall Alert countdown | Adjacent to `GPIO 40` and `GPIO 41` |
 
 ---
@@ -196,5 +196,5 @@ pio run -t upload
 | Phone volume jumps randomly on its own | `GPIO 1` left floating without a potentiometer | Jumper `GPIO 1` to `GND` (or attach a `10 kOhm` pot) |
 | PIR wakes screen repeatedly right after power-on | Normal PIR 30–60 s warm-up | Wait ~1 minute after powering the board before testing |
 | PIR waves don't wake screen | Output pulse shorter than 3 seconds | Stay in front of PIR so `OUT` stays `HIGH` for `>= 3 s` |
-| Answer (`GPIO 41`) / End (`GPIO 40`) do not control calls | Optional Accessibility Service not enabled | Enable **Call Stand answer and end buttons** in **Settings -> Permissions** |
+| Answer (`GPIO 41`) / End (`GPIO 40`) do not control calls | Optional Notification Access or Accessibility Service not enabled | Enable **Notification access (Incoming calls)** and **Answer and end calls** in **Settings -> Permissions** |
 | Stand not found during scan | Missing Bluetooth/Nearby Devices permission, or phone still connected elsewhere | Check **Settings -> Permissions**, power-cycle ESP32-S3, retry scan |

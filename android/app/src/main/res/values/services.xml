@@ -1,1 +1,1 @@
-<resources><string name="returnservice">One-tap video confirm &amp; return after calls</string><string name="boardcallservice">Call Stand answer and end buttons</string></resources>
+<resources><string name="returnservice">One-tap video confirm &amp; return after calls</string><string name="boardcallservice">Call Stand answer and end buttons</string><string name="callnotificationservice">Call Stand incoming calls</string></resources>

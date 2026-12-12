@@ -303,6 +303,7 @@ class MainActivity : FlutterActivity() {
         "nearby" to if (Build.VERSION.SDK_INT >= 31) {
             granted(Manifest.permission.BLUETOOTH_SCAN) && granted(Manifest.permission.BLUETOOTH_CONNECT)
         } else granted(Manifest.permission.ACCESS_FINE_LOCATION),
+        "callNotifications" to (CallNotificationService.instance != null || CallNotificationService.isEnabled(this)),
         "buttons" to (BoardCallService.instance != null),
         "return" to (ReturnService.instance != null)
     )

@@ -1,1 +1,1 @@
-<resources><string name="returnservice">一键视频确认与通话后返回</string><string name="boardcallservice">通话底座接听与挂断</string></resources>
+<resources><string name="returnservice">一键视频确认与通话后返回</string><string name="boardcallservice">通话底座接听与挂断</string><string name="callnotificationservice">通话底座来电控制</string></resources>

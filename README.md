@@ -34,7 +34,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
    - Delivery checkbox for **SMS** (automatic background send without interrupting the simultaneous video call).
    - Optional **phone location coordinates** checkbox (appends latitude/longitude and a tappable Google Maps link).
    - **SOS History Log** recording timestamp and location for each trigger, with configurable auto-clear retention (**7 days**, **30 days** [default], **90 days**, or **Never**) plus a confirmed **Clear now** action.
-7. **Permissions:** Centralized live status view and quick setup shortcuts for Contacts, Phone Calls, SMS, Location, Bluetooth / Nearby Devices, and optional Android Accessibility services.
+7. **Permissions:** Centralized live status view and quick setup shortcuts for Contacts, Phone Calls, SMS, Location, Bluetooth / Nearby Devices, optional **Notification Access** (incoming call control), and optional Android Accessibility services.
 8. **Time & Weather:** Defaults to Hong Kong Observatory readings, with an optional approximate-location forecast via Open-Meteo.
 9. **Fall Detection (Experimental):** Off by default. Supports **Carried Mode** (50 Hz pure-accelerometer background/lock-screen monitoring via an Android `health` foreground service — no gyroscope required) with a real-time toggle between the Colab-trained **Neural Network (v2)** (`8 → 8 → 1` MLP) and **Phone Threshold Only (No NN)** for direct on-device A/B comparison, **Shadow mode** (silent local logging without SOS), configurable sensitivity and 15/30/45s cancellation countdown, plus an early **Call Stand Vision** front-camera prototype. See [EXPERIMENTAL_FALL_DETECTION.md](EXPERIMENTAL_FALL_DETECTION.md) and [tools/fall_detection_colab.ipynb](tools/fall_detection_colab.ipynb).
 
@@ -75,7 +75,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 ## ESP32-S3 Call Stand Hardware & Firmware
 
-> **Verification Status:** Core Android calling (including trilingual one-tap confirmation & auto-return), SOS fused-location SMS + history, contact photo cropping, carried-mode background/lock-screen fall detection, Voice Assistant (local commands, hands-free wake phrases & optional external LLM profiles), **ESP32-S3 Call Stand physical buttons & PIR motion wake**, and the **K230 Edge-AI Vision → ESP32-S3 UART2/BLE → TapCall** fall-alert pipeline (with independent Phone Carried & Call Stand Vision switches) have been verified on physical hardware. Volume slider/knob testing and full enclosure assembly remain pending.
+> **Verification Status:** Core Android calling (including trilingual one-tap confirmation & auto-return), SOS fused-location SMS + history, contact photo cropping, carried-mode background/lock-screen fall detection, Voice Assistant (local commands, hands-free wake phrases & optional external LLM profiles), **ESP32-S3 Call Stand physical buttons (Contact 1–3, Page Prev/Next, SOS, incoming Accept/Reject via Notification Access, active-call End) & PIR motion wake**, and the **K230 Edge-AI Vision → ESP32-S3 UART2/BLE → TapCall** fall-alert pipeline (with independent Phone Carried & Call Stand Vision switches) have been verified on physical hardware. Volume slider/knob testing and full enclosure assembly remain pending.
 
 The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (PlatformIO project in `firmware/`), the step-by-step wiring guide lives in [firmware/WIRING.md](firmware/WIRING.md), and the K230 edge-AI vision detector lives in [firmware/k230/](firmware/k230/).
 
@@ -87,8 +87,8 @@ The companion firmware lives in [firmware/src/main.cpp](firmware/src/main.cpp) (
 | Previous page | `GPIO 15` | Moves to the previous page of tiles |
 | Vision camera UART (`Serial2` TX / RX) | `GPIO 17` (TX), `GPIO 18` (RX) | Receives `FALL:<0-100>\n` at 115200 8N1 from the K230 edge-AI camera (`IO9` TX / `IO10` RX + common `GND`) and forwards over BLE |
 | Next page | `GPIO 16` | Moves to the next page of tiles |
-| End / Reject call | `GPIO 40` | Declines ringing or hangs up active WhatsApp call via optional Accessibility Service |
-| Accept / Answer call | `GPIO 41` | Answers incoming calls via optional Accessibility Service |
+| End / Reject call | `GPIO 40` | Declines ringing calls via optional Notification Access (`CallNotificationService`, WhatsApp call alerts only) or hangs up active calls via Accessibility / Notification Access |
+| Accept / Answer call | `GPIO 41` | Answers incoming calls via optional Notification Access (`CallNotificationService`, WhatsApp call alerts only) with Accessibility fallback |
 | SOS button | `GPIO 42` | Triggers the configured SOS call, optional SMS/location, and history entry while on TapCall's home screen |
 
 ---
@@ -125,7 +125,7 @@ tapcall-2/
 │   └── words.dart           # EN / 繁體中文 / 简体中文 localization helpers
 ├── android/app/src/main/kotlin/com/tapcall/two/
 │   ├── MainActivity.kt      # WhatsApp shortcut lookup, permissions, and method channels
-│   ├── CallServices.kt      # Optional Accessibility services (Answer/End, video confirmation & auto-return)
+│   ├── CallServices.kt      # Optional Notification Access (incoming Answer/Reject) & Accessibility services (hang-up, video confirm & auto-return)
 │   ├── DeviceTools.kt       # Offline TTS engine, volume, wake, and permission checks
 │   ├── FallClassifier.kt    # Native 50Hz accel-only MLP v2 & threshold-only classifier
 │   ├── FallMonitorService.kt# Native Android health foreground service for background/lock-screen IMU

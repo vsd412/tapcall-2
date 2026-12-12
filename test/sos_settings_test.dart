@@ -146,6 +146,7 @@ void main() {
             'sms',
             'location',
             'nearby',
+            'callNotifications',
             'buttons',
             'return',
           ])
@@ -167,6 +168,14 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pumpAndSettle();
     expect(find.textContaining('Granted · Find saved'), findsOneWidget);
+    expect(find.textContaining('Granted · Answer or decline'), findsOneWidget);
+    final notificationButton = find.descendant(
+      of: find.widgetWithText(ListTile, 'Notification access (Incoming calls)'),
+      matching: find.byType(IconButton),
+    );
+    await t.ensureVisible(notificationButton);
+    await t.tap(notificationButton);
+    expect(actions.last, 'notificationAccess');
     await t.ensureVisible(find.text('One-tap video confirm & return after calls'));
     await t.tap(
       find.descendant(
