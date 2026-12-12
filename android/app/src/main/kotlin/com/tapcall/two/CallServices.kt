@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -21,6 +22,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import java.io.FileDescriptor
 import java.io.PrintWriter
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicReference
 
 private val clients = setOf("com.whatsapp", "com.whatsapp.w4b")
 
@@ -41,14 +43,19 @@ internal fun internationalDigits(value: String): String? {
 
 private val embeddedNumber = Regex("""\+?\p{Nd}(?:[\s\p{Zs}().\-\u200e\u200f]*\p{Nd}){5,}""")
 
+private fun phoneNumbers(values: List<String>) = values.flatMap { text ->
+    embeddedNumber.findAll(text).mapNotNull { internationalDigits(it.value) }
+}
+
 internal fun matchesRecipient(values: List<String>, number: String): Boolean {
-    val numbers = values.flatMap { text ->
-        embeddedNumber.findAll(text).mapNotNull { internationalDigits(it.value) }
-    }
+    val numbers = phoneNumbers(values)
     return numbers.isNotEmpty() && numbers.all { it == number }
 }
 
-internal data class PendingConfirm(val target: String, val number: String, val names: Set<String>, val deadline: Long)
+internal data class PendingConfirm(
+    val target: String, val number: String, val names: Set<String>, val deadline: Long,
+    val fromChatFallback: Boolean = false
+)
 
 internal data class DialogButton(
     val labels: List<String>,
@@ -62,6 +69,11 @@ private val videoLabels = setOf(
     "視像通話", "視訊通話", "開始視像通話", "開始視訊通話",
     "發起視像通話", "發起視訊通話", "視像", "視訊",
     "video call", "start video call", "video"
+)
+private val chatConfirmLabels = setOf(
+    "通话", "视频通话", "发起视频通话", "开始视频通话",
+    "通話", "視像通話", "視訊通話", "開始視像通話", "開始視訊通話",
+    "call", "video call", "start video call"
 )
 private val videoPhrase = Regex("""\bvideo\s+call\b|视频通话|視像通話|視訊通話""")
 private val englishVideo = Regex("""\bvideo\b""")
@@ -92,21 +104,27 @@ internal fun videoConfirmIndex(
     if (owner != pending.target || owner !in clients || hasInput || hasHangup) return null
     val body = texts.joinToString(" ").lowercase()
     val explicit = videoPhrase.containsMatchIn(body)
-    if (!explicit && !(englishVideo.containsMatchIn(body) && englishCall.containsMatchIn(body)) &&
+    if (pending.fromChatFallback) {
+        // The chat header already established identity. A conflicting number still vetoes the tap.
+        if (!explicit || audioLabel.containsMatchIn(body)) return null
+        if (phoneNumbers(texts + buttons.flatMap { it.labels }).any { it != pending.number }) return null
+    } else if (!explicit && !(englishVideo.containsMatchIn(body) && englishCall.containsMatchIn(body)) &&
         !("视频" in body && "通话" in body) &&
         !(("視像" in body || "視訊" in body) && "通話" in body)) return null
 
     val labels = buttons.map { button -> button.labels.map { it.trim().lowercase() } }
     val index = buttons.indices.singleOrNull { i ->
         val button = buttons[i]
-        button.visible && button.enabled && button.clickable &&
-            labels[i].any { it in videoLabels || (it == "call" && explicit) }
+        if (!button.visible || !button.enabled || !button.clickable) return@singleOrNull false
+        if (pending.fromChatFallback) labels[i].any { it in chatConfirmLabels }
+        else labels[i].any { it in videoLabels || (it == "call" && explicit) }
     } ?: return null
     if (buttons.indices.none { i ->
         i != index && buttons[i].visible && labels[i].any { it == "cancel" || it == "取消" }
     }) return null
 
-    if (!matchesRecipient(texts, pending.number) && !namedRecipient(texts, pending.names)) return null
+    if (!pending.fromChatFallback && !matchesRecipient(texts, pending.number) &&
+        !namedRecipient(texts, pending.names)) return null
     return index
 }
 
@@ -142,6 +160,25 @@ private fun find(root: AccessibilityNodeInfo, vararg controls: Control): Accessi
     return null
 }
 
+internal fun chatRecipient(header: List<String>, number: String, names: Set<String>): Boolean {
+    val labels = header.map { it.normalized() }
+    val phones = phoneNumbers(labels)
+    if (phones.isNotEmpty()) return phones.all { it == number }
+    // Require the full title, including for short names and unsegmented Chinese text.
+    return names.any { it.isNotBlank() && it.normalized() in labels }
+}
+
+private val cancelLabels = setOf("cancel", "取消")
+private val audioLabel = Regex("""语音|語音|\b(?:voice|audio)\b""")
+
+internal fun chatVideoIndex(controls: List<List<String>>): Int? =
+    controls.indices.singleOrNull { index ->
+        val labels = controls[index].map { it.normalized() }
+        labels.any { it in videoLabels } && labels.none { audioLabel.containsMatchIn(it) }
+    }
+
+private fun AccessibilityNodeInfo.bounds() = Rect().also { getBoundsInScreen(it) }
+
 class ReturnService : AccessibilityService() {
     companion object {
         var instance: ReturnService? = null
@@ -154,14 +191,44 @@ class ReturnService : AccessibilityService() {
         private val expire = Runnable { arm(null) }
         private var directVideoLaunch = false
 
+        private var launch: CallLaunchSession? = null
+
+        internal fun armVideo(session: CallLaunchSession, fromChatFallback: Boolean = false) {
+            arm(session.targetPackage, true, session.expectedNumber, session.expectedNames, fromChatFallback)
+            launch = session
+            instance?.trace("video armed id=${session.sessionId}")
+        }
+
+        internal fun armChatVideoFallback(session: CallLaunchSession) {
+            val service = instance ?: return
+            if (session.phase != LaunchPhase.CHAT_DISPATCHED || session.targetPackage !in clients) return
+            arm(session.targetPackage)
+            launch = session
+            service.pendingChat = PendingConfirm(session.targetPackage, session.expectedNumber,
+                session.expectedNames, armedAt + 6500)
+            service.trace("chat armed id=${session.sessionId}")
+            service.handler.postDelayed(service.retry, 120)
+        }
+
+        internal fun cancelLaunch(session: CallLaunchSession) {
+            if (launch === session && !seenCall) arm(null)
+        }
+
         // The shortcut trampoline can briefly reveal TapCall before the call UI exists.
-        fun awaitingCallScreen() = directVideoLaunch && client != null && !seenCall &&
-            SystemClock.elapsedRealtime() - armedAt < 2500
+        fun awaitingCallScreen() = client != null && !seenCall &&
+            ((directVideoLaunch && SystemClock.elapsedRealtime() - armedAt < 2500) ||
+                (instance?.pendingChat?.deadline ?: 0L) > SystemClock.elapsedRealtime())
 
         fun arm(
             target: String?, directVideo: Boolean = false,
-            number: String? = null, expectedNames: Set<String> = emptySet()
+            number: String? = null, expectedNames: Set<String> = emptySet(),
+            fromChatFallback: Boolean = false
         ) {
+            if (target == null) {
+                launch?.cancel()
+                instance?.stopAudioWatch()
+            }
+            launch = null
             instance?.cancelPending()
             directVideoLaunch = directVideo
             expiryHandler.removeCallbacks(expire)
@@ -172,7 +239,7 @@ class ReturnService : AccessibilityService() {
             // Enabling this optional service opts into both confirmation and return.
             val service = instance ?: return
             if (directVideo && target != null && target in clients && !number.isNullOrBlank()) {
-                service.pendingConfirm = PendingConfirm(target, number, expectedNames, armedAt + 4500)
+                service.pendingConfirm.set(PendingConfirm(target, number, expectedNames, armedAt + 4500, fromChatFallback))
                 service.handler.postDelayed(service.retry, 120)
             }
         }
@@ -181,18 +248,38 @@ class ReturnService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     override fun onServiceConnected() { instance = this }
 
-    private var pendingConfirm: PendingConfirm? = null
+    private val diagnostics = CallDiagnostics(15)
+    internal fun trace(message: String) = diagnostics.trace(message)
+
+    override fun dump(fd: FileDescriptor, writer: PrintWriter, args: Array<out String>) =
+        diagnostics.dump(writer)
+
+    private var pendingChat: PendingConfirm? = null
+    private val pendingConfirm = AtomicReference<PendingConfirm?>()
     private val retry = object : Runnable {
         override fun run() {
-            inspectDialog()
-            val pending = pendingConfirm ?: return
+            val chat = pendingChat
+            if (chat != null) {
+                inspectChat(chat)
+                if (pendingChat !== chat) return
+            } else inspectDialog()
+            val pending = pendingChat ?: pendingConfirm.get() ?: return
             val remaining = pending.deadline - SystemClock.elapsedRealtime()
-            if (remaining <= 0) cancelPending() else handler.postDelayed(this, minOf(120L, remaining))
+            if (remaining <= 0) expirePending() else handler.postDelayed(this, minOf(120L, remaining))
         }
     }
 
+    private fun expirePending() {
+        if (pendingChat != null) {
+            trace("chat expired")
+            launch?.cancel()
+        }
+        cancelPending()
+    }
+
     private fun cancelPending() {
-        pendingConfirm = null
+        pendingChat = null
+        pendingConfirm.set(null)
         handler.removeCallbacks(retry)
     }
 
@@ -202,8 +289,81 @@ class ReturnService : AccessibilityService() {
     private fun AccessibilityNodeInfo.button() =
         DialogButton(labels(), isVisibleToUser, isEnabled, isClickable)
 
+    private fun inspectChat(token: PendingConfirm) {
+        val session = launch ?: return
+        if (SystemClock.elapsedRealtime() >= token.deadline) return expirePending()
+        val root = currentWindow() ?: return
+        val window = root.bounds()
+        if (window.isEmpty || root.packageName?.toString() != token.target) return
+        fun inTop(rect: Rect, percent: Int) = !rect.isEmpty && window.contains(rect) &&
+            rect.bottom <= window.top + window.height() * percent / 100
+
+        val nodes = root.boardNodes(501).toList()
+        if (nodes.size > 500) return
+        val header = mutableListOf<AccessibilityNodeInfo>()
+        val headerNumbers = mutableListOf<String>()
+        val controls = linkedMapOf<AccessibilityNodeInfo, MutableSet<AccessibilityNodeInfo>>()
+        var composer = false
+        for (node in nodes) {
+            if (!node.isVisibleToUser || node.packageName?.toString() != token.target) continue
+            if (hangup.matches(node)) return observeCall()
+            val id = node.viewIdResourceName?.substringAfterLast('/')
+            if (node.viewIdResourceName == "android:id/button2" ||
+                (node.isClickable && node.labels().any { it.normalized() in cancelLabels })) return
+            val rect = node.bounds()
+            if (node.isEditable || node.className?.endsWith("EditText") == true) {
+                if (node.isEnabled && rect.centerY() > window.centerY() &&
+                    (id == "entry" || id == "conversation_entry" || node.isEditable)) composer = true
+                continue
+            }
+            if (!inTop(rect, 25)) continue
+            val labels = node.labels()
+            headerNumbers.addAll(labels.filter { embeddedNumber.containsMatchIn(it) })
+            val title = id == "conversation_contact_name" || id == "conversation_contact_name_text"
+            if (title || node.className?.endsWith("TextView") == true ||
+                (!node.isClickable && node.text != null)) header.add(node)
+            if (title || !node.isEnabled || !inTop(rect, 22)) continue
+            val target = if (node.isClickable) node else node.parent ?: continue
+            if (!target.isClickable || !target.isEnabled || !target.isVisibleToUser ||
+                target.packageName?.toString() != token.target || !inTop(target.bounds(), 22)) continue
+            controls.getOrPut(target) { mutableSetOf(target) }.add(node)
+        }
+        if (!composer) return
+        val controlLabels = controls.values.map { group -> group.flatMap { it.labels() } }
+        val index = chatVideoIndex(controlLabels) ?: return
+        val button = controls.keys.elementAt(index)
+        val toolbar = button.bounds()
+        // Restrict evidence to the title row, never a message below the toolbar.
+        val titles = header.filter { node ->
+            node.bounds().centerY() in toolbar.top..toolbar.bottom &&
+                node != button && node.parent != button
+        }
+        if (headerNumbers.isNotEmpty() && !matchesRecipient(headerNumbers, token.number)) return
+        if (!chatRecipient(titles.flatMap { it.labels() }, token.number, token.names)) return
+        // A chat switch can reuse the toolbar, including its clickable parent.
+        fun unchanged(node: AccessibilityNodeInfo): Boolean {
+            val before = node.labels()
+            val bounds = node.bounds()
+            return node.refresh() && node.packageName?.toString() == token.target &&
+                node.isVisibleToUser && node.labels() == before && node.bounds() == bounds
+        }
+        if (!titles.all(::unchanged) || !controls.getValue(button).all { unchanged(it) && it.isEnabled } ||
+            !button.isClickable || pendingChat !== token || SystemClock.elapsedRealtime() >= token.deadline) return
+
+        cancelPending()
+        val clicked = button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        trace("chat video clicked=$clicked")
+        if (clicked) {
+            armVideo(session, fromChatFallback = true)
+            session.complete()
+        } else {
+            session.cancel()
+            cancelPending()
+        }
+    }
+
     private fun inspectDialog() {
-        val pending = pendingConfirm ?: return
+        val pending = pendingConfirm.get() ?: return
         if (SystemClock.elapsedRealtime() >= pending.deadline) return cancelPending()
 
         // HyperOS can expose the AlertDialog separately from the landing activity.
@@ -218,6 +378,7 @@ class ReturnService : AccessibilityService() {
             queue.add(root)
             var inspected = 0
             var hasInput = false
+            var conflictingLink = false
             var hasHangup = false
             while (queue.isNotEmpty()) {
                 // A truncated window cannot establish uniqueness.
@@ -233,13 +394,24 @@ class ReturnService : AccessibilityService() {
                         buttons.add(node)
                     } else if (!node.isClickable) {
                         texts.addAll(node.labels())
+                    } else if (pending.fromChatFallback) {
+                        // A linked number can veto confirmation but cannot supply the video prompt.
+                        if (phoneNumbers(node.labels()).any { it != pending.number }) conflictingLink = true
                     }
                 }
                 for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
             }
-            if (hasHangup) return cancelPending()
-            val index = videoConfirmIndex(pending, owner, texts, buttons.map { it.button() }, hasInput, hasHangup)
+            if (hasHangup) return observeCall()
+            if (conflictingLink) continue
+            val actions = buttons.map { it.button() }
+            val labels = actions.flatMap { it.labels }.map { it.normalized() }
+            if (!hasInput && labels.any { it in cancelLabels } &&
+                (labels.any { it in videoLabels } || texts.any { videoPhrase.containsMatchIn(it.normalized()) })) {
+                observeDialog()
+            }
+            val index = videoConfirmIndex(pending, owner, texts, actions, hasInput, hasHangup)
                 ?: continue
+            observeDialog()
             if (candidate != null) return
             candidate = buttons[index]
         }
@@ -249,14 +421,38 @@ class ReturnService : AccessibilityService() {
         if (!node.refresh() || node.packageName?.toString() != pending.target ||
             !node.isVisibleToUser || !node.isEnabled || !node.isClickable || node.button() != before) return
         if (SystemClock.elapsedRealtime() >= pending.deadline) return cancelPending()
-        cancelPending()
+        if (!pendingConfirm.compareAndSet(pending, null)) return
+        handler.removeCallbacks(retry)
         if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            Log.d("TapCallCall", "video confirm clicked")
+            trace("video confirm clicked")
         }
     }
 
     private var confirming = false
     private var checksLeft = 0
+    private var audioModeListener: Any? = null
+
+    private fun startAudioWatch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || audioModeListener != null) return
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val listener = AudioManager.OnModeChangedListener { mode ->
+            if (mode == AudioManager.MODE_NORMAL && confirming) {
+                handler.removeCallbacks(confirm)
+                confirm.run()
+            }
+        }
+        audioModeListener = listener
+        audio.addOnModeChangedListener(mainExecutor, listener)
+    }
+
+    private fun stopAudioWatch() {
+        val listener = audioModeListener ?: return
+        audioModeListener = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && listener is AudioManager.OnModeChangedListener) {
+            (getSystemService(AUDIO_SERVICE) as AudioManager).removeOnModeChangedListener(listener)
+        }
+    }
+
     private val confirm: Runnable = object : Runnable {
         override fun run() {
             confirming = false
@@ -264,6 +460,7 @@ class ReturnService : AccessibilityService() {
             if (seenCall && root != null && find(root, hangup) == null && find(root, postCall) != null) {
                 val audio = getSystemService(AUDIO_SERVICE) as AudioManager
                 if (audio.mode == AudioManager.MODE_NORMAL) {
+                    stopAudioWatch()
                     arm(null)
                     try {
                         startActivity(Intent(this@ReturnService, MainActivity::class.java)
@@ -275,8 +472,12 @@ class ReturnService : AccessibilityService() {
                     }
                 } else if (--checksLeft > 0) {
                     confirming = true
-                    handler.postDelayed(this, 1000)
+                    handler.postDelayed(this, 100)
+                } else {
+                    stopAudioWatch()
                 }
+            } else {
+                stopAudioWatch()
             }
         }
     }
@@ -286,13 +487,32 @@ class ReturnService : AccessibilityService() {
         return rootInActiveWindow?.takeIf { it.packageName?.toString() == target }
     }
 
+    private fun observeDialog() {
+        if (launch?.sawDialog == false) trace("video dialog observed")
+        launch?.onDialogSeen()
+    }
+
+    private fun observeCall() {
+        launch?.onCallSeen()
+        cancelPending()
+        if (!seenCall) trace("call screen observed")
+        handler.removeCallbacks(confirm)
+        stopAudioWatch()
+        confirming = false
+        if (!seenCall) {
+            expiryHandler.removeCallbacks(expire)
+            expiryHandler.postDelayed(expire, 12 * 60 * 60 * 1000L)
+        }
+        seenCall = true
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (client == null || event.packageName?.toString() != client) return
         if (!seenCall && SystemClock.elapsedRealtime() - armedAt > 60000) {
             arm(null)
             return
         }
-        if (pendingConfirm != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (pendingConfirm.get() != null && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val screen = event.className?.toString().orEmpty()
             val simple = screen.substringAfterLast('.')
             // Cancel if WhatsApp navigated away to an unrelated Activity, but keep armed across AlertDialog / landing activity.
@@ -302,29 +522,25 @@ class ReturnService : AccessibilityService() {
         }
         val root = currentWindow()
         if (root != null && find(root, hangup) != null) {
-            cancelPending()
-            if (!seenCall) Log.d("TapCallCall", "call screen observed")
-            handler.removeCallbacks(confirm)
-            confirming = false
-            if (!seenCall) {
-                expiryHandler.removeCallbacks(expire)
-                expiryHandler.postDelayed(expire, 12 * 60 * 60 * 1000L)
-            }
-            seenCall = true
-        } else if (pendingConfirm != null) {
+            observeCall()
+        } else if (pendingChat != null) {
+            pendingChat?.let(::inspectChat)
+        } else if (pendingConfirm.get() != null) {
             inspectDialog()
         } else if (root != null && seenCall && !confirming && find(root, postCall) != null) {
             // Android may release call audio after the last WhatsApp window event.
-            // Each check re-reads the active window and the current audio mode.
+            // Check immediately, listen for instant mode change (API 31+), and fall back to 100 ms polling.
             confirming = true
-            checksLeft = 5
-            handler.postDelayed(confirm, 700)
+            checksLeft = 50
+            startAudioWatch()
+            confirm.run()
         }
     }
 
     override fun onInterrupt() {
         confirming = false
         handler.removeCallbacks(confirm)
+        stopAudioWatch()
         arm(null)
     }
 
@@ -608,13 +824,13 @@ private fun PendingIntent.sendCallAction(context: Context, mode: Int?) {
     }
 }
 
-private class CallDiagnostics {
+private class CallDiagnostics(private val capacity: Int = 10) {
     private val history = ArrayDeque<String>()
 
     fun trace(message: String) {
         val line = "t=${SystemClock.elapsedRealtime()} $message"
         synchronized(history) {
-            if (history.size == 10) history.removeFirst()
+            if (history.size == capacity) history.removeFirst()
             history.addLast(line)
         }
         Log.i("TapCallCall", line)

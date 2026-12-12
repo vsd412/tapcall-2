@@ -58,7 +58,8 @@ class _HomeState extends State<Home>
   late final handoff =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 1200),
+        // Cover the 1800 ms native bounce window and 350 ms focus check.
+        duration: const Duration(milliseconds: 2300),
       )..addStatusListener((_) {
         if (mounted) setState(() {});
       });
@@ -807,6 +808,7 @@ class _HomeState extends State<Home>
   }) async {
     final last = acceptedAt;
     if (working ||
+        handoff.isAnimating ||
         (last != null && launchClock.elapsedMilliseconds - last < 700)) {
       return;
     }

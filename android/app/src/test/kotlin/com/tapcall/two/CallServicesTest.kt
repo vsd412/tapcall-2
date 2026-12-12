@@ -22,6 +22,47 @@ class CallServicesTest {
         input: Boolean = false, hangup: Boolean = false
     ) = videoConfirmIndex(request, owner, listOf(title, message), buttons, input, hangup)
 
+    private val chat = pending.copy(fromChatFallback = true)
+
+    @Test fun recipientFreePromptsRequireVerifiedChatTap() {
+        for ((prompt, negative, confirm) in listOf(
+            Triple("开始视频通话吗？", "取消", "通话"),
+            Triple("開始視像通話嗎？", "取消", "通話"),
+            Triple("開始視訊通話嗎？", "取消", "通話"),
+            Triple("Start video call?", "Cancel", "Call")
+        )) {
+            assertEquals(1, match("", prompt, confirm, negative, chat))
+            assertNull(match("", prompt, confirm, negative, pending))
+        }
+        assertNull(match("Mom", "开始视频通话吗？", "通话", "取消", pending))
+        assertNull(match("", confirm = "Video call"))
+        assertEquals(1, match("", confirm = "Video call", request = chat.copy(target = business)))
+        assertEquals(1, match("", "发起视频通话吗？", "视频通话", "取消", chat))
+    }
+
+    @Test fun chatRequiresExplicitVideoPromptAndNoConflictingNumber() {
+        assertNull(match("", "开始语音通话吗？", "通话", "取消", chat))
+        assertNull(match("", "Start voice call?", "Call", "Cancel", chat))
+        assertNull(match("", "Start voice call?", "通话", "取消", chat))
+        assertNull(match("", "Start video?", request = chat))
+        assertNull(match("Mom +852 9999 0000", confirm = "Call", request = chat))
+        assertNull(match("+85255431758 or +85299990000", request = chat))
+        assertEquals(1, match("+852 5543 1758", confirm = "Call", request = chat))
+    }
+
+    @Test fun chatRequiresSafeWindowAndOneAllowedAction() {
+        for (label in listOf("呼叫", "拨打", "继续", "Video")) {
+            assertNull(match("", confirm = label, request = chat))
+        }
+        val call = button("Call")
+        assertNull(match("", request = chat, buttons = listOf(call)))
+        assertNull(match("", request = chat, buttons = listOf(cancel, call, video)))
+        assertNull(match("", request = chat, buttons = listOf(cancel, call.copy(enabled = false))))
+        assertNull(match("", request = chat, input = true))
+        assertNull(match("", request = chat, hangup = true))
+        assertNull(match("", request = chat, owner = business))
+    }
+
     @Test fun simplifiedNumberAndSavedName() {
         for (label in listOf("视频通话", "开始视频通话", "发起视频通话", "视频")) {
             assertEquals(1, match("要向+852 5543 1758发起通话吗？", "开始视频通话吗？", label, "取消",

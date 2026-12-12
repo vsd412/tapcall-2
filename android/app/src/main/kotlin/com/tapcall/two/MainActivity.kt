@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract.RawContacts
 import android.provider.ContactsContract.Data
 import android.util.Log
@@ -89,19 +91,55 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private companion object {
+        val bounces = BounceCache()
+        var nextSessionId = 0L
+    }
+
+    private val launchHandler = Handler(Looper.getMainLooper())
+    private var activeLaunch: CallLaunchSession? = null
+
+    private fun cancelLaunch() {
+        launchHandler.removeCallbacksAndMessages(null)
+        activeLaunch?.let {
+            it.cancel()
+            ReturnService.cancelLaunch(it)
+        }
+        activeLaunch = null
+    }
+
+    private fun dispatchChat(session: CallLaunchSession): Boolean {
+        ReturnService.armChatVideoFallback(session)
+        if (launchChat(session.expectedNumber, listOf(session.targetPackage)) != null) return true
+        cancelLaunch()
+        return false
+    }
+
     override fun onResume() {
         super.onResume()
         acceptFallIntent(intent)
-        if (!ReturnService.awaitingCallScreen()) {
+        resumed = true
+        val session = activeLaunch
+        if (session != null && session.onResume(now, ReturnService.instance != null)) {
+            blockedUntil = maxOf(blockedUntil, now + 350)
+            ReturnService.instance?.trace("bounce candidate id=${session.sessionId}")
+            launchHandler.postDelayed({
+                if (activeLaunch === session &&
+                    session.confirmBounce(resumed && hasWindowFocus(), ReturnService.instance != null)) {
+                    bounces.record(session.expectedNumber, now)
+                    dispatchChat(session)
+                }
+            }, 350)
+        } else if (!ReturnService.awaitingCallScreen()) {
             ReturnService.arm(null)
             blockedUntil = 0
         }
-        resumed = true
         fallSensors.foreground(true)
         if (lookupGrantPending) finishLookupPermission()
     }
 
     override fun onPause() {
+        activeLaunch?.onPause()
         voiceInput.finish(null)
         fallVoice.end()
         fallSensors.foreground(false)
@@ -274,8 +312,11 @@ class MainActivity : FlutterActivity() {
                     }
                     if (number == null || !Regex("[1-9][0-9]{5,14}").matches(number)) complete("invalid")
                     else if (!resumed || now < blockedUntil) complete("ignored")
-                    else if (call.method == "chat") complete(if (launchChat(number) != null) "opened" else chatFailure())
-                    else startVideo(number, args?.get("name") as? String, complete)
+                    else {
+                        cancelLaunch()
+                        if (call.method == "chat") complete(if (launchChat(number) != null) "opened" else chatFailure())
+                        else startVideo(number, args?.get("name") as? String, complete)
+                    }
                 }
                 else -> reply.notImplemented()
             }
@@ -367,18 +408,25 @@ class MainActivity : FlutterActivity() {
                     return@runOnUiThread
                 }
                 if (shortcut != null) {
+                    val names = listOfNotNull(shortcut.displayName, name)
+                        .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    val adaptive = bounces.preferChat(number, now, ReturnService.instance != null)
+                    val session = CallLaunchSession(++nextSessionId, shortcut.client, number, names, now, adaptive)
+                    activeLaunch = session
+                    if (adaptive) {
+                        complete(if (dispatchChat(session)) "opened" else chatFailure())
+                        return@runOnUiThread
+                    }
                     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(shortcut.uri, shortcut.mime)
                         .setPackage(shortcut.client)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     if (launch(intent)) {
-                        val names = listOfNotNull(shortcut.displayName, name)
-                            .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                        ReturnService.arm(shortcut.client, directVideo = true, number = number, expectedNames = names)
-                        Log.d("TapCallCall", "shortcut dispatched")
+                        ReturnService.armVideo(session)
                         complete("opened")
                         return@runOnUiThread
                     }
                 }
+                cancelLaunch()
                 complete(if (clientInstalled()) "manual" else "missing")
             }
         }
@@ -396,12 +444,13 @@ class MainActivity : FlutterActivity() {
                 scanned++
                 val identity = rows.getString(1)?.removeSuffix("@s.whatsapp.net") ?: continue
                 if (internationalDigits(identity) != number) continue
-                matched++
                 val client = rows.getString(2)
                 if (client !in clients || rows.getString(3) != "vnd.android.cursor.item/vnd.$client.video.call") continue
-                best = Shortcut(ContentUris.withAppendedId(Data.CONTENT_URI, rows.getLong(0)),
-                    client, rows.getString(3), rows.getString(4))
-                break
+                matched++
+                if (best == null) {
+                    best = Shortcut(ContentUris.withAppendedId(Data.CONTENT_URI, rows.getLong(0)),
+                        client, rows.getString(3), rows.getString(4))
+                }
             }
         }
         Log.d("TapCallCall", "shortcut found=${best != null} rows=$scanned numberMatches=$matched")
@@ -410,7 +459,7 @@ class MainActivity : FlutterActivity() {
 
     private fun launchChat(number: String, candidates: List<String> = clients): String? {
         for (client in candidates) {
-            for (link in listOf("https://wa.me/$number", "whatsapp://send?phone=$number")) {
+            for (link in listOf("whatsapp://send?phone=$number", "https://wa.me/$number")) {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(client)
                 if (launch(intent)) {
                     Log.d("TapCallCall", "chat dispatched client=$client scheme=${intent.scheme}")
@@ -445,6 +494,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        cancelLaunch()
         if (sosLocation.isInitialized()) sosLocation.value.close()
         locationReply?.success(false)
         locationReply = null
