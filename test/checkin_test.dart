@@ -119,7 +119,7 @@ void main() {
   });
 
   testWidgets(
-    'motion dismisses a prompt and slot one checks in on the tile and prompt',
+    'PIR stays disabled and slot one checks in on the tile and prompt',
     (t) async {
       final board = FakeBoard();
       final book = ContactBook();
@@ -138,14 +138,18 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.byType(CheckInPrompt), findsOneWidget);
-      board.onMotion!();
+      expect(board.onMotion, isNull);
+      expect(CheckInStore(prefs).lastActivitySource, ActivitySource.touch);
+      board.press(1);
       await t.pumpAndSettle();
       expect(find.byType(CheckInPrompt), findsNothing);
-      expect(CheckInStore(prefs).lastActivitySource, ActivitySource.motion);
-      expect(find.text('Tap to check in'), findsOneWidget);
+      expect(CheckInStore(prefs).lastActivitySource, ActivitySource.checkin);
+      expect(find.textContaining('Checked in ·'), findsOneWidget);
+      final count = CheckInStore(prefs).history.length;
       board.press(1);
       await t.pumpAndSettle();
       expect(find.textContaining('Checked in ·'), findsOneWidget);
+      expect(CheckInStore(prefs).history.length, count + 1);
       await t.tap(find.byTooltip('Settings'));
       await t.pumpAndSettle();
       expect(CheckInStore(prefs).lastActivitySource, ActivitySource.touch);

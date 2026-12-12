@@ -118,11 +118,8 @@ class _HomeState extends State<Home>
     WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
     board.onFall = (score) => falls?.reportStandVisionFall(score);
-    board.onMotion = () {
-      if (!mounted) return;
-      hardware('wake', null);
-      recordActivity(ActivitySource.motion);
-    };
+    // PIR is paused pending hardware validation. Ignore wake and activity.
+    board.onMotion = null;
     load();
   }
 
