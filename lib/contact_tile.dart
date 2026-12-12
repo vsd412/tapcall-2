@@ -14,6 +14,7 @@ extension HomeItemStyle on HomeItem {
     Person(:final name) => name,
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
+    UtilityItem(action: Utility.checkIn) => w.pick("I'm OK", '平安簽到', '平安签到'),
     UtilityItem(action: Utility.sos) => 'SOS',
   };
 
@@ -21,6 +22,10 @@ extension HomeItemStyle on HomeItem {
     UtilityItem(action: Utility.voiceAssistant) => (
       Icons.mic_none_rounded,
       const Color(0xff51488b),
+    ),
+    UtilityItem(action: Utility.checkIn) => (
+      Icons.favorite_outline_rounded,
+      const Color(0xff087565),
     ),
     Person() => (Icons.videocam_rounded, const Color(0xff087565)),
     UtilityItem(action: Utility.time) => (
@@ -68,17 +73,22 @@ class HomeActionTile extends StatelessWidget {
     required this.item,
     this.weatherReading,
     this.activeStatus,
+    this.lastCheckIn,
     required this.onTap,
   });
   final HomeItem item;
   final String? activeStatus;
   final String? weatherReading;
+  final DateTime? lastCheckIn;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final w = Words(context);
     final (icon, color) = item.badge;
+    final checked = lastCheckIn?.toLocal();
+    final today =
+        checked != null && DateUtils.isSameDay(checked, DateTime.now());
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(26),
       side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -168,6 +178,18 @@ class HomeActionTile extends StatelessWidget {
                                 else if (profile != null)
                                   Text(
                                     w.pick('AI Assistant', 'AI 助手', 'AI 助手'),
+                                  ),
+                                if (item case UtilityItem(
+                                  action: Utility.checkIn,
+                                ))
+                                  Text(
+                                    today
+                                        ? "${w.pick('Checked in', '今日已簽到', '今日已签到')} · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(checked), alwaysUse24HourFormat: true)}"
+                                        : w.pick(
+                                            'Tap to check in',
+                                            '點擊報平安',
+                                            '点击报平安',
+                                          ),
                                   ),
                                 if (item is Person) Text(w.video),
                                 if (item case UtilityItem(

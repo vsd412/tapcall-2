@@ -15,7 +15,8 @@ enum SettingsSection {
   weather(Icons.wb_sunny_outlined, 0xff96721c),
   feedbackEvents(Icons.tune_rounded, 0xff41729a),
   voiceAssistant(Icons.mic_none_rounded, 0xff51488b),
-  fall(Icons.sensors, 0xff13765e);
+  fall(Icons.sensors, 0xff13765e),
+  checkIn(Icons.favorite_outline_rounded, 0xff087565);
 
   const SettingsSection(this.icon, this.tint);
   final IconData icon;
@@ -31,6 +32,7 @@ enum SettingsSection {
     sos => w.pick('SOS Emergency', 'SOS 緊急呼叫', 'SOS 紧急呼叫'),
     permissions => w.pick('Permissions', '權限管理', '权限管理'),
     fall => w.pick('Fall Detection (Experimental)', '跌倒偵測（實驗）', '摔倒检测（实验）'),
+    checkIn => w.pick('Daily Check-In', '平安簽到與守護', '平安签到与守护'),
     weather => w.pick('Time & Weather', '時間與天氣', '时间与天气'),
   };
 }
@@ -46,7 +48,9 @@ class SettingsHub extends StatelessWidget {
     required this.connected,
     required this.sosName,
     required this.open,
+    required this.checkInStatus,
   });
+  final String checkInStatus;
   final int count;
   final bool connected;
   final String? sosName;
@@ -60,6 +64,7 @@ class SettingsHub extends StatelessWidget {
     String status(SettingsSection section) => switch (section) {
       SettingsSection.feedbackEvents => '',
       SettingsSection.voiceAssistant => w.pick('Experimental', '實驗功能', '实验功能'),
+      SettingsSection.checkIn => checkInStatus,
       SettingsSection.tiles => w.pick(
         count == 1 ? '1 button' : '$count buttons',
         '$count 個按鍵',
@@ -112,7 +117,18 @@ class SettingsHub extends StatelessWidget {
                   section.title(w),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: Text(status(section)),
+                subtitle: section == SettingsSection.checkIn
+                    ? Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Badge(
+                            label: Text(w.pick('Experimental', '實驗功能', '实验功能')),
+                          ),
+                          Text(status(section)),
+                        ],
+                      )
+                    : Text(status(section)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => open(section),
               ),

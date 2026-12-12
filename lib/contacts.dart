@@ -7,7 +7,7 @@ sealed class HomeItem {
   const HomeItem();
 }
 
-enum Utility { time, weather, sos, voiceAssistant }
+enum Utility { time, weather, sos, voiceAssistant, checkIn }
 
 final class UtilityItem extends HomeItem {
   const UtilityItem(this.action, {this.profileId});

@@ -15,6 +15,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
+import 'checkin.dart';
+import 'checkin_prompt.dart';
+import 'checkin_settings.dart';
 import 'sos_history.dart';
 import 'fall_monitor.dart';
 import 'fall_detection.dart';
@@ -113,7 +116,11 @@ class _HomeState extends State<Home>
     WidgetsBinding.instance.addObserver(this);
     board.onVolume = (v) => hardware('volume', v);
     board.onFall = (score) => falls?.reportStandVisionFall(score);
-    board.onMotion = () => hardware('wake', null);
+    board.onMotion = () {
+      if (!mounted) return;
+      hardware('wake', null);
+      recordActivity(ActivitySource.motion);
+    };
     load();
   }
 
@@ -139,6 +146,7 @@ class _HomeState extends State<Home>
     falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     warmTimer?.cancel();
+    guardianTimer?.cancel();
     handoff.dispose();
     retry?.cancel();
     board.close();
@@ -156,6 +164,11 @@ class _HomeState extends State<Home>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    guardianTimer?.cancel();
+    if (state == AppLifecycleState.resumed && items != null) {
+      unawaited(watchGuardian(guardian!.prune()));
+      tickGuardian();
+    }
     scheduleWarm();
     if (state == AppLifecycleState.resumed) {
       pollFall();
@@ -188,6 +201,129 @@ class _HomeState extends State<Home>
     } on MissingPluginException {
       return;
     }
+  }
+
+  CheckInStore? guardian;
+  Timer? guardianTimer;
+  MaterialPageRoute<void>? promptRoute;
+  bool get foreground =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  String guardianStatus(Words w) {
+    final g = guardian!;
+    if (!g.enabled) return w.pick('Off', '已關閉', '已关闭');
+    final at = g.lastActivityAt;
+    if (at == null) return w.pick('On', '已開啟', '已开启');
+    final m = DateTime.now().difference(at).inMinutes;
+    return w.pick(
+      'On · Last seen ${m}m ago',
+      '已開啟 · $m 分鐘前有活動',
+      '已开启 · $m 分钟前有活动',
+    );
+  }
+
+  void recordActivity(ActivitySource source) {
+    final g = guardian;
+    if (g == null) return;
+    if (source == ActivitySource.touch &&
+        g.lastActivitySource == source &&
+        g.promptAt == null &&
+        !g.alertSentForWindow &&
+        g.lastActivityAt != null &&
+        g.now().difference(g.lastActivityAt!).abs() <
+            const Duration(seconds: 2)) {
+      return;
+    }
+    final prompted = g.promptAt != null || promptRoute != null;
+    guardianChanged(g.activity(source));
+    if (source == ActivitySource.checkin ||
+        (prompted && source == ActivitySource.motion)) {
+      String confirm(Words w) => source == ActivitySource.motion
+          ? w.pick(
+              'Thank you! Movement detected.',
+              '收到，已感應到您的活動。',
+              '收到，已感应到您的活动。',
+            )
+          : w.pick(
+              'Thank you! Checked in for today.',
+              '收到，今天平安簽到成功！',
+              '收到，今天平安签到成功！',
+            );
+      speak(confirm(Words(context)), translate: confirm);
+    }
+  }
+
+  void guardianChanged(Future<void> write) {
+    unawaited(watchGuardian(write));
+    tickGuardian();
+  }
+
+  Future<void> watchGuardian(Future<void> work) async {
+    try {
+      await work;
+    } catch (_) {
+      if (mounted) notice(Words(context).error);
+    }
+  }
+
+  void promptSos() {
+    recordActivity(ActivitySource.touch);
+    sos();
+  }
+
+  Future<void> logGuardianSms(bool demo) async {
+    debugPrint('Check-in SMS simulated locally (practice=$demo). No SMS sent.');
+  }
+
+  void tickGuardian() {
+    guardianTimer?.cancel();
+    final g = guardian;
+    if (!mounted || g == null || !foreground) return;
+    if (finishFall != null) {
+      guardianTimer = Timer(const Duration(seconds: 1), tickGuardian);
+      return;
+    }
+    final now = g.now();
+    final due = g.deadline;
+    if (due != null && !due.isAfter(now) && (!working || g.promptAt != null)) {
+      unawaited(
+        watchGuardian(
+          g.promptAt == null ? g.startPrompt() : g.escalate(logGuardianSms),
+        ),
+      );
+    }
+    if (g.promptAt != null && promptRoute == null) {
+      final route = MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => CheckInPrompt(
+          ok: () => recordActivity(ActivitySource.checkin),
+          sos: promptSos,
+        ),
+      );
+      promptRoute = route;
+      Navigator.of(context).push(route);
+      speak(promptQuestion(Words(context)), translate: promptQuestion);
+    } else if (g.promptAt == null && promptRoute != null) {
+      Navigator.of(context).removeRoute(promptRoute!);
+      promptRoute = null;
+    }
+    setState(() {});
+    // Refresh the local day at midnight, even if the home screen stays open.
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    var next = midnight;
+    if (managing && g.enabled) {
+      next = now.add(const Duration(minutes: 1));
+    }
+    final deadline = g.deadline;
+    if (deadline != null && deadline.isBefore(next)) {
+      next = working && !deadline.isAfter(now)
+          ? now.add(const Duration(seconds: 1))
+          : deadline;
+    }
+    guardianTimer = Timer(next.difference(now), () {
+      unawaited(watchGuardian(g.prune()));
+      tickGuardian();
+    });
   }
 
   Timer? retry;
@@ -381,7 +517,9 @@ class _HomeState extends State<Home>
     final monitor = falls!;
     if (!mounted ||
         working ||
-        (!demo && ModalRoute.of(context)?.isCurrent != true) ||
+        (!demo &&
+            promptRoute?.isCurrent != true &&
+            ModalRoute.of(context)?.isCurrent != true) ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       deferredFall = (reading, demo);
       return;
@@ -483,6 +621,11 @@ class _HomeState extends State<Home>
       if (slot == 1 || slot == 253) finishFall!(slot == 253);
       return;
     }
+    if (mounted && connected && foreground && promptRoute?.isCurrent == true) {
+      if (slot == 1) recordActivity(ActivitySource.checkin);
+      if (slot == 253) promptSos();
+      return;
+    }
     if (!mounted ||
         !connected ||
         managing ||
@@ -507,6 +650,7 @@ class _HomeState extends State<Home>
   void changePage(int delta) {
     final next = page + delta;
     if (working || next < 0 || next >= pages) return;
+    recordActivity(ActivitySource.touch);
     setState(() => page = next);
     String announce(Words v) =>
         v.pick('Page ${next + 1}', '第 ${next + 1} 頁', '第 ${next + 1} 页');
@@ -529,6 +673,8 @@ class _HomeState extends State<Home>
       if (toggle) return;
     }
     switch (rows[index]) {
+      case UtilityItem(action: Utility.checkIn):
+        recordActivity(ActivitySource.checkin);
       case Person person:
         call(person);
       case UtilityItem(action: Utility.voiceAssistant, :final profileId):
@@ -550,8 +696,10 @@ class _HomeState extends State<Home>
           selected: findVoiceProfile(profileId),
         );
       case UtilityItem(action: Utility.time):
+        recordActivity(ActivitySource.touch);
         showTime();
       case UtilityItem(action: Utility.weather):
+        recordActivity(ActivitySource.touch);
         weather();
       case UtilityItem(action: Utility.sos):
         sos();
@@ -561,6 +709,8 @@ class _HomeState extends State<Home>
   Future<void> load() async {
     try {
       preferences.value = await SharedPreferences.getInstance();
+      guardian ??= CheckInStore(preferences.value!);
+      await guardian!.prune();
       await SosHistory(preferences.value!).prune();
       appearance.value++;
       final rows = await widget.book.read();
@@ -585,6 +735,7 @@ class _HomeState extends State<Home>
         if (preferences.value!.containsKey(FallHistory.key)) {
           await history.prune();
         }
+        tickGuardian();
       }
     } catch (_) {
       if (mounted) setState(() => loadFailed = true);
@@ -813,6 +964,7 @@ class _HomeState extends State<Home>
       return;
     }
     setState(() => working = true);
+    recordActivity(ActivitySource.call);
     final w = voiceWords(language ?? 'auto', '', Words(context));
     try {
       String announce(Words v) => v.pick(
@@ -892,6 +1044,7 @@ class _HomeState extends State<Home>
         return;
       }
     }
+    recordActivity(ActivitySource.touch);
     unawaited(recordSos(null));
     String unconfigured(Words w) => w.pick(
       'Choose an SOS contact in Settings.',
@@ -1422,6 +1575,7 @@ class _HomeState extends State<Home>
     final names = {for (final person in people) person.number: person.name};
     if (current == null) {
       return SettingsHub(
+        checkInStatus: guardianStatus(w),
         count: items!.length,
         connected: connected,
         sosName: names[preferences.value?.getString('sos')],
@@ -1432,6 +1586,15 @@ class _HomeState extends State<Home>
       return VoiceSettings(simulate: simulateVoiceCommand);
     }
     if (current == SettingsSection.fall) return FallSettings(monitor: falls!);
+    if (current == SettingsSection.checkIn) {
+      return CheckInSettings(
+        store: guardian!,
+        changed: guardianChanged,
+        simulate: () {
+          guardianChanged(guardian!.startPrompt(simulate: true));
+        },
+      );
+    }
     if (current == SettingsSection.permissions) return const PermissionsPage();
     if (current == SettingsSection.tiles) {
       return TileManager(
@@ -1655,6 +1818,7 @@ class _HomeState extends State<Home>
                         activeStatus: directTile == page * 3 + slot
                             ? directStatus
                             : null,
+                        lastCheckIn: guardian?.lastCheckIn,
                         weatherReading: weatherReading(),
                         onTap: working
                             ? null
@@ -1709,7 +1873,7 @@ class _HomeState extends State<Home>
     final w = Words(context);
     final p = preferences.value;
     final hold = p?.getInt('hold') ?? 2;
-    return PopScope(
+    final pageView = PopScope(
       canPop: !managing,
       onPopInvokedWithResult: (popped, result) {
         if (!popped && managing) back();
@@ -1793,6 +1957,7 @@ class _HomeState extends State<Home>
                         stopHandsFree();
                         ScaffoldMessenger.of(context).clearSnackBars();
                         setState(() => managing = true);
+                        tickGuardian();
                       },
                     ),
                   ],
@@ -1825,6 +1990,13 @@ class _HomeState extends State<Home>
                 ),
         ),
       ),
+    );
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: managing
+          ? null
+          : (_) => recordActivity(ActivitySource.touch),
+      child: pageView,
     );
   }
 }
