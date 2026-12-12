@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'care_alerts.dart';
 import 'checkin.dart';
 import 'words.dart';
 
@@ -8,135 +10,163 @@ class CheckInSettings extends StatelessWidget {
     required this.store,
     required this.changed,
     required this.simulate,
+    required this.recipients,
+    required this.status,
   });
   final CheckInStore store;
   final void Function(Future<void>) changed;
   final VoidCallback simulate;
+  final CareRecipients recipients;
+  final String? status;
 
   @override
   Widget build(BuildContext context) {
-    final w = Words(context);
+    final w = Words(context), p = w.pick;
     final l = MaterialLocalizations.of(context);
-    String stamp(DateTime date) {
-      final local = date.toLocal();
-      return '${l.formatShortDate(local)} · ${l.formatTimeOfDay(TimeOfDay.fromDateTime(local))}';
+    String stamp(DateTime d) =>
+        '${l.formatShortDate(d.toLocal())} · ${TimeOfDay.fromDateTime(d.toLocal()).format(context)}';
+    TimeOfDay time(int n) => TimeOfDay(hour: n ~/ 60, minute: n % 60);
+    Future<void> editTime([int? old]) async {
+      final v = await showTimePicker(
+        context: context,
+        initialTime: old == null ? TimeOfDay.now() : time(old),
+      );
+      if (v == null || !context.mounted) return;
+      final m = v.hour * 60 + v.minute;
+      if (store.times.contains(m)) return;
+      changed(store.setTimes([...store.times.where((t) => t != old), m]));
+    }
+
+    Future<void> editHours() async {
+      final key = GlobalKey<FormState>();
+      var hours = store.hours;
+      final value = await showDialog<int>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(p('Hours without check-in', '未簽到時數', '未签到小时数')),
+          content: Form(
+            key: key,
+            child: TextFormField(
+              initialValue: '$hours',
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(helperText: '1 – 8760'),
+              validator: (v) {
+                final n = int.tryParse(v ?? '') ?? 0;
+                if (n < 1 || n > 8760) return '1 – 8760';
+                hours = n;
+                return null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(w.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (key.currentState!.validate()) Navigator.pop(ctx, hours);
+              },
+              child: Text(w.save),
+            ),
+          ],
+        ),
+      );
+      if (value != null && context.mounted) changed(store.setHours(value));
     }
 
     final history = store.history;
-    final source = switch (store.lastActivitySource) {
-      ActivitySource.touch => w.pick('Touch', '觸碰', '触碰'),
-      ActivitySource.call => w.pick('Call', '通話', '通话'),
-      ActivitySource.motion => w.pick(
-        'Call Stand Motion',
-        '底座感應到移動',
-        '底座感应到移动',
-      ),
-      ActivitySource.checkin => w.pick('Manual Check-In', '手動簽到', '手动签到'),
-      null => '',
-    };
-    Widget selector(
-      String title,
-      List<int> values,
-      int current,
-      String unit,
-      Future<bool> Function(int) save,
-    ) => ListTile(
-      title: Text(title),
-      trailing: DropdownButton<int>(
-        value: current,
-        items: [
-          for (final v in values)
-            DropdownMenuItem(value: v, child: Text('$v$unit')),
-        ],
-        onChanged: (v) {
-          if (v != null) changed(save(v));
-        },
-      ),
-    );
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         SwitchListTile(
-          title: Text(w.pick('Monitor inactivity', '監測無活動時間', '监测无活动时间')),
+          title: Text(p('Daily check-in prompts', '每日平安簽到', '每日平安签到')),
+          subtitle: Text(
+            p(
+              '${store.times.length} per day',
+              '每天 ${store.times.length} 次',
+              '每天 ${store.times.length} 次',
+            ),
+          ),
           value: store.enabled,
           onChanged: (v) => changed(store.enable(v)),
         ),
-        selector(
-          w.pick('Inactivity threshold', '無活動時限', '无活动时限'),
-          CheckInStore.hours,
-          store.inactivityHours,
-          w.pick('h', '小時', '小时'),
-          store.setHours,
-        ),
-        selector(
-          w.pick('Wait after voice prompt', '語音提醒後等候時間', '语音提醒后等候时间'),
-          CheckInStore.minutes,
-          store.promptGraceMinutes,
-          w.pick('m', '分鐘', '分钟'),
-          store.setGrace,
-        ),
-        SwitchListTile(
-          title: Text(
-            w.pick(
-              'Log a simulated SMS on timeout',
-              '未回應時記錄模擬短訊',
-              '未回应时记录模拟短信',
-            ),
-          ),
-          value: store.notifySms,
-          onChanged: (v) => changed(store.setNotify(v)),
-        ),
         Card(
-          child: ListTile(
-            title: Text(w.pick('Last Activity', '最近活動', '最近活动')),
-            subtitle: Text(
-              store.lastActivityAt == null
-                  ? w.pick('No activity recorded', '暫無活動記錄', '暂无活动记录')
-                  : '${stamp(store.lastActivityAt!)} · $source',
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton(
-          onPressed: simulate,
-          child: Text(
-            w.pick('Simulate Inactivity Prompt', '模擬無活動提醒', '模拟无活动提醒'),
-          ),
-        ),
-        Text(
-          w.pick(
-            'Monitoring runs in the foreground only. No SMS will be sent.',
-            '僅在前景監測，不會發送短訊。',
-            '仅在前台监测，不会发送短信。',
+          child: Column(
+            children: [
+              for (final m in store.times)
+                ListTile(
+                  leading: const Icon(Icons.schedule),
+                  title: Text(time(m).format(context)),
+                  onTap: () => editTime(m),
+                  trailing: store.times.length == 1
+                      ? const Icon(Icons.edit_outlined)
+                      : IconButton(
+                          tooltip: p('Remove time', '移除時間', '移除时间'),
+                          icon: const Icon(Icons.remove_circle_outline),
+                          onPressed: () => changed(
+                            store.setTimes(store.times.where((t) => t != m)),
+                          ),
+                        ),
+                ),
+              TextButton.icon(
+                onPressed: () => editTime(),
+                icon: const Icon(Icons.add),
+                label: Text(p('Add time', '新增時間', '添加时间')),
+              ),
+            ],
           ),
         ),
         ListTile(
-          title: Text(w.pick('30-day History', '最近 30 天記錄', '最近 30 天记录')),
+          title: Text(p('Alert after', '未簽到告警時限', '未签到告警时限')),
+          subtitle: Text(
+            p(
+              'Only a confirmed check-in resets the timer.',
+              '只有確認平安才會重新計時。',
+              '只有确认平安才会重新计时。',
+            ),
+          ),
+          trailing: Text(
+            p('${store.hours} h', '${store.hours} 小時', '${store.hours} 小时'),
+          ),
+          onTap: editHours,
+        ),
+        if (store.lastCheckIn case final d?)
+          ListTile(
+            title: Text(p('Last check-in', '上次簽到', '上次签到')),
+            subtitle: Text(stamp(d)),
+          ),
+        if (store.timeoutAt case final due?)
+          ListTile(
+            title: Text(p('SMS deadline', '短訊告警時間', '短信告警时间')),
+            subtitle: Text(stamp(due)),
+          ),
+        recipients,
+        if (status != null) Text(status!),
+        OutlinedButton(
+          onPressed: simulate,
+          child: Text(p('Preview prompt', '預覽簽到提醒', '预览签到提醒')),
+        ),
+        ListTile(
+          title: Text(p('30-day History', '最近 30 天記錄', '最近 30 天记录')),
           trailing: TextButton(
             onPressed: history.isEmpty
                 ? null
                 : () => changed(store.clearHistory()),
-            child: Text(w.pick('Clear', '清除', '清除')),
+            child: Text(p('Clear', '清除', '清除')),
           ),
         ),
-        if (history.isEmpty)
-          ListTile(title: Text(w.pick('No entries yet', '暫無記錄', '暂无记录'))),
-        for (final entry in history)
+        for (final e in history)
           ListTile(
-            title: Text(switch (entry.event) {
-              CheckInEvent.checkin => w.pick('Checked in', '平安簽到', '平安签到'),
-              CheckInEvent.prompt => w.pick(
-                'Inactivity prompt',
-                '無活動提醒',
-                '无活动提醒',
-              ),
-              CheckInEvent.inactivityAlert => w.pick(
-                'Inactivity alert',
-                '無活動通知',
-                '无活动通知',
-              ),
+            title: Text(switch (e.event) {
+              CheckInEvent.checkin => p('Checked in', '平安簽到', '平安签到'),
+              CheckInEvent.prompt => p('Scheduled prompt', '定時提醒', '定时提醒'),
+              CheckInEvent.timeout => p('Check-in overdue', '簽到逾時', '签到超时'),
             }),
-            subtitle: Text(stamp(entry.at)),
+            subtitle: Text(stamp(e.at)),
           ),
       ],
     );

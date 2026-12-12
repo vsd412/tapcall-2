@@ -283,6 +283,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "warmSosLocation" -> if (resumed) sosLocation.value.request(reply, warm = true) else reply.success(null)
                 "sosLocation" -> sosLocation.value.request(reply, cacheOnly = call.argument<Boolean>("cacheOnly") == true)
+                "scheduleCareTimeout" -> CareAlarm.sync(applicationContext, call.arguments as Map<*, *>) { reply.success(it) }
+                "sendCareNotice" -> CareAlarm.send(applicationContext,
+                    call.argument<List<String>>("numbers").orEmpty(), call.argument<String>("message").orEmpty(),
+                    call.argument<Boolean>("live") == true) { reply.success(it) }
                 "sendSosSms" -> {
                     SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty()) { submitted ->
                         if (submitted) reply.success(null) else reply.error("sms_failed", "SMS submission failed", null)

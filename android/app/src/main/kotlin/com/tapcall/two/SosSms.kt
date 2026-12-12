@@ -19,9 +19,9 @@ import java.util.concurrent.Executors
 class SosSms : BroadcastReceiver() {
     companion object {
         private val worker = Executors.newSingleThreadExecutor()
-        private fun state(context: Context) = context.getSharedPreferences("sos-sms", Context.MODE_PRIVATE)
-        fun status(context: Context, id: String? = null): String? {
-            val record = state(context)
+        private fun state(context: Context, care: Boolean = false) = context.getSharedPreferences(if (care) "care-sms" else "sos-sms", Context.MODE_PRIVATE)
+        fun status(context: Context, id: String? = null, care: Boolean = false): String? {
+            val record = state(context, care)
             val latest = record.getString("id", null)
             return record.getString("status/${id ?: latest}", null)
                 ?: if (id == null || id == latest) record.getString("status", "") else null
@@ -30,21 +30,21 @@ class SosSms : BroadcastReceiver() {
         fun permitted(context: Context) =
             context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
 
-        fun submit(context: Context, number: String, message: String, complete: (Boolean) -> Unit) {
+        fun submit(context: Context, number: String, message: String, care: Boolean = false, complete: (Boolean) -> Unit) {
             val id = UUID.randomUUID().toString()
             val main = Handler(context.mainLooper)
-            val record = state(context)
+            val record = state(context, care)
             val edit = record.edit()
             val previous = record.getString("id", null)
             if (previous != null && !record.contains("status/$previous")) {
-                edit.putString("status/$previous", status(context))
+                edit.putString("status/$previous", status(context, care = care))
                 if (!record.contains("parts/$previous") && record.getString("progressId", null) == previous) {
                     edit.putStringSet("parts/$previous", record.getStringSet("parts", emptySet()))
                 }
             }
             val history = record.getString("history", previous).orEmpty().split(',').filter { it.isNotEmpty() } + id
             for (expired in history.dropLast(10)) {
-                if (status(context, expired) == "pending") Log.d("TapCallSms", "expired pending submission")
+                if (status(context, expired, care) == "pending") Log.d("TapCallSms", "expired pending submission")
                 edit.remove("status/$expired").remove("parts/$expired")
             }
             edit.putString("history", history.takeLast(10).joinToString(","))
@@ -62,7 +62,7 @@ class SosSms : BroadcastReceiver() {
                     val callbacks = ArrayList(parts.indices.map { index ->
                         val intent = Intent(context, SosSms::class.java)
                             .setData(Uri.parse("tapcall://sms/$id/$index"))
-                            .putExtra("id", id).putExtra("parts", parts.size)
+                            .putExtra("care", care).putExtra("id", id).putExtra("parts", parts.size)
                         PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT)
                     })
                     if (parts.size == 1) manager.sendTextMessage("+$number", null, parts.first(), callbacks.first(), null)
@@ -83,11 +83,12 @@ class SosSms : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
+        val care = intent.getBooleanExtra("care", false)
         if (resultCode != Activity.RESULT_OK) {
             Log.d("TapCallSms", "carrier rejected submission code=$resultCode")
         }
-        val record = state(context)
-        if (status(context, id) != "pending") return
+        val record = state(context, care)
+        if (status(context, id, care) != "pending") return
         val count = intent.getIntExtra("parts", 1)
         val index = intent.data?.lastPathSegment ?: return
         val received = record.getStringSet("parts/$id", null) ?: if (record.getString("progressId", null) == id) record.getStringSet("parts", emptySet()).orEmpty() else emptySet()

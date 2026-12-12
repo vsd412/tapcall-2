@@ -10,12 +10,14 @@ class TileManager extends StatelessWidget {
   const TileManager({
     super.key,
     required this.items,
+    this.medications,
     required this.busy,
     required this.edit,
     required this.remove,
     required this.save,
   });
   final List<HomeItem> items;
+  final VoidCallback? medications;
   final bool busy;
   final void Function([int?]) edit;
   final ValueChanged<int> remove;
@@ -113,6 +115,12 @@ class TileManager extends StatelessWidget {
                 label: Text(w.pick('Add utility', '新增工具', '添加工具')),
               ),
             ),
+            if (medications != null)
+              ActionChip(
+                avatar: const Icon(Icons.medication_outlined, size: 18),
+                label: Text(w.pick('Medication cards', '服藥卡片', '用药卡片')),
+                onPressed: busy ? null : medications,
+              ),
           ],
         ),
       ),

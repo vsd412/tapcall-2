@@ -16,6 +16,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'caregiver.dart';
 import 'medication_alert.dart';
+import 'care_alerts.dart';
+import 'medication_card.dart';
 import 'medications.dart';
 import 'medication_settings.dart';
 import 'checkin.dart';
@@ -172,6 +174,7 @@ class _HomeState extends State<Home>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     guardianTimer?.cancel();
     if (state == AppLifecycleState.resumed && items != null) {
+      guardianPlan = null;
       unawaited(watchGuardian(guardian!.prune()));
       tickGuardian();
     }
@@ -218,51 +221,102 @@ class _HomeState extends State<Home>
 
   String guardianStatus(Words w) {
     final g = guardian!;
-    if (!g.enabled) return w.pick('Off', '已關閉', '已关闭');
-    final at = g.lastActivityAt;
-    if (at == null) return w.pick('On', '已開啟', '已开启');
-    final m = DateTime.now().difference(at).inMinutes;
-    return w.pick(
-      'On · Last seen ${m}m ago',
-      '已開啟 · $m 分鐘前有活動',
-      '已开启 · $m 分钟前有活动',
-    );
+    return g.enabled
+        ? w.pick(
+            '${g.times.length} daily · ${g.hours} h',
+            '每天 ${g.times.length} 次 · ${g.hours} 小時',
+            '每天 ${g.times.length} 次 · ${g.hours} 小时',
+          )
+        : w.pick('Off', '已關閉', '已关闭');
   }
 
-  void recordActivity(ActivitySource source) {
-    final g = guardian;
-    if (g == null) return;
-    if (source == ActivitySource.touch &&
-        g.lastActivitySource == source &&
-        g.promptAt == null &&
-        !g.alertSentForWindow &&
-        g.lastActivityAt != null &&
-        g.now().difference(g.lastActivityAt!).abs() <
-            const Duration(seconds: 2)) {
-      return;
+  CareAlerts alerts(String key) => CareAlerts(preferences.value!, key, {
+    for (final p in people) p.number: p.name,
+  });
+  String? guardianResult, medicationResult;
+  Object? guardianPlan;
+  final medicationListKey = GlobalKey();
+  final medicationSlotKeys = List.generate(3, (_) => GlobalKey());
+  bool visibleMedicationSlot(int i) {
+    final panel = medicationListKey.currentContext?.findRenderObject();
+    final card = medicationSlotKeys[i].currentContext?.findRenderObject();
+    if (panel is! RenderBox ||
+        card is! RenderBox ||
+        !card.hasSize ||
+        !panel.hasSize) {
+      return false;
     }
-    final prompted = g.promptAt != null || promptRoute != null;
-    guardianChanged(g.activity(source));
-    if (source == ActivitySource.checkin ||
-        (prompted && source == ActivitySource.motion)) {
-      String confirm(Words w) => source == ActivitySource.motion
-          ? w.pick(
-              'Thank you! Movement detected.',
-              '收到，已感應到您的活動。',
-              '收到，已感应到您的活动。',
-            )
-          : w.pick(
-              'Thank you! Checked in for today.',
-              '收到，今天平安簽到成功！',
-              '收到，今天平安签到成功！',
-            );
-      speak(confirm(Words(context)), translate: confirm);
+    final center = card.localToGlobal(
+      card.size.center(Offset.zero),
+      ancestor: panel,
+    );
+    return (Offset.zero & panel.size).contains(center);
+  }
+
+  String? alertStatus(Words w, String? value) => switch (value) {
+    'simulated' => w.pick(
+      'Last alert simulated. No SMS sent.',
+      '上次為模擬，未發送短訊。',
+      '上次为模拟，未发送短信。',
+    ),
+    'submitted' => w.pick(
+      'SMS submitted. Delivery unconfirmed.',
+      '已提交短訊，尚未確認送達。',
+      '已提交短信，尚未确认送达。',
+    ),
+    'failed' || 'partial' => w.pick(
+      'Some alerts failed. Check SIM and permissions.',
+      '部分通知失敗，請檢查 SIM 卡和權限。',
+      '部分通知失败，请检查 SIM 卡和权限。',
+    ),
+    _ => null,
+  };
+
+  Future<void> syncGuardian() async {
+    final g = guardian!;
+    final w = Words(context), h = g.hours;
+    final targets = alerts('checkin');
+    final plan = (
+      g.baseline,
+      g.timeoutAt,
+      g.alertSentForWindow,
+      w.locale,
+      targets.numbers.join(','),
+      targets.live,
+    );
+    if (plan == guardianPlan) return;
+    guardianPlan = plan;
+    final status = await targets.dispatch(
+      w.pick(
+        'No safety check-in for $h hours. Please check in.',
+        '已有 $h 小時未確認平安，請聯絡問候。',
+        '已有 $h 小时未确认平安，请联系问候。',
+      ),
+      deadline: g.timeoutAt,
+      baseline: g.baseline,
+    );
+    if (guardianPlan != plan) return;
+    if (status == 'failed') guardianPlan = null;
+    if (mounted && status != guardianResult) {
+      setState(() => guardianResult = status);
     }
   }
 
   void guardianChanged(Future<void> write) {
     unawaited(watchGuardian(write));
     tickGuardian();
+  }
+
+  void respondGuardian(bool ok) {
+    final g = guardian!;
+    if (g.promptAt == null) return;
+    final confirm = ok && !g.simulated;
+    guardianChanged(g.respond(ok));
+    if (confirm) {
+      String thanks(Words w) =>
+          w.pick('Thank you. Checked in.', '謝謝，已確認平安。', '谢谢，已确认平安。');
+      speak(thanks(Words(context)), translate: thanks);
+    }
   }
 
   Future<void> watchGuardian(Future<void> work) async {
@@ -274,63 +328,54 @@ class _HomeState extends State<Home>
   }
 
   void promptSos() {
-    recordActivity(ActivitySource.touch);
+    if (guardian?.simulated == true) return;
+    respondGuardian(false);
     sos();
-  }
-
-  Future<void> logGuardianSms(bool demo) async {
-    debugPrint('Check-in SMS simulated locally (practice=$demo). No SMS sent.');
   }
 
   void tickGuardian() {
     guardianTimer?.cancel();
     final g = guardian;
     if (!mounted || g == null || !foreground) return;
-    if (finishFall != null) {
-      guardianTimer = Timer(const Duration(seconds: 1), tickGuardian);
-      return;
-    }
     final now = g.now();
-    final due = g.deadline;
-    if (due != null && !due.isAfter(now) && (!working || g.promptAt != null)) {
-      unawaited(
-        watchGuardian(
-          g.promptAt == null ? g.startPrompt() : g.escalate(logGuardianSms),
-        ),
-      );
+    unawaited(watchGuardian(g.tick()));
+    unawaited(watchGuardian(syncGuardian()));
+    if (g.promptAt == null && promptRoute != null) {
+      Navigator.of(context).removeRoute(promptRoute!);
+      promptRoute = null;
     }
-    if (g.promptAt != null && promptRoute == null) {
+    final waiting = g.promptAt != null && promptRoute == null;
+    final blocked =
+        working ||
+        finishFall != null ||
+        activeAlert != null ||
+        ModalRoute.of(context)?.isCurrent != true;
+    if (waiting && !blocked) {
       final route = MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => CheckInPrompt(
-          ok: () => recordActivity(ActivitySource.checkin),
+          preview: g.simulated,
+          ok: () => respondGuardian(true),
+          later: () => respondGuardian(false),
           sos: promptSos,
         ),
       );
       promptRoute = route;
       Navigator.of(context).push(route);
       speak(promptQuestion(Words(context)), translate: promptQuestion);
-    } else if (g.promptAt == null && promptRoute != null) {
-      Navigator.of(context).removeRoute(promptRoute!);
-      promptRoute = null;
     }
     setState(() {});
-    // Refresh the local day at midnight, even if the home screen stays open.
-    final midnight = DateTime(now.year, now.month, now.day + 1);
-    var next = midnight;
-    if (managing && g.enabled) {
-      next = now.add(const Duration(minutes: 1));
+    var next = DateTime(now.year, now.month, now.day + 1);
+    for (final date in [g.nextPrompt, if (!g.alertSentForWindow) g.timeoutAt]) {
+      if (date != null && date.isBefore(next)) next = date;
     }
-    final deadline = g.deadline;
-    if (deadline != null && deadline.isBefore(next)) {
-      next = working && !deadline.isAfter(now)
-          ? now.add(const Duration(seconds: 1))
-          : deadline;
-    }
-    guardianTimer = Timer(next.difference(now), () {
-      unawaited(watchGuardian(g.prune()));
-      tickGuardian();
-    });
+    guardianTimer = Timer(
+      waiting && blocked ? const Duration(seconds: 2) : next.difference(now),
+      () {
+        unawaited(watchGuardian(g.prune()));
+        tickGuardian();
+      },
+    );
   }
 
   Timer? retry;
@@ -647,7 +692,7 @@ class _HomeState extends State<Home>
       return;
     }
     if (mounted && connected && foreground && promptRoute?.isCurrent == true) {
-      if (slot == 1) recordActivity(ActivitySource.checkin);
+      if (slot == 1) respondGuardian(true);
       if (slot == 253) promptSos();
       return;
     }
@@ -680,12 +725,26 @@ class _HomeState extends State<Home>
     }
   }
 
-  int get pages => ((items?.length ?? 0) + 2) ~/ 3;
+  bool get dedicated => meds?.dedicated == true && meds!.home.isNotEmpty;
+  int get regularPages => ((items?.length ?? 0) + 2) ~/ 3;
+  int get pages => dedicated
+      ? regularPages + 1
+      : ((items?.length ?? 0) + (meds?.home.length ?? 0) + 2) ~/ 3;
+  bool get onMedicinePage => dedicated && page == regularPages;
+
+  Future<void> takeMedication(MedicationReminder r) async {
+    try {
+      if (await meds!.checkIn(r, CheckIn.taken, widget.now()) && mounted) {
+        await confirmTaken();
+      }
+    } catch (_) {
+      if (mounted) notice(Words(context).error);
+    }
+  }
 
   void changePage(int delta) {
     final next = page + delta;
     if (working || next < 0 || next >= pages) return;
-    recordActivity(ActivitySource.touch);
     setState(() => page = next);
     String announce(Words v) =>
         v.pick('Page ${next + 1}', '第 ${next + 1} 頁', '第 ${next + 1} 页');
@@ -698,7 +757,18 @@ class _HomeState extends State<Home>
 
   void activateTile(int index) {
     final rows = items;
-    if (working || rows == null || index >= rows.length) return;
+    if (working || rows == null) return;
+    if (index >= rows.length) {
+      if (dedicated && !onMedicinePage) return;
+      final i = index - (dedicated ? regularPages * 3 : rows.length);
+      final drugs = meds!.home;
+      if (i >= 0 &&
+          i < drugs.length &&
+          (!dedicated || (i < 3 && visibleMedicationSlot(i)))) {
+        unawaited(takeMedication(drugs[i]));
+      }
+      return;
+    }
     if (directTile != null) {
       final toggle =
           rows[index] is UtilityItem &&
@@ -708,8 +778,6 @@ class _HomeState extends State<Home>
       if (toggle) return;
     }
     switch (rows[index]) {
-      case UtilityItem(action: Utility.checkIn):
-        recordActivity(ActivitySource.checkin);
       case Person person:
         call(person);
       case UtilityItem(action: Utility.voiceAssistant, :final profileId):
@@ -731,14 +799,9 @@ class _HomeState extends State<Home>
           selected: findVoiceProfile(profileId),
         );
       case UtilityItem(action: Utility.time):
-        recordActivity(ActivitySource.touch);
         showTime();
       case UtilityItem(action: Utility.weather):
-        recordActivity(ActivitySource.touch);
         weather();
-      case UtilityItem(action: Utility.medications):
-        recordActivity(ActivitySource.touch);
-        showChecklist();
       case UtilityItem(action: Utility.sos):
         sos();
     }
@@ -752,7 +815,9 @@ class _HomeState extends State<Home>
 
   void refreshMedications() {
     if (!mounted) return;
-    setState(() {});
+    setState(() {
+      if (page >= pages) page = 0;
+    });
     if (meds!.reminders.any((r) => r.enabled) ||
         meds!.pendingSample(widget.now()) != null) {
       medicationTimer ??= Timer.periodic(
@@ -849,11 +914,15 @@ class _HomeState extends State<Home>
           builder: (_) => MedicationAlert(
             key: key,
             reminder: r,
+            live: !r.id.startsWith('sample-') && alerts('medication').live,
             respond: (status) async {
               final now = widget.now();
               if (!DateUtils.isSameDay(now, day)) return;
-              recordActivity(ActivitySource.touch);
-              await meds!.checkIn(r, status, now);
+              final saved = await meds!.checkIn(r, status, now);
+              if (!mounted || !saved) return;
+              if (status == CheckIn.skipped) {
+                unawaited(watchGuardian(notifySkipped(r)));
+              }
               if (mounted && medicationVisible && status == CheckIn.taken) {
                 await confirmTaken();
               }
@@ -874,61 +943,23 @@ class _HomeState extends State<Home>
     ),
   );
 
-  String get medicationProgress {
-    final now = widget.now();
-    final enabled =
-        meds?.reminders.where((r) => r.enabled) ?? const <MedicationReminder>[];
-    return '${enabled.where((r) => meds!.taken(r, now)).length} / ${enabled.length}';
-  }
-
-  void showChecklist() {
-    final store = meds!;
-    final now = widget.now();
-    final enabled = store.reminders.where((r) => r.enabled);
-    final remaining = enabled.where((r) => !store.taken(r, now)).toList()
-      ..sort((a, b) => store.dueAt(a, now).compareTo(store.dueAt(b, now)));
-    final next = remaining.firstOrNull;
-    final at = next == null
-        ? ''
-        : TimeOfDay.fromDateTime(store.dueAt(next, now)).format(context);
-    announceMedication(
-      (w) => enabled.isEmpty
-          ? w.pick('No reminders today.', '今天沒有提醒。', '今天没有提醒。')
-          : next == null
-          ? w.pick(
-              'All done for today. Thank you!',
-              '今天全部完成了，謝謝！',
-              '今天全部完成了，谢谢！',
-            )
-          : w.pick(
-              'Next reminder: ${next.name}, $at.',
-              '下一項提醒：${next.name}，$at。',
-              '下一项提醒：${next.name}，$at。',
-            ),
-    );
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MedicationChecklist(
-          store: store,
-          clock: widget.now,
-          onTaken: (r) async {
-            try {
-              recordActivity(ActivitySource.touch);
-              await store.checkIn(r, CheckIn.taken, widget.now());
-              if (mounted) await confirmTaken();
-            } catch (_) {
-              if (mounted) notice(Words(context).error);
-            }
-          },
-        ),
+  Future<void> notifySkipped(MedicationReminder r) async {
+    final w = Words(context);
+    final status = await alerts('medication').dispatch(
+      w.pick(
+        'Skipped medication: ${r.name} (${r.clock}). Please check in.',
+        '已跳過 ${r.clock} 的「${r.name}」，請聯絡問候。',
+        '已跳过 ${r.clock} 的“${r.name}”，请联系问候。',
       ),
+      practice: r.id.startsWith('sample-'),
     );
+    if (mounted) setState(() => medicationResult = status);
   }
 
   Future<void> load() async {
     try {
       preferences.value = await SharedPreferences.getInstance();
-      guardian ??= CheckInStore(preferences.value!);
+      guardian ??= CheckInStore(preferences.value!, now: widget.now);
       await guardian!.prune();
       await SosHistory(preferences.value!).prune();
       appearance.value++;
@@ -994,6 +1025,16 @@ class _HomeState extends State<Home>
           !next.whereType<Person>().any((person) => person.number == storedSos);
       // Clear the old target first so an interrupted save cannot revive it later.
       if (removedSos) await savePreference('sos', '');
+      for (final key in ['medication', 'checkin']) {
+        final a = alerts(key);
+        final kept = a.numbers
+            .where((n) => next.whereType<Person>().any((p) => p.number == n))
+            .toList();
+        if (kept.length != a.numbers.length) {
+          await a.select(kept);
+          if (mounted && key == 'checkin') await syncGuardian();
+        }
+      }
       await widget.book.write(next);
       if (mounted) {
         setState(() {
@@ -1187,7 +1228,6 @@ class _HomeState extends State<Home>
       return;
     }
     setState(() => working = true);
-    recordActivity(ActivitySource.call);
     final w = voiceWords(language ?? 'auto', '', Words(context));
     try {
       String announce(Words v) => v.pick(
@@ -1267,7 +1307,6 @@ class _HomeState extends State<Home>
         return;
       }
     }
-    recordActivity(ActivitySource.touch);
     unawaited(recordSos(null));
     String unconfigured(Words w) => w.pick(
       'Choose an SOS contact in Settings.',
@@ -1810,14 +1849,30 @@ class _HomeState extends State<Home>
     }
     if (current == SettingsSection.fall) return FallSettings(monitor: falls!);
     if (current == SettingsSection.medications) {
-      return MedicationSettings(store: meds!, simulate: showMedication);
+      return MedicationSettings(
+        store: meds!,
+        simulate: showMedication,
+        status: alertStatus(w, medicationResult),
+        recipients: CareRecipients(
+          alerts: alerts('medication'),
+          changed: () {
+            if (mounted) setState(() {});
+          },
+        ),
+      );
     }
     if (current == SettingsSection.checkIn) {
       return CheckInSettings(
+        recipients: CareRecipients(
+          alerts: alerts('checkin'),
+          changed: tickGuardian,
+        ),
+        status: alertStatus(w, guardianResult),
         store: guardian!,
         changed: guardianChanged,
         simulate: () {
-          guardianChanged(guardian!.startPrompt(simulate: true));
+          guardian!.practice();
+          tickGuardian();
         },
       );
     }
@@ -1825,6 +1880,8 @@ class _HomeState extends State<Home>
     if (current == SettingsSection.tiles) {
       return TileManager(
         items: items!,
+        medications: () =>
+            setState(() => section = SettingsSection.medications),
         busy: working,
         edit: edit,
         remove: remove,
@@ -2009,7 +2066,19 @@ class _HomeState extends State<Home>
       );
     }
     final l10n = MaterialLocalizations.of(context);
-    if (rows.isEmpty) {
+    final drugs = meds!.home;
+    Widget dose(int i, {int? slot}) {
+      final r = drugs[i];
+      return MedicationCard(
+        key: slot == null ? ValueKey(r.id) : medicationSlotKeys[slot - 1],
+        reminder: r,
+        state: meds!.completed(r, widget.now()),
+        tap: working ? null : () => takeMedication(r),
+        slot: slot,
+      );
+    }
+
+    if (rows.isEmpty && drugs.isEmpty) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
         child: Column(
@@ -2030,27 +2099,39 @@ class _HomeState extends State<Home>
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
       child: Column(
         children: [
-          for (var slot = 0; slot < 3; slot++) ...[
-            if (slot > 0) const SizedBox(height: 14),
+          if (onMedicinePage)
             Expanded(
-              child: SizedBox.expand(
-                child: page * 3 + slot < rows.length
-                    ? HomeActionTile(
-                        item: rows[page * 3 + slot],
-                        activeStatus: directTile == page * 3 + slot
-                            ? directStatus
-                            : null,
-                        medicationProgress: medicationProgress,
-                        lastCheckIn: guardian?.lastCheckIn,
-                        weatherReading: weatherReading(),
-                        onTap: working
-                            ? null
-                            : () => activateTile(page * 3 + slot),
-                      )
-                    : null,
+              child: ListView.separated(
+                key: medicationListKey,
+                itemCount: drugs.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (_, i) => dose(i, slot: i < 3 ? i + 1 : null),
               ),
-            ),
-          ],
+            )
+          else
+            for (var slot = 0; slot < 3; slot++) ...[
+              if (slot > 0) const SizedBox(height: 14),
+              Expanded(
+                child: SizedBox.expand(
+                  child: page * 3 + slot < rows.length
+                      ? HomeActionTile(
+                          item: rows[page * 3 + slot],
+                          activeStatus: directTile == page * 3 + slot
+                              ? directStatus
+                              : null,
+
+                          weatherReading: weatherReading(),
+                          onTap: working
+                              ? null
+                              : () => activateTile(page * 3 + slot),
+                        )
+                      : !dedicated &&
+                            page * 3 + slot - rows.length < drugs.length
+                      ? dose(page * 3 + slot - rows.length)
+                      : null,
+                ),
+              ),
+            ],
           if (pages > 1)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -2096,7 +2177,7 @@ class _HomeState extends State<Home>
     final w = Words(context);
     final p = preferences.value;
     final hold = p?.getInt('hold') ?? 2;
-    final pageView = PopScope(
+    return PopScope(
       canPop: !managing,
       onPopInvokedWithResult: (popped, result) {
         if (!popped && managing) back();
@@ -2216,13 +2297,6 @@ class _HomeState extends State<Home>
                 ),
         ),
       ),
-    );
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: managing
-          ? null
-          : (_) => recordActivity(ActivitySource.touch),
-      child: pageView,
     );
   }
 }

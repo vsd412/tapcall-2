@@ -145,7 +145,7 @@ void main() {
       );
       final board = FakeBoard(), calls = RecordingCalls(), speech = <String>[];
       final book = ContactBook();
-      await book.write([const UtilityItem(Utility.medications)]);
+
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(deviceTools, (call) async {
@@ -188,15 +188,12 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byType(BackButton));
       await t.pumpAndSettle();
-      expect(find.text('0 / 1'), findsOneWidget);
-      await t.tap(find.text('Medications'));
+      expect(find.text('Tap to mark taken'), findsOneWidget);
+      expect(find.text('00:00 · After breakfast'), findsOneWidget);
+      await t.tap(find.text('Breakfast pill'));
       await t.pumpAndSettle();
-      expect(speech.last, contains('Next reminder'));
-      await t.tap(find.text('Taken'));
-      await t.pumpAndSettle();
-      await t.tap(find.byType(BackButton));
-      await t.pumpAndSettle();
-      expect(find.text('1 / 1'), findsOneWidget);
+      expect(find.text('Taken'), findsOneWidget);
+      expect(Medications(prefs).history.first.id, 'pill');
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -260,10 +257,7 @@ void main() {
       });
       final prefs = await SharedPreferences.getInstance();
       final book = ContactBook();
-      await book.write([
-        const UtilityItem(Utility.medications),
-        const Person('Family', '85212345678'),
-      ]);
+      await book.write([const Person('Family', '85212345678')]);
       await Medications(prefs).save(pill);
       final methods = <String>[];
       final messenger =
@@ -293,16 +287,16 @@ void main() {
       expect(methods, isNot(contains('sendSosSms')));
       await t.tap(find.text('Remind me in 10 min'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Medications'));
+      await t.tap(find.byIcon(Icons.chevron_right));
       await t.pumpAndSettle();
-      await t.tap(find.text('Taken'));
+      await t.tap(find.text('Breakfast pill'));
       await t.pumpAndSettle();
       expect(Medications(prefs).taken(pill, now), isTrue);
-      expect(find.text('Taken'), findsNothing);
+      expect(find.text('Taken'), findsOneWidget);
       now = DateTime(2026, 11, 2, 0, 1);
       await t.pump(const Duration(seconds: 16));
       await t.pumpAndSettle();
-      expect(find.text('Taken'), findsOneWidget);
+      expect(find.text('Tap to mark taken'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     },
   );

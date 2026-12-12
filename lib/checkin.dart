@@ -1,13 +1,10 @@
 import 'dart:convert';
-
 import 'package:shared_preferences/shared_preferences.dart';
-
-enum ActivitySource { touch, call, motion, checkin }
 
 enum CheckInEvent {
   checkin('checkin'),
   prompt('prompt'),
-  inactivityAlert('inactivity_alert');
+  timeout('inactivity_alert');
 
   const CheckInEvent(this.key);
   final String key;
@@ -15,136 +12,153 @@ enum CheckInEvent {
 
 typedef CheckInEntry = ({DateTime at, CheckInEvent event});
 
-/// Each transition updates the preferences cache synchronously. The window and
-/// its log share one persisted snapshot so a restart cannot split a transition.
+/// Wall-clock prompts and elapsed time since confirmation are independent.
 class CheckInStore {
   CheckInStore(this.prefs, {this.now = DateTime.now}) {
-    if (enabled) startedAt = now();
     final raw = prefs.get(_key);
     if (raw is! String) return;
-    Map<String, dynamic> data;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! Map<String, dynamic>) return;
-      data = decoded;
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return;
+      DateTime? date(String key) =>
+          DateTime.tryParse('${data[key]}')?.toLocal();
+      lastCheckIn = date('lastCheckIn');
+      if (data['version'] == 2) {
+        startedAt = date('startedAt');
+        cursor = date('cursor');
+        promptAt = date('promptAt');
+        alertSentForWindow = data['alertSentForWindow'] == true;
+        if (data['times'] case final List rows) {
+          final valid =
+              rows
+                  .whereType<int>()
+                  .where((m) => m >= 0 && m < 1440)
+                  .toSet()
+                  .toList()
+                ..sort();
+          if (valid.isNotEmpty) times = valid;
+        }
+        if (data['hours'] case final int h when h >= 1 && h <= 8760) hours = h;
+        enabled = data['enabled'] == true && startedAt != null;
+      }
+      if (data['history'] case final List rows) {
+        for (final row in rows) {
+          if (row is! List || row.length != 2) continue;
+          final at = DateTime.tryParse('${row[0]}');
+          final event = CheckInEvent.values
+              .where((v) => v.key == row[1])
+              .firstOrNull;
+          if (at != null && event != null) {
+            _history.add((at: at.toLocal(), event: event));
+          }
+        }
+      }
     } on FormatException {
-      return;
-    }
-    DateTime? date(String key) => DateTime.tryParse('${data[key]}');
-    lastActivityAt = date('lastActivityAt');
-    lastCheckIn = date('lastCheckIn');
-    promptAt = date('promptAt');
-    startedAt = date('startedAt') ?? startedAt;
-    if (data['source'] != null) {
-      lastActivitySource = ActivitySource.values
-          .where((v) => v.name == data['source'])
-          .firstOrNull;
-    }
-    alertSentForWindow = data['alertSentForWindow'] == true;
-    simulated = data['simulated'] == true;
-    final rows = data['history'];
-    if (rows is! List) return;
-    for (final row in rows) {
-      if (row is! List || row.length != 2) continue;
-      final at = DateTime.tryParse('${row[0]}');
-      final event = CheckInEvent.values
-          .where((v) => v.key == row[1])
-          .firstOrNull;
-      if (at != null && event != null) _history.add((at: at, event: event));
+      // Invalid stored data must never arm a real alert.
     }
   }
 
   static const _key = 'checkin.window.v1';
-  static const hours = [6, 12, 18, 24];
-  static const minutes = [5, 15, 30];
   final SharedPreferences prefs;
   final DateTime Function() now;
-  DateTime? lastActivityAt, lastCheckIn, promptAt, startedAt;
-  ActivitySource? lastActivitySource;
-  bool alertSentForWindow = false, simulated = false;
+  DateTime? startedAt, lastCheckIn, promptAt, cursor;
+  bool enabled = false, alertSentForWindow = false, simulated = false;
+  int hours = 24;
+  List<int> times = [540];
   final _history = <CheckInEntry>[];
   List<CheckInEntry> get history => _history.reversed.toList();
-  bool get enabled => prefs.getBool('checkin.enabled') ?? false;
-  bool get notifySms => prefs.getBool('checkin.notifySms') ?? false;
-  int get inactivityHours => prefs.getInt('checkin.inactivityHours') ?? 12;
-  int get promptGraceMinutes =>
-      prefs.getInt('checkin.promptGraceMinutes') ?? 15;
 
-  Future<void> enable(bool value) async {
-    startedAt = now();
-    alertSentForWindow = false;
-    promptAt = null;
-    simulated = false;
-    await Future.wait([_save(), prefs.setBool('checkin.enabled', value)]);
+  DateTime? get baseline {
+    final start = startedAt;
+    if (!enabled || start == null) return null;
+    return lastCheckIn?.isAfter(start) == true ? lastCheckIn : start;
   }
 
-  Future<bool> setHours(int value) {
-    if (!hours.contains(value)) throw ArgumentError.value(value);
-    return prefs.setInt('checkin.inactivityHours', value);
-  }
+  DateTime? get timeoutAt => baseline?.add(Duration(hours: hours));
 
-  Future<bool> setGrace(int value) {
-    if (!minutes.contains(value)) throw ArgumentError.value(value);
-    return prefs.setInt('checkin.promptGraceMinutes', value);
-  }
-
-  Future<bool> setNotify(bool value) =>
-      prefs.setBool('checkin.notifySms', value);
-
-  DateTime? get deadline {
-    if (promptAt case final at?) {
-      return at.add(Duration(minutes: promptGraceMinutes));
+  DateTime? get nextPrompt {
+    final after = cursor ?? baseline;
+    if (!enabled || after == null) return null;
+    for (final day in [0, 1]) {
+      for (final m in times) {
+        final at = DateTime(
+          after.year,
+          after.month,
+          after.day + day,
+          m ~/ 60,
+          m % 60,
+        );
+        if (at.isAfter(after)) return at;
+      }
     }
-    if (!enabled || alertSentForWindow) return null;
-    final baseline =
-        startedAt != null &&
-            (lastActivityAt == null || startedAt!.isAfter(lastActivityAt!))
-        ? startedAt
-        : lastActivityAt;
-    return baseline?.add(Duration(hours: inactivityHours));
+    return null;
   }
 
-  Future<void> activity(ActivitySource source) {
-    final at = now();
-    lastActivityAt = at;
-    lastActivitySource = source;
+  Future<void> enable(bool value) {
+    enabled = value;
+    startedAt = cursor = now();
     alertSentForWindow = false;
-    simulated = false;
     promptAt = null;
-    if (source == ActivitySource.checkin) {
-      lastCheckIn = at;
-      _history.add((at: at, event: CheckInEvent.checkin));
+    simulated = false;
+    return _save();
+  }
+
+  Future<void> setTimes(Iterable<int> values) {
+    final list = values.toSet().toList()..sort();
+    if (list.isEmpty || list.first < 0 || list.last >= 1440) {
+      throw ArgumentError.value(values);
+    }
+    times = list;
+    cursor = now();
+    return _save();
+  }
+
+  Future<void> setHours(int value) {
+    if (value < 1 || value > 8760) throw ArgumentError.value(value);
+    hours = value;
+    return _save();
+  }
+
+  void practice() {
+    if (promptAt != null) return;
+    simulated = true;
+    promptAt = now();
+  }
+
+  Future<void> respond(bool confirmed) {
+    if (promptAt == null) return Future.value();
+    promptAt = null;
+    if (simulated) {
+      simulated = false;
+      return Future.value();
+    }
+    if (confirmed) {
+      lastCheckIn = cursor = now();
+      alertSentForWindow = false;
+      _history.add((at: lastCheckIn!, event: CheckInEvent.checkin));
     }
     return _save();
   }
 
-  Future<void> startPrompt({bool simulate = false}) async {
-    final due = deadline;
-    if (promptAt != null ||
-        (!simulate && (due == null || now().isBefore(due)))) {
-      return;
+  Future<void> tick() {
+    final at = now();
+    final next = nextPrompt;
+    final deadline = timeoutAt;
+    var changed = false;
+    if (deadline != null && !alertSentForWindow && !at.isBefore(deadline)) {
+      alertSentForWindow = true;
+      _history.add((at: deadline, event: CheckInEvent.timeout));
+      changed = true;
     }
-    simulated = simulate;
-    promptAt = now();
-    _history.add((at: promptAt!, event: CheckInEvent.prompt));
-    await _save();
-  }
-
-  Future<void> escalate(Future<void> Function(bool simulation) send) async {
-    if (promptAt == null || now().isBefore(deadline!)) return;
-    final demo = simulated;
-    promptAt = null;
-    simulated = false;
-    if (!demo && alertSentForWindow) {
-      await _save();
-      return;
+    if (next != null && !next.isAfter(at)) {
+      // Collapse missed slots into a single prompt on resume.
+      cursor = at;
+      simulated = false;
+      promptAt = at;
+      _history.add((at: at, event: CheckInEvent.prompt));
+      changed = true;
     }
-    if (!demo) alertSentForWindow = true;
-    _history.add((at: now(), event: CheckInEvent.inactivityAlert));
-    await _save();
-    if ((demo || enabled) && notifySms && (demo || alertSentForWindow)) {
-      await send(demo);
-    }
+    return changed ? _save() : Future.value();
   }
 
   Future<void> clearHistory() {
@@ -155,7 +169,7 @@ class CheckInStore {
   bool _prune() {
     final count = _history.length;
     final cutoff = now().subtract(const Duration(days: 30));
-    _history.removeWhere((entry) => entry.at.isBefore(cutoff));
+    _history.removeWhere((e) => e.at.isBefore(cutoff));
     return count != _history.length;
   }
 
@@ -168,12 +182,14 @@ class CheckInStore {
     final ok = await prefs.setString(
       _key,
       jsonEncode({
-        'lastActivityAt': lastActivityAt?.toUtc().toIso8601String(),
-        'source': lastActivitySource?.name,
+        'version': 2,
+        'enabled': enabled,
+        'hours': hours,
+        'times': times,
         'startedAt': startedAt?.toUtc().toIso8601String(),
+        'cursor': cursor?.toUtc().toIso8601String(),
         'lastCheckIn': lastCheckIn?.toUtc().toIso8601String(),
-        'promptAt': promptAt?.toUtc().toIso8601String(),
-        'simulated': simulated,
+        'promptAt': simulated ? null : promptAt?.toUtc().toIso8601String(),
         'alertSentForWindow': alertSentForWindow,
         'history': [
           for (final e in _history)

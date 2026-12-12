@@ -3,14 +3,19 @@ import 'ui_sheets.dart';
 import 'medication_alert.dart';
 import 'medications.dart';
 import 'words.dart';
+import 'care_alerts.dart';
 
 class MedicationSettings extends StatelessWidget {
   const MedicationSettings({
     super.key,
     required this.store,
     required this.simulate,
+    required this.recipients,
+    required this.status,
   });
   final Medications store;
+  final CareRecipients recipients;
+  final String? status;
   final ValueChanged<MedicationReminder> simulate;
 
   @override
@@ -54,6 +59,18 @@ class MedicationSettings extends StatelessWidget {
             onPressed: () => edit(),
             icon: const Icon(Icons.add),
             label: Text(pick('Add reminder', '新增提醒', '添加提醒')),
+          ),
+          SwitchListTile(
+            value: store.dedicated,
+            onChanged: (v) => run(() => store.setDedicated(v)),
+            title: Text(pick('Full medication page', '用藥專頁', '用药专页')),
+            subtitle: Text(
+              pick(
+                'Combine all three slots into one list. Turn off for individual home cards.',
+                '合併三個按鍵區顯示用藥清單，關閉後改用獨立卡片。',
+                '合并三个按键区显示用药清单，关闭后改用独立卡片。',
+              ),
+            ),
           ),
           for (final r in store.reminders)
             Card(
@@ -120,23 +137,28 @@ class MedicationSettings extends StatelessWidget {
               },
               child: Text(simulateLabel),
             ),
-          SwitchListTile(
-            title: Text(
-              pick(
-                'Log simulated SMS for missed check-ins',
-                '未確認服藥時記錄模擬短訊',
-                '未确认服药时记录模拟短信',
-              ),
-            ),
-            value: store.notifySms,
+          ListTile(
+            title: Text(pick('Skipped dose alerts', '跳過服藥通知', '跳过用药通知')),
             subtitle: Text(
               pick(
-                'Foreground only. No SMS will be sent.',
-                '僅在前景提醒，不會發送短訊。',
-                '仅在前台提醒，不会发送短信。',
+                'SMS includes the medication name and time. Practice never sends SMS.',
+                '短訊包含藥名和時間。模擬時不會發送。',
+                '短信包含药名和时间。模拟时不会发送。',
               ),
             ),
+          ),
+          recipients,
+          if (status != null) Text(status!),
+          SwitchListTile(
+            value: store.notifySms,
             onChanged: (v) => run(() => store.setSms(v)),
+            title: Text(
+              pick(
+                'Log missed check-ins locally',
+                '逾時未確認時記錄模擬短訊',
+                '超时未确认时记录模拟短信',
+              ),
+            ),
           ),
           const Divider(),
           ListTile(
@@ -180,6 +202,7 @@ class _EditorState extends State<_Editor> {
     super.dispose();
   }
 
+  late bool onHome = widget.reminder?.onHome ?? true;
   late int grace = widget.reminder?.missedAlertMinutes ?? 0;
   late TimeOfDay time = widget.reminder == null
       ? TimeOfDay.now()
@@ -204,7 +227,8 @@ class _EditorState extends State<_Editor> {
             initialValue: note,
             maxLength: 120,
             decoration: InputDecoration(
-              labelText: pick('Dosage note (optional)', '用量備註（選填）', '用量备注（选填）'),
+              labelText: pick('Dose per use', '每次用量／粒數', '每次用量／粒数'),
+              hintText: pick('e.g. 1 tablet', '例如每次 1 粒', '例如每次 1 粒'),
             ),
             onChanged: (v) => note = v,
           ),
@@ -218,6 +242,12 @@ class _EditorState extends State<_Editor> {
               );
               if (mounted && v != null) setState(() => time = v);
             },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: onHome,
+            onChanged: (v) => setState(() => onHome = v),
+            title: Text(pick('Show on home screen', '在主畫面顯示', '在首页显示')),
           ),
           DropdownButtonFormField<int>(
             initialValue: grace,
@@ -260,6 +290,7 @@ class _EditorState extends State<_Editor> {
                       minute: time.minute,
                       enabled: widget.reminder?.enabled ?? true,
                       dosageNote: note.trim(),
+                      onHome: onHome,
                       missedAlertMinutes: grace,
                     ),
                   ),

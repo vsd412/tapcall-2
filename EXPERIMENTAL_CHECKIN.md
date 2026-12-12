@@ -1,22 +1,19 @@
-# Daily Check-In & Inactivity Guardian
+# Scheduled safety check-ins
 
-TapCall records home-screen touches and call attempts. Each starts a fresh inactivity window. The optional **I'm OK** tile lets the resident explicitly check in and see today’s check-in time. The matching stand button does the same. Passive activity updates the last-seen time without marking a manual check-in.
+Open **Settings → Daily Check-In**. The feature starts off. Tap a time to edit it or use **Add time** for more daily prompts. The default is 09:00 local time. **Alert after** accepts a whole number of hours from 1 to 8760 and defaults to 24.
 
-## From inactivity to a local alert
+## Confirmation and timeout
 
-1. In **Settings → Daily Check-In**, turn on monitoring and choose an inactivity threshold (6, 12, 18, or 24 hours). Monitoring defaults to off and the threshold defaults to 12 hours.
-2. When the threshold expires, TapCall opens a full-screen prompt and speaks in the selected language if spoken feedback is enabled. **I'm OK** or stand button 1 dismisses it. **Call SOS** starts the existing SOS flow immediately.
-3. After 5, 15, or 30 minutes without a response (default 15), TapCall logs an inactivity alert. The optional SMS simulation writes a local debug log without contact details. No check-in SMS is sent. Further alerts wait for new activity.
-4. The settings page shows the latest activity source and time. The local 30-day history records manual check-ins, prompts and alerts. An alert entry records the timeout, regardless of SMS delivery.
+- The timer starts when monitoring is enabled. Each **I'm OK** response or Call Stand button 1 on a real prompt starts a fresh window.
+- **Close without checking in** leaves the deadline unchanged. SOS uses the existing emergency flow. Preview mode never confirms a real check-in.
+- Phone touches, calls, medication responses and motion cannot confirm safety. PIR input remains paused.
+- Prompt times and the timeout are independent. Pick a timeout longer than the largest gap between prompts to leave time to respond. Changing the timeout changes the deadline for the current window, so shortening it can trigger an immediate alert.
+- Prompts appear in the foreground. On resume, missed times collapse into one prompt. The app keeps 30 days of local history. Clearing history preserves the active window.
 
-## Demo
+## Caregiver SMS
 
-Open **Settings → Contacts & Home Buttons → Add utility → I'm OK** to place the tile. Tap it or press its stand button to hear confirmation and see today’s time.
+Add contacts in **Settings → Contacts & Home Buttons**. Expand **Caregivers** in Daily Check-In and select one or more contacts. Simulation is the default. Enable **Send real SMS** and grant SMS permission to use the phone's default SMS SIM. Changing the recipient list switches the feature back to simulation. Medication alerts have separate selections.
 
-Open **Settings → Daily Check-In → Simulate Inactivity Prompt** to skip the inactivity threshold. Try **I'm OK**, then repeat and press button 1 on the connected stand. For a timeout demo, choose **5m** and leave the prompt unanswered. SMS is off by default. A practice timeout does not suppress the next regular alert. The SOS button still initiates the normal emergency flow.
+Android schedules a wake-up alarm for the deadline and restores it after reboot. Power management can delay it. Force-stopping the app can prevent delivery until it runs again. Each window allows one submission attempt per selected number. A simulated or failed alert is never replayed automatically. A submitted message does not confirm delivery. SMS requires service and carrier charges may apply.
 
-## Operating limits
-
-Timers run while TapCall is in the foreground. On resume or relaunch, TapCall checks the saved timestamps. An overdue inactivity window opens a prompt with its full grace period. An already-issued prompt whose grace period expired can escalate immediately. Android WorkManager is a possible future background watchdog.
-
-PIR input is temporarily disabled. Movement does not wake the phone, reset inactivity, or dismiss a prompt. This experiment supplements personal check-ins and cannot establish a resident’s condition.
+The previous inactivity experiment's home tile and passive timers are retired. The new schedule must be enabled explicitly. Existing check-in history is retained.

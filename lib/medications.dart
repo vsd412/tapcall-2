@@ -10,12 +10,15 @@ class MedicationReminder {
     required this.hour,
     required this.minute,
     this.enabled = true,
+    this.onHome = true,
     this.dosageNote = '',
     this.missedAlertMinutes = 0,
   });
   final String id, name, dosageNote;
   final int hour, minute, missedAlertMinutes;
-  final bool enabled;
+  final bool enabled, onHome;
+  String get clock =>
+      "${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}";
 
   DateTime scheduled(DateTime day) =>
       DateTime(day.year, day.month, day.day, hour, minute);
@@ -28,6 +31,7 @@ class MedicationReminder {
     dosageNote: dosageNote,
     missedAlertMinutes: missedAlertMinutes,
     enabled: value,
+    onHome: onHome,
   );
 
   Map<String, dynamic> toJson() => {
@@ -36,6 +40,7 @@ class MedicationReminder {
     'hour': hour,
     'minute': minute,
     'enabled': enabled,
+    'onHome': onHome,
     'dosageNote': dosageNote,
     'missedAlertMinutes': missedAlertMinutes,
   };
@@ -47,12 +52,13 @@ class MedicationReminder {
         hour: j['hour'],
         minute: j['minute'],
         enabled: j['enabled'] ?? true,
+        onHome: j['onHome'] ?? true,
         dosageNote: j['dosageNote'] ?? '',
         missedAlertMinutes: j['missedAlertMinutes'] ?? 0,
       );
 }
 
-enum CheckIn { taken, snoozed, missed }
+enum CheckIn { taken, snoozed, missed, skipped }
 
 String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
@@ -101,6 +107,16 @@ class Medications extends ChangeNotifier {
   Iterable<MedicationEntry> get history =>
       _entries.reversed.where((e) => !e.hidden);
   bool get notifySms => prefs.getBool('medicationSms') == true;
+
+  bool get dedicated => prefs.getBool('medicationPage') ?? true;
+  Future<void> setDedicated(bool value) => _update(() async {
+    if (!await prefs.setBool('medicationPage', value)) {
+      throw StateError('Page save failed');
+    }
+    notifyListeners();
+  });
+  List<MedicationReminder> get home =>
+      _reminders.where((r) => r.enabled && r.onHome).toList();
 
   bool skippedInvalidData = false;
   List<T> _read<T>(String key, T Function(Map<String, dynamic>) decode) {
@@ -174,6 +190,11 @@ class Medications extends ChangeNotifier {
   bool taken(MedicationReminder r, DateTime date) =>
       _dose(r, date).any((e) => e.status == CheckIn.taken);
 
+  CheckIn? completed(MedicationReminder r, DateTime date) => _dose(r, date)
+      .where((e) => e.status == CheckIn.taken || e.status == CheckIn.skipped)
+      .lastOrNull
+      ?.status;
+
   DateTime dueAt(MedicationReminder r, DateTime date) {
     final snooze = _dose(
       r,
@@ -198,10 +219,13 @@ class Medications extends ChangeNotifier {
     );
   }
 
-  Iterable<MedicationReminder> due(DateTime now) => [
-    ..._reminders,
-    ?pendingSample(now),
-  ].where((r) => r.enabled && !taken(r, now) && !now.isBefore(dueAt(r, now)));
+  Iterable<MedicationReminder> due(DateTime now) =>
+      [..._reminders, ?pendingSample(now)].where(
+        (r) =>
+            r.enabled &&
+            completed(r, now) == null &&
+            !now.isBefore(dueAt(r, now)),
+      );
 
   Future<void> _storeEntries(List<MedicationEntry> next) async {
     await _write('medicationChecks.v1', next.map((e) => e.toJson()));
@@ -209,13 +233,14 @@ class Medications extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> checkIn(MedicationReminder r, CheckIn status, DateTime now) =>
+  Future<bool> checkIn(MedicationReminder r, CheckIn status, DateTime now) =>
       _update(() async {
-        if (taken(r, now)) return;
+        if (completed(r, now) != null) return false;
         await _storeEntries([
           ..._entries,
           MedicationEntry(r.id, r.name, _day(now), status, now),
         ]);
+        return true;
       });
 
   // Persist the missed marker before logging the optional local SMS simulation.

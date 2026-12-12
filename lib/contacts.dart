@@ -7,7 +7,7 @@ sealed class HomeItem {
   const HomeItem();
 }
 
-enum Utility { time, weather, sos, voiceAssistant, checkIn, medications }
+enum Utility { time, weather, sos, voiceAssistant }
 
 final class UtilityItem extends HomeItem {
   const UtilityItem(this.action, {this.profileId});
@@ -57,11 +57,16 @@ class ContactBook {
     final prefs = await SharedPreferences.getInstance();
     final rows = prefs.getStringList(_key);
     final legacy = rows == null ? prefs.getStringList('people.v1') : null;
+    var retired = false;
     final items = (rows ?? legacy ?? <String>[])
         .map<HomeItem?>((row) {
           try {
             final data = jsonDecode(row) as Map<String, dynamic>;
             final action = data['utility'] as String?;
+            if (action == 'checkIn' || action == 'medications') {
+              retired = true;
+              return null;
+            }
             if (action != null) {
               return UtilityItem(
                 Utility.values.byName(action),
@@ -84,6 +89,19 @@ class ContactBook {
         .whereType<HomeItem>()
         .toList();
     if (legacy != null) await write(items);
+    if (retired && rows != null) {
+      await prefs.setStringList(
+        _key,
+        rows.where((row) {
+          try {
+            final action = jsonDecode(row)['utility'];
+            return action != 'checkIn' && action != 'medications';
+          } catch (_) {
+            return true;
+          }
+        }).toList(),
+      );
+    }
     return items;
   }
 
