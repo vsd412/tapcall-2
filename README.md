@@ -6,7 +6,18 @@
 >
 > **Latest Android Installer:** Download [TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
 
-Contacts, photos and SOS history stay on the phone. The optional [family messaging experiment](cloud/README.md) pairs two phones over the internet. It shares message content and receipts, and stores device identifiers, pairing state and a notification language preference. A configured cloud project is required for remote delivery.
+Contacts, photos and SOS history stay on the phone.
+
+## Family messaging demo and remote rollout
+
+Use **Settings → Family & caregiver mode** on both phones. Keep the senior home on one and switch the other to the caregiver dashboard. Create a 10-minute invitation on the senior phone, enter it on the caregiver phone and compare the six digits before approving. Test with fictional messages. Read-aloud uses local speech. Only **I got it** confirms receipt.
+
+**For a short demonstration**, keep the free plan and run the [local test setup](cloud/README.md) on a computer. Keep both test apps in the foreground. The two-phone USB test covered pairing, ordered delivery, speech completion, restart recovery, offline confirmations and reconnection. The overdue check used an accelerated timer. System push and remote delivery have not been verified.
+
+**For a cable-free rehearsal**, connect the computer and both phones to the same trusted Wi-Fi. Pair each phone with the computer using [wireless debugging](https://developer.android.com/tools/adb#wireless), then use the wireless device IDs for the same port forwarding steps. Shared Wi-Fi alone does not connect the apps. Keep the computer awake and the emulators running. Rehearse before the event and keep USB cables available. Never expose the emulator ports to the venue network.
+
+**For future use across networks**, register the Android app as `com.tapcall`, enable anonymous authentication and keep the default database private. The client and functions target Hong Kong (`asia-east2`). After approving usage-based billing and setting budget alerts, deploy the [access rules and functions](cloud/README.md), enable push delivery and rebuild without the test flag. Verify pairing, revocation, offline recovery, locked-screen delivery and overdue alerts on separate networks. The cloud service stores message text, receipts, pairing records, device identifiers and notification language. Review retention, deletion, access controls and abuse limits before using personal data. Local SOS remains independent of this service.
+
 
 ---
 
@@ -193,6 +204,7 @@ Open the `firmware/` folder in VS Code with the **PlatformIO IDE** extension, co
 | Fall detection (experimental) | Carried phone motion monitoring and Call Stand vision | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
 | Medication reminders | Scrollable medication list on page 0, one-tap logging and optional caregiver SMS on skip | [Guide](EXPERIMENTAL_MEDICATION.md) |
 | Scheduled check-ins | Confirm with **I'm OK** or use **Call SOS** for help. Only confirmation resets the alert timer. | [Guide](EXPERIMENTAL_CHECKIN.md) |
+| Family messaging | Senior and caregiver roles, queued messages, local read-aloud and confirmation receipts | [Demo and deployment](cloud/README.md) |
 | Check-in greetings | Time and weather greetings after confirmation, with optional LLM personalization | [Guide](EXPERIMENTAL_MORNING_BRIEFING.md) |
 
 **Settings → Voice Assistant → Show response subtitles** controls captions for replies, greetings, time and weather. Long captions scroll and stay on screen until two seconds after speech ends. Page changes have no captions.
@@ -205,7 +217,6 @@ The original [morning briefing experiment](https://github.com/vsd412/tapcall-2/t
 | --- | --- | --- |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (check-in, ring phone, opt-in SOS) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
-| [`experimental/caregiver-companion-mode`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-companion-mode) | In-app Senior / Caregiver role switch + Demo Preview | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-companion-mode/EXPERIMENTAL_COMPANION_MODE.md) |
 | [`experimental/photo-memory-frame`](https://github.com/vsd412/tapcall-2/tree/experimental/photo-memory-frame) | Standby family photo frame + giant clock & weather | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/photo-memory-frame/EXPERIMENTAL_PHOTO_FRAME.md) |
 | [`experimental/family-voice-notes`](https://github.com/vsd412/tapcall-2/tree/experimental/family-voice-notes) | Family messages with big unread popup & TTS playback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/family-voice-notes/EXPERIMENTAL_VOICE_NOTES.md) |
 | [`experimental/code-audit-report`](https://github.com/vsd412/tapcall-2/tree/experimental/code-audit-report) | Engineering code audit & SOS GPS diagnosis report | [Report](https://github.com/vsd412/tapcall-2/blob/experimental/code-audit-report/AUDIT_REPORT.md) |
