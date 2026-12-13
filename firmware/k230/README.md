@@ -22,7 +22,7 @@ The simulator exits with a failure status for a missed or unexpected event. Sele
 
 The camera letterboxes a 640 by 480 frame for the 320 by 320 pose model. The pure-Python detector consumes COCO joints in original image pixels. Each call to `PoseFallDetector.update(persons, timestamp_s)` requires increasing seconds. Supply a list of skeletons or dictionaries containing `keypoints` and an optional `bbox`. The detector measures its own box around visible joints. It returns frame status, visible tracks with input indices and metrics, and at most one queued UART event.
 
-The algorithm combines rapid descent, shape change, and limited subsequent motion. This follows temporal cues studied by [Rougier and Meunier](https://www.cse.psu.edu/~rtc12/CSE586/papers/ProcrustesFallDetect.pdf). The thresholds here are engineering defaults for a fixed camera. A valid torso and five confident joints admit a detection. Four nearest-centroid tracks retain independent histories for up to 1.5 seconds. Upright observations smooth the reference height. Torso length supplies an initial estimate when feet are missing.
+The algorithm combines rapid descent, shape change, and limited subsequent motion. This follows temporal cues studied by [Rougier and Meunier](https://www.cse.psu.edu/~rtc12/CSE586/papers/ProcrustesFallDetect.pdf). The thresholds here are engineering defaults for a fixed camera. A valid torso and five confident joints admit a detection. Four nearest-centroid tracks retain independent histories for up to 2.5 seconds. Upright observations smooth the reference height. Torso length supplies an initial estimate when feet are missing.
 
 Adjust a `FallConfig` instance and pass it to `PoseFallDetector(config)`.
 
@@ -32,8 +32,27 @@ Adjust a `FallConfig` instance and pass it to `PoseFallDetector(config)`.
 | window_sec / descent_window_sec | 0.50 s / 1.80 s | Short window measures stillness; longer window retains rapid descent across delayed floor settling. |
 | min_velocity / min_drop | 0.46 heights/s / 0.16 heights | Rapid downward descent trigger (with 3-frame median smoothing). |
 | min_ang_vel / min_angle_delta | 65 deg/s / 35 deg | Rapid torso tilt trigger for diagonal or camera-facing falls. |
-| confirm_sec | 1.8 s | Required duration of collapsed posture. Recovery cancels the candidate. |
+| confirm_sec | 1.8 s | Standard confirmation with limited joint motion. Recovery cancels the candidate. |
+| min_velocity_ang | 0.35 heights/s | Minimum descent speed for the tilt trigger. |
+| gap_sec | 0.55 s | Preserve a candidate through brief pose loss. Longer gaps clear descent history. |
+| strong_velocity / strong_drop | 0.80 heights/s / 0.36 heights | Reconsider a low posture after a strong descent. |
+| strong_confirm_sec | 0.70 s | Earliest fast confirmation after candidate entry. Requires strong descent and at least three observed collapsed poses with torso tilt above 50 degrees and stable centers spanning 0.18 to 0.40 s. |
 | max_stillness | 0.18 heights/s | Maximum recent joint speed for confirmation. |
 | cooldown_sec | 12 s | Minimum interval between alerts on the same track. Staying down emits once. |
 
 Use the simulator to check threshold changes, then verify performance from the intended camera position. Perspective, overlapping people, and confidently misidentified joints can affect the result. Synthetic passes alone do not establish field accuracy.
+
+## Recorded-video evaluation
+
+See [URFD replay and limitations](URFD.md) for the desktop pipeline and measured results.
+For camera tests, generate a separate single-file script with UART disabled.
+
+```sh
+python3 firmware/k230/build_standalone.py --test-dir /tmp
+```
+
+Run `/tmp/k230_camera_test.py` in the IDE. Check for the UART-disabled startup message.
+Each TRACE line contains elapsed milliseconds, frame interval in milliseconds, box count,
+usable track count and state. Console output may reduce throughput. Test with recorded
+footage, keeping only the color view in frame. Never stage a physical fall.
+The normal IDE script still sends alerts to a connected receiver.

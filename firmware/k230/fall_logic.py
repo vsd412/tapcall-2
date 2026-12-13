@@ -14,9 +14,14 @@ class FallConfig:
     min_drop = 0.16
     min_ang_vel = 65.0
     min_angle_delta = 35.0
+    min_velocity_ang = 0.35
     min_drop_ang = 0.14
     max_stillness = 0.18
     confirm_sec = 1.8
+    gap_sec = 0.55
+    strong_velocity = 0.80
+    strong_drop = 0.36
+    strong_confirm_sec = 0.70
     cooldown_sec = 12.0
 
 
@@ -64,6 +69,7 @@ class _Track:
         self.sent = -1e20
         self.since = t
         self.strength = 0
+        self.settled = []
         self.upright_streak = 0
 
     def observe(self, pose, t, cfg):
@@ -74,8 +80,9 @@ class _Track:
         aspect = width/max(1, height)
         collapsed = (angle > 52 and height < 0.72*ref) or (aspect > 0.88 and height < 0.55*ref)
         low = angle > 36 or height < 0.66*ref
-        if t-self.last > cfg.window_sec:
+        if t-self.last > cfg.gap_sec:
             self.history = []
+            self.settled = []
             if self.state == "FALL_CANDIDATE":
                 self.state = "LYING_SLOW"
         history = [s for s in self.history[-63:] if t-s[0] <= cfg.descent_window_sec]
@@ -110,8 +117,20 @@ class _Track:
         rapid = (
             (velocity >= cfg.min_velocity and distance >= cfg.min_drop)
             or (ang_vel >= cfg.min_ang_vel and delta_angle >= cfg.min_angle_delta
-                and distance >= cfg.min_drop_ang)
+                and distance >= cfg.min_drop_ang and velocity >= cfg.min_velocity_ang)
         )
+        strong = velocity >= cfg.strong_velocity and distance >= cfg.strong_drop
+        if collapsed and strong and angle > 50:
+            self.settled = [s for s in self.settled if t-s[0] <= 0.40]
+            # Ignore earlier descent samples, but never skip an intervening jump.
+            for i in range(len(self.settled)-1, -1, -1):
+                _, x, y = self.settled[i]
+                if (x-center[0])**2+(y-center[1])**2 > (0.10*ref)**2:
+                    self.settled = self.settled[i+1:]
+                    break
+            self.settled.append((t, center[0], center[1]))
+        else:
+            self.settled = []
         if self.state == "FALL_CONFIRMED":
             if not low and angle < 32:
                 self.upright_streak += 1
@@ -124,15 +143,21 @@ class _Track:
             self.upright_streak = 0
             self.state = "BENDING_OR_LOW" if low else "UPRIGHT"
         elif self.state == "FALL_CANDIDATE":
-            if t-self.since >= cfg.confirm_sec and movement <= cfg.max_stillness:
+            # Require several observed low poses near the same location.
+            # Joint jitter is common when limbs overlap on the ground.
+            stable = (len(self.settled) >= 3 and t-self.settled[0][0] >= 0.18)
+            fast = stable and t-self.since >= cfg.strong_confirm_sec
+            if fast or (t-self.since >= cfg.confirm_sec and movement <= cfg.max_stillness):
                 self.state = "FALL_CONFIRMED"
                 self.upright_streak = 0
                 if t-self.sent >= cfg.cooldown_sec:
                     self.sent = t
-                    score = int(min(100, 60+15*self.strength+15*(1-movement/cfg.max_stillness)))
+                    score = int(min(100, 60+15*self.strength+15*max(0, 1-movement/cfg.max_stillness)))
                     event = dict(score=score, track_id=self.id, uart_line="FALL:%d\n"%score,
-                                 reason="Rapid descent followed by sustained low posture and stillness")
-        elif self.state != "LYING_SLOW" and rapid:
+                                 fast=fast, reason="Rapid descent followed by sustained low posture and stillness")
+        # A person may rotate before descending. Reconsider a slow lie
+        # only when a strong downward motion follows.
+        elif rapid and (self.state != "LYING_SLOW" or strong):
             self.since, self.state = t, "FALL_CANDIDATE"
             self.strength = min(2, max(velocity/cfg.min_velocity, ang_vel/cfg.min_ang_vel))
         else:
@@ -193,7 +218,7 @@ class PoseFallDetector:
                 matches[i] = self.tracks[j]
                 used.append(j)
         for j, tr in enumerate(self.tracks):
-            if j not in used and tr.state == "FALL_CANDIDATE":
+            if j not in used and tr.state == "FALL_CANDIDATE" and t-tr.last > cfg.gap_sec:
                 tr.state = "LYING_SLOW"
                 tr.history = []
         result = []

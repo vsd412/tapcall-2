@@ -107,7 +107,8 @@ def simulate(name):
             if row["state"] == "FALL_CANDIDATE" and (not states or states[-1] != row["state"]):
                 candidate_since = t
             if event:
-                checks.append(candidate_since is not None and t-candidate_since >= detector.cfg.confirm_sec)
+                minimum = detector.cfg.strong_confirm_sec if event["fast"] else detector.cfg.confirm_sec
+                checks.append(candidate_since is not None and t-candidate_since >= minimum)
             states.append(row["state"])
         frames.append([[r["track_id"], r["state"],round(r["torso_deg"],1),
                         round(r["drop_vel"],2), [[round(x),round(y)] if c>=0.25 else None
@@ -167,7 +168,28 @@ load();setInterval(()=>{if(running){i=(i+1)%frames.length;render()}},1000/15)
 </script>"""
 
 
+def check_sampling():
+    # Exercise frame-rate and phase changes, including a brief loss of pose.
+    for name in NAMES[:10]:
+        for fps in (5, 10, 15, 30):
+            for phase in range(5):
+                detector = PoseFallDetector()
+                rng = random.Random(42)
+                count = 0
+                for i in range(6*fps):
+                    t = (i+phase/5)/fps
+                    pose = skeleton(name, t, 230, rng)
+                    missing = name == "sudden_side_fall" and 1.55 <= t < 1.72
+                    result = detector.update([] if missing else [pose], t)
+                    if result["triggered_event"]:
+                        assert not missing
+                        count += 1
+                assert count == int(name in NAMES[:5]), (name, fps, phase, count)
+    print("PASS 200 sampling and recovery checks")
+
+
 def main():
+    check_sampling()
     detector = PoseFallDetector()
     rng = random.Random(42)
     for i in range(150):

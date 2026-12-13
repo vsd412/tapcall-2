@@ -1,4 +1,6 @@
 """Call Stand camera entry point for CanMV."""
+TEST_ONLY = False
+
 import gc
 import sys
 import time
@@ -76,19 +78,22 @@ def main():
         except Exception as exc:
             print("Touch unavailable", exc)
         detector = PoseFallDetector()
-        try:
+        if not TEST_ONLY:
             try:
-                from ybUtils.YbUart import YbUart
-            except ImportError:
-                from YbUart import YbUart
-            uart = YbUart(baudrate=115200)
-            if not hasattr(uart, "uart"):
-                uart = None
-        except Exception as exc:
-            print("UART unavailable", exc)
+                try:
+                    from ybUtils.YbUart import YbUart
+                except ImportError:
+                    from YbUart import YbUart
+                uart = YbUart(baudrate=115200)
+                if not hasattr(uart, "uart"):
+                    uart = None
+            except Exception as exc:
+                print("UART unavailable", exc)
+        else:
+            print("Camera test only. UART disabled.")
         prev = time.ticks_ms()
         elapsed = 0
-        last = "--"
+        last = "TEST" if TEST_ONLY else "--"
         while True:
             if touch:
                 hits = touch.read(1)
@@ -119,12 +124,16 @@ def main():
             event = frame["triggered_event"]
             if event:
                 last = event["uart_line"].strip()
+                if TEST_ONLY:
+                    last = "TEST " + str(event["score"])
                 print(last, "track", event["track_id"])
                 if uart:
                     try:
                         uart.send(event["uart_line"])
                     except Exception as exc:
                         print("UART write failed", exc)
+            if TEST_ONLY:
+                print("TRACE", elapsed, dt, len(boxes), len(frame["tracks"]), frame["status"])
             draw(pl.osd_img, persons, frame, 1000/dt, last, disp_size)
             pl.show_image()
             gc.collect()
