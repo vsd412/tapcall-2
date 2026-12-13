@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -6,9 +7,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import 'preferences.dart';
 
+const familyTest = kDebugMode && bool.fromEnvironment('TAPCALL_FAMILY_TEST');
 final family = FamilySession();
 bool get caregiverMode =>
     preferences.value?.getBool('family.caregiver') == true;
@@ -50,6 +53,33 @@ class FamilySession extends ChangeNotifier {
   CollectionReference<Map<String, dynamic>> get _collection =>
       FirebaseFirestore.instance.collection('pairs/$pair/messages');
 
+  static Future<void>? _emulatorSetup;
+
+  static Future<void> _connectEmulators() async {
+    const host = '127.0.0.1';
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        projectId: 'demo-tapcall',
+        appId: '1:123456789000:android:1234567890abcdef123456',
+        messagingSenderId: '123456789000',
+        apiKey: 'demo-key',
+      ),
+    );
+    if (Firebase.app().options.projectId != 'demo-tapcall') {
+      throw StateError('Unexpected test project');
+    }
+    await FirebaseAuth.instance.useAuthEmulator(
+      host,
+      9099,
+      automaticHostMapping: false,
+    );
+    FirebaseFirestore.instance.useFirestoreEmulator(
+      host,
+      8080,
+      automaticHostMapping: false,
+    );
+  }
+
   Future<void> restore(String language) async {
     if (preferences.value?.getBool('family.enabled') == true) {
       await start(language, requestPermission: false);
@@ -64,7 +94,11 @@ class FamilySession extends ChangeNotifier {
     notifyListeners();
     try {
       try {
-        if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+        if (familyTest) {
+          await (_emulatorSetup ??= _connectEmulators());
+        } else if (Firebase.apps.isEmpty) {
+          await Firebase.initializeApp();
+        }
       } catch (_) {
         unavailable = true;
         return;
@@ -94,7 +128,7 @@ class FamilySession extends ChangeNotifier {
             if (old != pair || _feed == null) _subscribe();
             notifyListeners();
           }, onError: _error);
-      unawaited(_notifications(requestPermission));
+      if (!familyTest) unawaited(_notifications(requestPermission));
     } catch (e) {
       _error(e);
     } finally {
@@ -145,11 +179,39 @@ class FamilySession extends ChangeNotifier {
   }
 
   void _error(Object error) {
+    if (familyTest) {
+      debugPrint(
+        'Family test error ${error is FirebaseException ? error.code : error.runtimeType}',
+      );
+    }
     failed = true;
     notifyListeners();
   }
 
   Future<void> _request(Map<String, dynamic> data) async {
+    if (familyTest) {
+      // Use only the emulator identity. The native callable client also
+      // consults the push SDK, which has no credentials in the USB build.
+      if (Firebase.app().options.projectId != 'demo-tapcall') {
+        throw StateError('Unexpected test project');
+      }
+      final token = await FirebaseAuth.instance.currentUser!.getIdToken();
+      final response = await http
+          .post(
+            Uri.http('127.0.0.1:5001', '/demo-tapcall/us-central1/familyLink'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'data': data}),
+          )
+          .timeout(const Duration(seconds: 40));
+      if (response.statusCode != 200 ||
+          jsonDecode(response.body)['result'] == null) {
+        throw StateError('Test pairing failed (${response.statusCode})');
+      }
+      return;
+    }
     await FirebaseFunctions.instance.httpsCallable('familyLink').call(data);
   }
 

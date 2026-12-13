@@ -174,6 +174,14 @@ class _FamilyPanelState extends State<FamilyPanel> {
             ),
           ),
         ],
+        if (familyTest)
+          Text(
+            w.pick(
+              'USB test · Push notifications off',
+              'USB 測試 · 推送通知已關閉',
+              'USB 测试 · 推送通知已关闭',
+            ),
+          ),
         if (family.unavailable)
           Text(
             w.pick(
@@ -201,11 +209,13 @@ class _FamilyPanelState extends State<FamilyPanel> {
           ),
         if (family.busy)
           const LinearProgressIndicator()
-        else if (!family.ready || family.failed || !family.pushReady)
+        else if (!family.ready ||
+            family.failed ||
+            (!familyTest && !family.pushReady))
           OutlinedButton(
             onPressed: () => family.start(language),
             child: Text(
-              family.ready
+              family.ready && !familyTest
                   ? w.pick(
                       'Reconnect and enable notifications',
                       '重新連線並啟用通知',

@@ -37,3 +37,30 @@ firebase deploy --only firestore:rules,functions --project "$TEST_PROJECT_ID"
 
 - 重新编译两个客户端，分别使用移动网络与另一处的无线网络。依次验证邀请码过期、配对、跨网前后台通知、断网连续发送、确认前重启、朗读中进入紧急弹窗、超时提醒、解除配对后访问被拒绝。
 - 公开发布前还需审查云端数据保留与删除策略、客户端真实性校验、限流、通知重试和预算告警。当前版本仅供封闭测试。
+
+## 两台 Android 手机的 USB 联调
+
+此流程用于没有云项目时验证客户端和服务端。只使用测试留言。两台手机分别安装独立的调试包 `com.tapcall.two.familytest`，显示名称为 `TapCall Test`。它与日常版的数据隔离。调试包只通过本机回环地址访问模拟器，不注册推送。正式构建不会启用此模式。
+
+先在本目录安装依赖并启动模拟器，保持终端开启。
+
+```sh
+npm ci --prefix functions
+firebase emulators:start --project demo-tapcall --only auth,firestore,functions
+```
+
+另开终端，在仓库根目录编译。使用 `adb devices` 列出的两台已授权设备序列号设置 `SENIOR` 和 `CAREGIVER`。
+
+```sh
+flutter build apk --debug --dart-define=TAPCALL_FAMILY_TEST=true
+for device in "${SENIOR:?}" "${CAREGIVER:?}"
+do
+  for port in 9099 8080 5001
+  do
+    adb -s "$device" reverse --no-rebind "tcp:$port" "tcp:$port"
+  done
+  adb -s "$device" install -r build/app/outputs/flutter-apk/app-debug.apk
+done
+```
+
+在两端打开测试版，按上面的配对步骤操作。检查多条留言的顺序、朗读、重启恢复和确认。若模拟器重启且未保留数据，请重新配对。结束时可在终端停止模拟器，并只移除本次添加的端口映射。此测试不覆盖公网访问、系统推送或锁屏通知。

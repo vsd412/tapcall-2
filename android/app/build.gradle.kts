@@ -1,10 +1,17 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-if (file("google-services.json").exists()) {
+val familyTest = providers.gradleProperty("dart-defines").orNull
+    ?.split(",")?.any {
+        String(Base64.getDecoder().decode(it), Charsets.UTF_8) == "TAPCALL_FAMILY_TEST=true"
+    } == true
+
+if (!familyTest && file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -25,6 +32,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    if (familyTest) {
+        buildTypes.getByName("debug").applicationIdSuffix = ".familytest"
+        sourceSets.getByName("debug").manifest.srcFile("src/familyTest/AndroidManifest.xml")
+        sourceSets.getByName("debug").res.srcDir("src/familyTest/res")
     }
 
     buildTypes {
