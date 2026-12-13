@@ -308,7 +308,9 @@ def draw(osd, persons, frame, fps, last, disp_size):
                              (frame["status"],fps,angle,speed,last),color=(255,255,255,255))
 
 
-def main():
+def main(shadow=None):
+    if shadow is not None and not TEST_ONLY:
+        raise ValueError("Shadow diagnostics require UART-disabled test mode")
     pl = PipeLine(rgb888p_size=[640,480], display_size=[640,480], display_mode="lcd")
     app = uart = touch = None
     try:
@@ -378,6 +380,16 @@ def main():
             if TEST_ONLY:
                 print("TRACE", elapsed, dt, len(boxes), len(frame["tracks"]), frame["status"])
             draw(pl.osd_img, persons, frame, 1000/dt, last, disp_size)
+            if shadow is not None:
+                peak, last_hit = shadow.update(detector.tracks, frame["tracks"], elapsed)
+                notice = elapsed-last_hit < 3000
+                color = (255,255,215,0) if notice else (255,255,255,255)
+                label = "REVIEW" if notice else "TEST"
+                pl.osd_img.draw_rectangle(0,29,disp_size[0],29,color=(210,16,24,32),fill=True)
+                pl.osd_img.draw_string_advanced(5,31,17,"NN %s  %.2f  UART OFF" %
+                                               (label,peak),color=color)
+                if last_hit == elapsed:
+                    print("SHADOW", elapsed, peak)
             pl.show_image()
             gc.collect()
     except KeyboardInterrupt:

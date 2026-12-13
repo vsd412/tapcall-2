@@ -56,3 +56,12 @@ Each TRACE line contains elapsed milliseconds, frame interval in milliseconds, b
 usable track count and state. Console output may reduce throughput. Test with recorded
 footage, keeping only the color view in frame. Never stage a physical fall.
 The normal IDE script still sends alerts to a connected receiver.
+
+## Temporal model in shadow mode
+
+The experimental [temporal model](URFD.md#temporal-shadow-experiment) runs only in
+a separately generated test script. The rule detector remains active for comparison.
+The second display line shows the current peak model score and displays
+`NN REVIEW` for three seconds after a potential fall. The score is uncalibrated.
+Check for `UART OFF` before replaying clips. The default single-file script has
+no neural classifier weights and can send real rule alerts.

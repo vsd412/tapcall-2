@@ -69,3 +69,87 @@ different subjects. Generalization remains unproven. Of the 30 original falls,
 Clip-end misses include short observations and loss of visible joints.
 These results cannot establish field reliability or false alerts per hour.
 Check longer recordings and board traces before enabling any live alert workflow.
+
+## Temporal shadow experiment
+
+Use the original camera 0 cache with the desktop training environment described above.
+The model and generated test files contain local training artifacts. Keep them outside
+the repository. The standard tests require only Python.
+
+```sh
+work=../k230-eval
+out="$work/temporal"
+labels="$work/clips/urfall-cam0-falls.csv"
+python3 firmware/k230/test_temporal.py
+python3 firmware/k230/sim_test.py --html "$work/sim.html"
+python3 firmware/k230/train_temporal.py "$work/cache" "$labels" "$out"
+python3 firmware/k230/train_temporal.py "$work/cache" "$labels" "$out" --holdout
+python3 firmware/k230/build_replay.py "$out" "$out/shadow.json" "$work/cache"
+```
+
+The last command generates both `k230_shadow_test.py` for live tests and
+`board_replay.py` for a portability check. Both disable UART. To build just the
+live test use `python3 firmware/k230/build_standalone.py --test-dir "$out" --shadow-weights "$out/shadow.json"`.
+Do not install a test script as the boot program.
+
+### Training and evaluation
+
+We grouped the 47 development recordings by sequence number into five folds
+(blocks of six falls and eight activities before removing the reserved clips).
+All windows and sampling rates of a recording stay in the same fold. The gate
+and model choice used development results. These scores describe tuning.
+The final MLP uses only the development set. The separate holdout command loads
+saved weights and scores the 23 reserved clips without fitting. This is a clip
+split within one dataset. It cannot establish performance for new people or rooms.
+
+The detector supplies per-track features. Eight 150 ms bins store the latest
+visible pose in each bin. Each bin contains horizontal and vertical displacement
+relative to the current pose, torso tilt, aspect ratio, drop, speed, age and a
+visibility mask. Missing bins stay zero. History resets across gaps above 550 ms.
+Only windows with at least 250 ms of history and a drop of 0.14 reference heights
+enter the model. During training, qualifying samples at or after landing in
+fall clips are positives. All other qualifying samples are negatives. Class and
+clip weights balance unequal sequence lengths. The trainer uses a fixed seed,
+55 full-batch steps and a single CPU thread.
+
+All models use a 0.80 score threshold plus motion and earlier tilt checks.
+A review requires two consecutive qualifying observations of the same track
+within 350 ms. A missing pose cannot itself cause a review. Reviews do not
+require prolonged stillness and can occur before a quick recovery. They do
+not enter the alert queue. The CSV records the first signal per clip. A first
+signal before landing counts as early and receives no credit for the fall.
+
+| Development model | 15 FPS hits / 20 | 15 FPS false reviews / 27 | 30 FPS hits / 20 | 30 FPS early | 30 FPS false reviews / 27 |
+| --- | --- | --- | --- | --- | --- |
+| MLP | 13 | 0 | 14 | 0 | 0 |
+| 1D convolution | 14 | 0 | 11 | 3 | 1 |
+| GRU | 14 | 0 | 13 | 1 | 1 |
+
+The selected 64 by 12 by 1 MLP has 793 parameters. Its low false review count
+in development and simple embedded inference favored it over the other candidates.
+The trainer checks the exported forward pass against the training framework.
+
+| Reserved clips | Rule confirmations / 10 | MLP reviews after landing / 10 | Early reviews | False reviews / 13 activities |
+| --- | --- | --- | --- | --- |
+| 30 FPS | 2 | 6 | 1 | 1 |
+| 15 FPS | 1 | 6 | 0 | 1 |
+| 10 FPS | 1 | 3 | 0 | 0 |
+| 5 FPS | 0 | 1 | 0 | 0 |
+
+The rules produced no false alerts here. At 15 FPS the median delay among
+the six correct reviews was 300.5 ms. The false review occurred on adl-33.
+Three missed falls (18, 21 and 27) had no usable track observations from
+landing onwards. Fall 30 had only one. At 30 FPS fall 24 was flagged 67 ms early.
+These short clips do not validate automatic escalation. Future evaluations
+should use unseen recordings, longer daily activities and camera-derived poses.
+
+### Board parity
+
+The replay script sends only selected cached keypoints and timestamps along with
+the code and model. It checks first review times against the desktop computation
+before starting the live preview. A successful test displays `PASS 4/4`.
+The four checks cover 353 frames at stride 2. Expected first reviews were
+6663 ms for fall-03, 1935 ms for fall-12, none for adl-03 and 3807 ms for adl-33.
+The last case reproduces a false review. A pass means the two implementations
+agree, including their mistakes. Camera capture and onboard pose estimation
+are outside this replay check.
