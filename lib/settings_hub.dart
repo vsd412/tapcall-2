@@ -25,7 +25,7 @@ enum SettingsSection {
   final int tint;
   String title(Words w) => switch (this) {
     feedbackEvents => w.pick('Spoken Feedback Items', '語音提示項目', '语音提示项目'),
-    voiceAssistant => w.pick('AI Assistant', 'AI 助手', 'AI 助手'),
+    voiceAssistant => w.pick('LLM AI Assistant', 'LLM AI 助手', 'LLM AI 助手'),
     tiles => w.pick('Contacts & Home Buttons', '聯絡人與主畫面按鍵', '联系人与主屏按键'),
     lock => w.pick('Elderly Lock', '長輩防誤觸鎖', '老人防误触锁'),
     appearance => w.pick('Appearance & Language', '外觀與語言', '外观与语言'),
@@ -88,9 +88,9 @@ class SettingsHub extends StatelessWidget {
         w.pick('Dark', '深色', '深色'),
       ][p.getInt('theme') ?? 0],
       SettingsSection.speech => w.pick(
-        'Local ${voiceCommandsEnabled ? on : off} · LLM ${externalVoiceEnabled ? on : off} · Speech ${p.getBool('speech') == false ? off : on}',
-        '本機${voiceCommandsEnabled ? on : off} · LLM ${externalVoiceEnabled ? on : off} · 播報${p.getBool('speech') == false ? off : on}',
-        '本地${voiceCommandsEnabled ? on : off} · LLM ${externalVoiceEnabled ? on : off} · 播报${p.getBool('speech') == false ? off : on}',
+        'Assistant ${voiceCommandsEnabled ? on : off} · LLM ${llmEnabled ? on : off} · Speech ${p.getBool('speech') == false ? off : on}',
+        '助手${voiceCommandsEnabled ? on : off} · LLM ${llmEnabled ? on : off} · 播報${p.getBool('speech') == false ? off : on}',
+        '助手${voiceCommandsEnabled ? on : off} · LLM ${llmEnabled ? on : off} · 播报${p.getBool('speech') == false ? off : on}',
       ),
       SettingsSection.board => boardStatus,
       SettingsSection.sos =>

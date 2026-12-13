@@ -235,8 +235,8 @@ class VoiceProfile {
     mode: data['mode'] == 'lan'
         ? VoiceEndpointMode.lan
         : VoiceEndpointMode.cloud,
-    url: data['url'] ?? '',
-    model: data['model'] ?? '',
+    url: chatEndpoint(data['url'] ?? ''),
+    model: chatModel(data['url'] ?? '', data['model'] ?? ''),
     key: data['key'] ?? '',
     language: profileLanguages.contains(data['language'])
         ? data['language']
@@ -288,12 +288,21 @@ bool get externalVoiceEnabled =>
     (preferences.value?.getBool('voiceExternalEnabled') ??
         voiceConnection['externalEnabled'] == true);
 
-// Local device commands and consent to external chat are independent.
 bool get voiceCommandsEnabled =>
     preferences.value?.getBool('voiceAssistant') == true;
+bool get llmEnabled => voiceCommandsEnabled && externalVoiceEnabled;
+bool get llmFeedbackEnabled =>
+    preferences.value?.getBool('voiceLlmFeedback') ?? true;
+VoiceProfile? get activeVoiceProfile {
+  if (!llmEnabled) return null;
+  final id = preferences.value?.getString('voiceActiveProfileId');
+  return id == null || id.isEmpty
+      ? voiceProfiles.firstOrNull
+      : findVoiceProfile(id);
+}
 
-bool get canTestVoice =>
-    voiceCommandsEnabled || (externalVoiceEnabled && voiceProfiles.isNotEmpty);
+VoiceProfile? get feedbackProfile =>
+    llmFeedbackEnabled ? activeVoiceProfile : null;
 
 String? _encodedProfiles;
 List<VoiceProfile> _decodedProfiles = [];

@@ -2,6 +2,9 @@ package com.tapcall.two
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,11 +29,18 @@ class VoiceInput(private val context: Context) {
         finish(null)
         pending = reply
         try {
-            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            val network = context.getSystemService(ConnectivityManager::class.java)
+            val offline = network.getNetworkCapabilities(network.activeNetwork)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true
+            val recognizer = if (offline && Build.VERSION.SDK_INT >= 31 &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            } else {
                 finish(null, "unavailable")
                 return
             }
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
             active = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onResults(results: Bundle?) {
@@ -62,6 +72,7 @@ class VoiceInput(private val context: Context) {
             }
             recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                if (offline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)

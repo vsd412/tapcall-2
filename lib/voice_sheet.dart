@@ -55,7 +55,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
   int errors = 0;
   late String? selected = widget.initialProfileId;
   VoiceProfile? get profile =>
-      externalVoiceEnabled ? resolveProfile(voiceProfiles) : null;
+      llmEnabled ? resolveProfile(voiceProfiles) : null;
   VoiceProfile? resolveProfile(List<VoiceProfile> profiles) {
     final id =
         selected ??
@@ -306,7 +306,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
         people: widget.people,
         language: language,
         localCommands: voiceCommandsEnabled,
-        externalEnabled: externalVoiceEnabled && active != null,
+        externalEnabled: llmEnabled && active != null,
         personality: active?.personality ?? '',
         reserveTurn: reserveVoiceTurn,
         privacyAccepted: voiceConnection['privacyAccepted'] == true,
@@ -314,7 +314,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
         key: active?.key ?? '',
         url: active?.url ?? '',
         model: active?.model ?? '',
-        fallback: preferences.value?.getBool('voiceFallback') ?? true,
+        fallback: true,
       );
       if (!mounted || !current(id)) return;
       final intent = result.intent;
@@ -355,6 +355,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
           } else {
             Navigator.pop(context, (
               person: person,
+              phone: !requestsVideo(result.matchedText),
               language: w.pick('en-US', 'zh-HK', 'zh-CN'),
             ));
           }
@@ -383,7 +384,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final w = Words(context);
-    final externalEnabled = externalVoiceEnabled;
+    final externalEnabled = llmEnabled;
     final profiles = voiceProfiles;
     final activeProfile = externalEnabled ? resolveProfile(profiles) : null;
     final status = listening

@@ -91,6 +91,10 @@ void main() {
         home: Scaffold(body: SingleChildScrollView(child: ReminderSettings())),
       ),
     );
+    await t.tap(find.text('Local presets'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Time of day'));
+    await t.pumpAndSettle();
     await t.ensureVisible(find.text('Morning'));
     await t.tap(find.text('Morning'));
     await t.pumpAndSettle();
@@ -98,21 +102,34 @@ void main() {
       find.byType(TextField),
       'Hello there!\n\n Enjoy today.\nHello there!',
     );
-    expect(prefs.containsKey(ReminderGroup.morning.key), isFalse);
+    expect(prefs.containsKey(ReminderGroup.morning.storage(english)), isFalse);
+    await t.ensureVisible(find.text('Save'));
     await t.tap(find.text('Save'));
     await t.pumpAndSettle();
     await prefs.reload();
-    expect(ReminderGroup.morning.custom, ['Hello there!', 'Enjoy today.']);
+    expect(ReminderGroup.morning.choices(english), [
+      'Hello there!',
+      'Enjoy today.',
+    ]);
+    expect(
+      ReminderGroup.morning.choices(Words.forLocale(locales[1])),
+      hasLength(8),
+    );
     final rotation = ReminderRotation();
-    expect(rotation.next(ReminderGroup.morning, english), 'Hello there!');
-    expect(rotation.next(ReminderGroup.morning, english), 'Enjoy today.');
+    final sequence = List.generate(
+      10,
+      (_) => rotation.next(ReminderGroup.morning, english),
+    );
+    for (var i = 1; i < sequence.length; i++) {
+      expect(sequence[i], isNot(sequence[i - 1]));
+    }
   });
 
   testWidgets('weather refresh is silent, shared, and pauses in background', (
     t,
   ) async {
     SharedPreferences.setMockInitialValues({
-      'warmReminder.wet': ['Bring an umbrella.'],
+      'warmReminder.wet.en': ['Bring an umbrella.'],
     });
     final book = ContactBook();
     await book.write([
@@ -191,6 +208,92 @@ void main() {
     expect(spoken, hasLength(2));
   });
 
+  testWidgets('panel feedback follows the active profile and both switches', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'voiceAssistant': true,
+      'voiceExternalEnabled': true,
+      'voiceConnection': '{"privacyAccepted":true}',
+      'voiceActiveProfileId': 'selected',
+      'voiceProfiles': jsonEncode([
+        {
+          'id': 'selected',
+          'name': 'Reader',
+          'model': 'demo',
+          'url': 'https://example.org/chat',
+          'key': 'test',
+          'personality': 'Calm',
+        },
+      ]),
+      'warmReminder.morning.en': ['Good morning at home.'],
+    });
+    final book = ContactBook();
+    await book.write([const UtilityItem(Utility.time)]);
+    final spoken = <String>[];
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (call) async {
+      if (call.method == 'speak') {
+        spoken.add(call.arguments['text']);
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+    int requests = 0;
+    final engine = AiVoiceEngine(
+      clientFactory: () => MockClient((req) async {
+        requests++;
+        expect(req.body, contains('Calm'));
+        return http.Response(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': jsonEncode({
+                    'action': 'chat',
+                    'reply': '[[REPORT]].Enjoy the morning.',
+                  }),
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        home: Home(
+          book: book,
+          provider: TestCalls(),
+          voiceEngine: engine,
+          now: () => DateTime(2026, 12, 13, 8, 30),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    Future<void> tapTime() async {
+      await t.tap(find.text('Time'));
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpAndSettle();
+    }
+
+    await tapTime();
+    expect(spoken.single, contains('8:30'));
+    expect(spoken.single, endsWith('Enjoy the morning.'));
+    expect(spoken.single, isNot(contains('..')));
+    expect(spoken.single, isNot(contains('REPORT')));
+    await preferences.value!.setBool('voiceLlmFeedback', false);
+    await tapTime();
+    expect(spoken.last, endsWith('Good morning at home.'));
+    await preferences.value!.setBool('voiceLlmFeedback', true);
+    await preferences.value!.setBool('voiceAssistant', false);
+    await tapTime();
+    expect(spoken.last, endsWith('Good morning at home.'));
+    expect(requests, 1);
+  });
   test(
     'personalized tips respect quota and reject actions and invented numbers',
     () async {

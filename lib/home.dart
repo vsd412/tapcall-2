@@ -7,6 +7,7 @@ import 'ai_voice.dart'
         VoiceEndpointMode,
         wakePhraseStatus,
         resolveSpokenContact,
+        requestsVideo,
         voiceWords;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart' show BluetoothDevice;
@@ -909,25 +910,21 @@ class _HomeState extends State<Home>
       case Person person:
         call(person);
       case UtilityItem(action: Utility.voiceAssistant, :final profileId):
-        final profile = findVoiceProfile(profileId);
-        if (!voiceCommandsEnabled &&
-            !(externalVoiceEnabled && profile != null)) {
-          final w = Words(context);
+        if (!voiceCommandsEnabled) {
           message(
-            profile == null
-                ? w.pick(
-                    'Local commands are off. Tap a saved AI assistant or enable local commands in Settings.',
-                    '本機指令已關閉。請點選已儲存的 AI 助手，或在設定開啟本機指令。',
-                    '本地指令已关闭。请点击已保存的 AI 助手，或在设置开启本地指令。',
-                  )
-                : w.pick(
-                    'Enable external LLM in AI Assistant settings to use this profile.',
-                    '請在 AI 助手設定啟用外部 LLM，使用此角色。',
-                    '请在 AI 助手设置启用外部 LLM，使用此角色。',
-                  ),
+            Words(context).pick(
+              'Enable Voice Assistant in Settings.',
+              '請在設定開啟語音助手。',
+              '请在设置开启语音助手。',
+            ),
           );
           return;
         }
+        final profile = !llmEnabled
+            ? null
+            : profileId == null
+            ? activeVoiceProfile
+            : findVoiceProfile(profileId);
         stopHandsFree();
         directTile = index;
         _runVoiceTurn(handsFreeGen, direct: true, selected: profile);
@@ -1344,6 +1341,7 @@ class _HomeState extends State<Home>
   Future<void> call(
     Person person, {
     bool emergency = false,
+    bool phone = false,
     String? language,
   }) async {
     final last = acceptedAt;
@@ -1358,6 +1356,26 @@ class _HomeState extends State<Home>
       // Invalidate pending greetings without delaying the handoff for speech.
       briefingGeneration++;
       _clearSubtitle();
+      if (phone && !emergency) {
+        final result = await deviceTools.invokeMethod<String>('phoneCall', {
+          'number': person.number,
+        });
+        if (!mounted) return;
+        if (result == 'opened') {
+          acceptedAt = launchClock.elapsedMilliseconds;
+        } else {
+          message(
+            result == 'permission'
+                ? w.pick(
+                    'Allow phone calls in Settings.',
+                    '請在設定允許撥打電話。',
+                    '请在设置允许拨打电话。',
+                  )
+                : w.error,
+          );
+        }
+        return;
+      }
       Future<CallOutcome> video() async {
         setState(() => launchingVideo = true);
         try {
@@ -1445,7 +1463,6 @@ class _HomeState extends State<Home>
   bool? weatherSource;
   Future<WeatherReading?>? weatherRequest;
   bool requestingWeatherLocation = false;
-  final rotation = ReminderRotation();
 
   bool get localWeather => preferences.value?.getBool('localWeather') == true;
   bool get hasWeatherPanel =>
@@ -1580,8 +1597,8 @@ class _HomeState extends State<Home>
     if (prefs.getBool('speech') != false &&
         speechCategoryEnabled(SpeechCategory.utility) &&
         (!weather || reading != null) &&
-        externalVoiceEnabled) {
-      final profile = findVoiceProfile(prefs.getString(reminderProfileKey));
+        llmEnabled) {
+      final profile = feedbackProfile;
       if (profile != null) {
         try {
           tip = await widget.voiceEngine.warmReminder(
@@ -1591,6 +1608,7 @@ class _HomeState extends State<Home>
             mode: profile.mode,
             personality: profile.personality,
             now: now,
+            includeTime: time,
             weather: reading?.speech(const Words.forLocale(Locale('en'))),
             words: voiceWords(
               resolveVoiceLanguage(profile.language, app),
@@ -1619,8 +1637,11 @@ class _HomeState extends State<Home>
       );
     }
     if (weather) lines.add(reading?.speech(w) ?? unavailableWeather(w));
-    lines.add(tip ?? rotation.next(group, w));
-    final text = lines.join('\n');
+    final report = lines.join('\n');
+    final message = tip ?? localReplies.next(group, w);
+    final text = tip != null && tip.contains('[[REPORT]]')
+        ? tip.replaceFirst(RegExp(r'\[\[REPORT\]\][。.!！]?'), '$report\n').trim()
+        : '$report\n$message';
     final title = switch (action) {
       Utility.time => app.pick('Current time', '現在時間', '当前时间'),
       Utility.weather => app.pick('Current weather', '即時天氣', '实时天气'),
@@ -1633,7 +1654,7 @@ class _HomeState extends State<Home>
       category: SpeechCategory.utility,
       language: language,
       forceLanguage: true,
-      subtitleTitle: title,
+      subtitleTitle: selected == null ? title : 'LLM · ${selected.name}',
       voiceName: selected != null && selected.voiceName.isNotEmpty
           ? selected.voiceName
           : null,
@@ -1644,7 +1665,7 @@ class _HomeState extends State<Home>
 
   bool get handsFreeEnabled =>
       preferences.value?.getBool('voiceAlwaysListen') == true &&
-      (voiceCommandsEnabled || _handsFreeProfile() != null);
+      voiceCommandsEnabled;
 
   bool get canRunHandsFree =>
       mounted &&
@@ -1706,7 +1727,7 @@ class _HomeState extends State<Home>
   }
 
   VoiceProfile? _handsFreeProfile() {
-    if (!externalVoiceEnabled) return null;
+    if (!llmEnabled) return null;
     final id = preferences.value?.getString('voiceAlwaysListenProfileId') ?? '';
     if (id.isEmpty) return null;
     return voiceProfiles.where((v) => v.id == id).firstOrNull;
@@ -1895,7 +1916,7 @@ class _HomeState extends State<Home>
       Future<String>? weather;
       Future<String> lookup(Words words) =>
           weather ??= weatherReport().then((format) => format(words));
-      final allowExternal = profile != null && externalVoiceEnabled;
+      final allowExternal = profile != null && llmEnabled;
       if (!mounted) return;
       final result = await widget.voiceEngine.interpretCandidates(
         candidates,
@@ -1913,7 +1934,7 @@ class _HomeState extends State<Home>
         model: profile?.model ?? '',
         personality: profile?.personality ?? '',
         reserveTurn: allowExternal ? reserveVoiceTurn : null,
-        fallback: preferences.value?.getBool('voiceFallback') ?? true,
+        fallback: true,
       );
       if (!mounted || !current()) return;
       final replyTag = result.words.pick('en-US', 'zh-HK', 'zh-CN');
@@ -1965,7 +1986,11 @@ class _HomeState extends State<Home>
               ),
             );
           } else {
-            await call(person, language: replyTag);
+            await call(
+              person,
+              language: replyTag,
+              phone: !requestsVideo(result.matchedText),
+            );
             return;
           }
         case VoiceAction.triggerSos:
@@ -2029,7 +2054,7 @@ class _HomeState extends State<Home>
 
   Future<void> simulateVoiceCommand() async {
     final w = Words(context);
-    if (!canTestVoice) {
+    if (!voiceCommandsEnabled) {
       message(
         w.pick(
           'Enable the voice assistant in Settings.',
@@ -2061,8 +2086,12 @@ class _HomeState extends State<Home>
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    if (action case (person: Person person, language: String language)) {
-      await call(person, language: language);
+    if (action case (
+      person: Person person,
+      language: String language,
+      phone: bool phone,
+    )) {
+      await call(person, language: language, phone: phone);
     }
     if (action == Utility.sos) sos();
     scheduleHandsFree();

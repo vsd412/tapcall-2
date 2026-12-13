@@ -86,9 +86,9 @@ class TileManager extends StatelessWidget {
                     title: Text(
                       profile?.name ??
                           w.pick(
-                            'Voice Assistant (Local / Default)',
-                            '語音助手（本機／預設）',
-                            '语音助手（本地／默认）',
+                            'Voice Assistant (Default)',
+                            '語音助手（預設）',
+                            '语音助手（默认）',
                           ),
                     ),
                     subtitle: profile == null

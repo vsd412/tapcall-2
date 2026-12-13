@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'contacts.dart';
 import 'words.dart';
+import 'warm_reminders.dart';
 
 const defaultVoiceUrl = '';
 const defaultVoiceModel = '';
@@ -72,6 +73,29 @@ class VoiceConnectionResult {
   final VoiceConnectionStatus status;
 }
 
+bool _fastChatHost(String url) {
+  final uri = Uri.tryParse(url.trim());
+  return uri?.scheme == 'https' && uri?.host == 'api.deepseek.com';
+}
+
+String chatEndpoint(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return url.trim();
+  final path = uri.path.replaceFirst(RegExp(r'/+$'), '');
+  if (path == '/v1' || (path.isEmpty && _fastChatHost(url))) {
+    return uri.replace(path: '$path/chat/completions').toString();
+  }
+  return url.trim();
+}
+
+String chatModel(String url, String model) =>
+    _fastChatHost(url) && model.trim() == 'deepseek-chat'
+    ? 'deepseek-flash'
+    : model.trim();
+
+bool requestsVideo(String text) =>
+    RegExp(r'video|視像|视频|視訊|视讯|視頻', caseSensitive: false).hasMatch(text);
+
 bool validVoiceUrl(String url, VoiceEndpointMode mode) {
   final uri = Uri.tryParse(url.trim());
   if (uri == null ||
@@ -119,7 +143,7 @@ final _negative = RegExp(
   caseSensitive: false,
 );
 final _callCommand = RegExp(
-  r'^(?:(?:(?:please|help me|i want to) )?(?:video call|call|phone|ring|dial) |(?:請|请)?(?:幫我|帮我|我想)?(?:打[个個]?[电電][話话][給畀给]|找一下|找|视频给|視像畀|打[給给畀]|致[電电]|拨打|联系|叫一下|搵))\s*(.+)$',
+  r'^(?:(?:(?:please|help me|i want to) )?(?:video call|voice call|call|phone|ring|dial) |(?:請|请)?(?:幫我|帮我|我想)?(?:打(?:個|个)?(?:普通)?[电電][話话][給畀给]?|找一下|找|视频给|視像畀|打[給给畀]|致[電电]|拨打|联系|叫一下|搵))\s*(.+)$',
   caseSensitive: false,
 );
 String? _name(String phrase) =>
@@ -136,9 +160,13 @@ Person? resolveSpokenContact(
   ).replaceFirst(RegExp(r'[。！？.!?]+$'), '').trim();
   if (_negative.hasMatch(phrase)) return null;
   final explicit = _name(phrase);
-  if (RegExp(
-    r'打|电话|電話|致电|致電|拨|搵|\b(?:call|phone|ring|dial)\b',
-  ).hasMatch(phrase)) {
+  // A question about a previous call must never start a new one.
+  final direct =
+      explicit != null ||
+      RegExp(
+        r'^(?:(?:please|uh|um|can you|could you|would you|help me)\s+)*(?:(?:video|voice)\s+)?(?:call|phone|ring|dial)\s+|^(?:請|请)?(?:幫我|帮我|我想)?(?:視像|視頻|视频|視訊|视讯)(?:通話|通话)?(?:給|给|畀)',
+      ).hasMatch(phrase);
+  if (direct) {
     final mentioned = {
       for (final p in people)
         if (RegExp(
@@ -151,10 +179,25 @@ Person? resolveSpokenContact(
     }
   }
   if (explicit != null) return matchVoiceContact(explicit, people);
+  if (!RegExp(
+    r'^(?:我想|請|请|幫我|帮我|想同|想跟|讓我|让我).*(?:通話|通话|聯絡|联系|聯繫|聊聊|傾偈|傾計|視像|视频|接通|打電話|打电话)|^(?:(?:please|i want to|i would like to|can i|could i|can you|could you|let me)\s+)*(?:reach|talk to|speak to|connect me)\b',
+  ).hasMatch(phrase)) {
+    return null;
+  }
   final name = _normalize(proposed);
   if (name.isEmpty) return null;
   final mentioned = RegExp('(?<![a-z0-9])${RegExp.escape(name)}(?![a-z0-9])');
-  return mentioned.hasMatch(phrase) ? matchVoiceContact(name, people) : null;
+  if (!mentioned.hasMatch(phrase)) return null;
+  final matches = people.where((p) {
+    final full = _normalize(p.name);
+    return full.isNotEmpty &&
+        RegExp(
+          '(?<![a-z0-9])${RegExp.escape(full)}(?![a-z0-9])',
+        ).hasMatch(phrase);
+  }).toList();
+  return matches.length == 1 && _normalize(matches.single.name) == name
+      ? matches.single
+      : null;
 }
 
 Person? matchVoiceContact(String name, Iterable<Person> people) {
@@ -185,11 +228,7 @@ class AiVoiceEngine {
 
   VoiceIntent _disabledAction(Words w) => VoiceIntent(
     VoiceAction.chat,
-    w.pick(
-      'Voice dialing and SOS are off. Use the contact or SOS button on Home.',
-      '語音致電和求助已關閉。請按主畫面的聯絡人或 SOS 按鍵。',
-      '语音拨号和求助已关闭。请按主屏的联系人或 SOS 按钮。',
-    ),
+    w.pick('Enable Voice Assistant in Settings.', '請在設定開啟語音助手。', '请在设置开启语音助手。'),
   );
 
   Future<VoiceIntent> interpret(
@@ -209,10 +248,11 @@ class AiVoiceEngine {
     bool privacyAccepted = false,
     VoiceEndpointMode mode = VoiceEndpointMode.cloud,
   }) async {
+    if (!localCommands) return _disabledAction(w);
     final local = offline(text, w);
     if (local.action == VoiceAction.callContact ||
         local.action == VoiceAction.triggerSos) {
-      return localCommands ? local : _disabledAction(w);
+      return local;
     }
     if (_negative.hasMatch(_clean(text)) ||
         local.action == VoiceAction.tellTime && currentTime == null ||
@@ -231,7 +271,6 @@ class AiVoiceEngine {
       personality: personality,
       reserveTurn: reserveTurn,
       alternatives: alternatives,
-      answersOnly: !localCommands,
       currentTime: currentTime,
       weatherLookup: local.action == VoiceAction.tellWeather
           ? weatherLookup
@@ -239,11 +278,6 @@ class AiVoiceEngine {
     );
     final answer = result.$2;
     if (answer != null) {
-      if (!localCommands &&
-          (answer.action == VoiceAction.callContact ||
-              answer.action == VoiceAction.triggerSos)) {
-        return _disabledAction(w);
-      }
       // Some providers label a personalized answer as chat even with verified facts.
       if (answer.action == VoiceAction.chat) return answer;
       if ((local.action == VoiceAction.tellTime ||
@@ -260,7 +294,7 @@ class AiVoiceEngine {
       }
       return answer;
     }
-    if (local.action != VoiceAction.chat || (localCommands && fallback)) {
+    if (local.action != VoiceAction.chat || fallback) {
       return local;
     }
     return VoiceIntent(
@@ -299,6 +333,13 @@ class AiVoiceEngine {
         .toList();
     final first = texts.firstOrNull ?? '';
     final initial = voiceWords(language, first, w);
+    if (!localCommands) {
+      return (
+        intent: _disabledAction(initial),
+        matchedText: first,
+        words: initial,
+      );
+    }
     Future<({VoiceIntent intent, String matchedText, Words words})>
     interpretMatch(String text, Words words) async {
       return (
@@ -329,24 +370,17 @@ class AiVoiceEngine {
     ({VoiceIntent intent, String matchedText, Words words})? partial;
     for (final text in texts) {
       final words = voiceWords(language, text, w);
-      final intent = offline(text, words);
+      final intent = offline(text, words, classifyOnly: true);
       if (_negative.hasMatch(_clean(text))) {
         if (text == first) {
           return (intent: intent, matchedText: text, words: words);
         }
         continue;
       }
-      final contact = resolveSpokenContact(text, '', people);
-      if (!localCommands &&
-          (contact != null ||
-              intent.action == VoiceAction.callContact ||
-              intent.action == VoiceAction.triggerSos)) {
-        return (
-          intent: _disabledAction(words),
-          matchedText: text,
-          words: words,
-        );
+      if (intent.action == VoiceAction.triggerSos) {
+        return (intent: intent, matchedText: text, words: words);
       }
+      final contact = resolveSpokenContact(text, '', people);
       if (contact != null) {
         return (
           intent: VoiceIntent(VoiceAction.callContact, '', contact.name),
@@ -399,6 +433,7 @@ class AiVoiceEngine {
     required Words words,
     required DateTime now,
     required String? weather,
+    bool includeTime = false,
     required Future<bool> Function() reserveTurn,
   }) async {
     final (_, reply) = await _request(
@@ -406,7 +441,8 @@ class AiVoiceEngine {
       model,
       key,
       mode,
-      'Local time: ${now.toIso8601String().substring(0, 16)}.${weather == null ? "" : " Current weather: $weather"}',
+      'Local time: ${now.toIso8601String().substring(0, 16)}.${weather == null ? "" : " Current weather: $weather"} '
+      'Requested report: ${includeTime ? "time" : ""} ${weather == null ? "" : "weather"}.',
       words,
       personality: personality,
       reserveTurn: reserveTurn,
@@ -415,6 +451,8 @@ class AiVoiceEngine {
     if (reply == null ||
         reply.action != VoiceAction.chat ||
         reply.reply.length > 180 ||
+        '[[REPORT]]'.allMatches(reply.reply).length > 1 ||
+        reply.reply.replaceAll('[[REPORT]]', '').trim().isEmpty ||
         RegExp(r'\d').hasMatch(reply.reply)) {
       return null;
     }
@@ -480,7 +518,6 @@ class AiVoiceEngine {
     Future<String> Function(Words)? weatherLookup,
     bool briefing = false,
     bool reminder = false,
-    bool answersOnly = false,
   }) async {
     if (url.trim().isEmpty) return (VoiceConnectionStatus.missingConfig, null);
     if (!validVoiceUrl(url, mode)) {
@@ -512,14 +549,16 @@ class AiVoiceEngine {
         if (weather != null) 'Verified current weather: $weather.',
         'Use these verified time and weather facts accurately, and express them naturally in your full persona style (1-2 spoken sentences) in the requested language.',
       ].join(' ');
-      final request = http.Request('POST', Uri.parse(url.trim()))
+      final request = http.Request('POST', Uri.parse(chatEndpoint(url)))
         ..followRedirects = false
         ..headers.addAll({
           'Content-Type': 'application/json',
           if (key.trim().isNotEmpty) 'Authorization': 'Bearer ${key.trim()}',
         })
         ..body = jsonEncode({
-          'model': model.trim(),
+          'model': chatModel(url, model),
+          if (_fastChatHost(url) && chatModel(url, model) == 'deepseek-flash')
+            'thinking': {'type': 'disabled'},
           'response_format': {'type': 'json_object'},
           'max_tokens': text == null ? 32 : 300,
           'messages': [
@@ -529,8 +568,8 @@ class AiVoiceEngine {
                   ? 'Return JSON {"action":"chat","reply":"ok"}'
                   : reminder
                   ? 'Return only JSON {"action":"chat","reply":"..."}. In ${w!.pick("English", "spoken Cantonese in traditional Chinese", "Mandarin in simplified Chinese")}, '
-                        'add one short, warm, varied comfort tip or greeting for an older adult based on the supplied time and any provided weather. '
-                        'The device already reads the facts. Do not repeat them, use digits, guess weather, give medical advice, use emoji or request an action.$persona'
+                        'Begin the reply with [[REPORT]] exactly once. The device will insert the complete requested report there. '
+                        'Follow with just one short, friendly sentence in character based on the supplied conditions. No preamble, medical advice, extra facts, digits or invented weather.$persona'
                   : briefing
                   ? 'Return only JSON {"action":"chat","reply":"..."}. '
                         'Greet an older adult warmly in ${w!.pick("English", "spoken Cantonese in traditional Chinese", "Mandarin in simplified Chinese")}. '
@@ -538,8 +577,6 @@ class AiVoiceEngine {
                         'include the exact Celsius temperature followed by relative humidity as digits, use no other numbers or emoji, '
                         'and offer one practical clothing or comfort tip. '
                         'Do not infer rain from humidity, invent facts, give medical advice or issue commands.$persona'
-                  : answersOnly
-                  ? 'Return JSON with action (chat, tell_time or tell_weather) and a brief reply in ${w!.pick("English", "Cantonese", "Mandarin")}. Do not initiate or claim to perform calls or SOS. Never invent weather or time. $facts$persona'
                   : 'Return JSON with action (call_contact, tell_time, tell_weather, trigger_sos or chat), contact_name copied from a direct call request, and a brief reply in ${w!.pick("English", "Cantonese", "Mandarin")}. Input comes from speech recognition and may contain homophone typos; infer intended meaning across alternatives. Never invent weather or time. $facts$persona',
             },
             {'role': 'user', 'content': userMessage},
@@ -602,7 +639,7 @@ class AiVoiceEngine {
     }
   }
 
-  VoiceIntent offline(String text, Words w) {
+  VoiceIntent offline(String text, Words w, {bool classifyOnly = false}) {
     final phrase = _clean(text);
     if (_negative.hasMatch(phrase)) {
       return VoiceIntent(
@@ -630,6 +667,11 @@ class AiVoiceEngine {
       caseSensitive: false,
     ).hasMatch(phrase)) {
       return const VoiceIntent(VoiceAction.tellTime);
+    }
+    if (classifyOnly) return const VoiceIntent(VoiceAction.chat);
+    final daily = ReminderGroup.conversation(phrase);
+    if (daily != null) {
+      return VoiceIntent(VoiceAction.chat, localReplies.next(daily, w));
     }
     return VoiceIntent(
       VoiceAction.chat,
@@ -659,7 +701,8 @@ String formatWakePhrases(String raw) => parseWakePhrases(raw).join(' / ');
   String name,
   Words w,
 ) {
-  if (const AiVoiceEngine().offline(text, w).action == VoiceAction.triggerSos) {
+  if (const AiVoiceEngine().offline(text, w, classifyOnly: true).action ==
+      VoiceAction.triggerSos) {
     return (triggered: true, command: text.trim());
   }
   final phrases = [

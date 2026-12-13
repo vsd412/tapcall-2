@@ -440,6 +440,72 @@ class _Options extends State<CaregiverOptions> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Card(
+                          child: SwitchListTile(
+                            title: Text(
+                              pick(
+                                'Enable Voice Assistant',
+                                '啟用語音助手',
+                                '启用语音助手',
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            subtitle: Text(
+                              pick(
+                                'Voice calls, SOS confirmation, time, weather and simple conversation. Turning this off also pauses the LLM and hands-free listening.',
+                                '可用語音打電話、確認求助、查時間天氣及簡單聊天。關閉後，LLM 和免點擊聆聽也會暫停。',
+                                '可用语音打电话、确认求助、查时间天气和简单聊天。关闭后，LLM 和免点击聆听也会暂停。',
+                              ),
+                            ),
+                            value: commandsOn,
+                            onChanged: (v) =>
+                                savePreference('voiceAssistant', v),
+                          ),
+                        ),
+                        if (widget.openVoiceAssistant != null) ...[
+                          const SizedBox(height: 12),
+                          Card(
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              minVerticalPadding: 14,
+                              leading: IconBadge(
+                                SettingsSection.voiceAssistant.icon,
+                                Color(SettingsSection.voiceAssistant.tint),
+                              ),
+                              title: Text(
+                                SettingsSection.voiceAssistant.title(w),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                !commandsOn
+                                    ? pick(
+                                        'Paused while Voice Assistant is off',
+                                        '語音助手已關閉，LLM 暫停使用',
+                                        '语音助手已关闭，LLM 暂停使用',
+                                      )
+                                    : aiOn
+                                    ? pick(
+                                        'External LLM On · ${profiles.length} saved',
+                                        '外部 LLM 已開啟 · 已儲存 ${profiles.length} 個助手',
+                                        '外部 LLM 已开启 · 已保存 ${profiles.length} 个助手',
+                                      )
+                                    : pick(
+                                        'External LLM Off · Optional companion chat',
+                                        '外部 LLM 已關閉 · 可選聊天功能',
+                                        '外部 LLM 已关闭 · 可选聊天功能',
+                                      ),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: widget.openVoiceAssistant,
+                            ),
+                          ),
+                        ],
+                        const Card(child: ReminderSettings(dialogue: true)),
+                        const SizedBox(height: 12),
+                        Card(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                             child: Column(
@@ -530,29 +596,6 @@ class _Options extends State<CaregiverOptions> {
                                     v.single,
                                   ),
                                 ),
-                                SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    pick(
-                                      'Enable local voice commands',
-                                      '啟用本機語音指令',
-                                      '启用本地语音指令',
-                                    ),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    pick(
-                                      'Allows voice calls and SOS, plus local time and weather queries. Saved LLM profiles can still answer questions when this is off.',
-                                      '可用語音致電、啟動 SOS、報時及查天氣。關閉後仍可向 LLM 角色提問，但語音不能致電或啟動 SOS。',
-                                      '可用语音拨号、启动 SOS、报时和查天气。关闭后仍可向 LLM 角色提问，但语音不能拨号或启动 SOS。',
-                                    ),
-                                  ),
-                                  value: commandsOn,
-                                  onChanged: (v) =>
-                                      savePreference('voiceAssistant', v),
-                                ),
                                 const SizedBox(height: 8),
                                 SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
@@ -573,19 +616,6 @@ class _Options extends State<CaregiverOptions> {
                                   value: p.getBool('voiceSubtitles') ?? true,
                                   onChanged: (v) =>
                                       savePreference('voiceSubtitles', v),
-                                ),
-                                SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    pick(
-                                      'Allow local command fallback',
-                                      '允許使用本機指令後備模式',
-                                      '允许使用本地指令回退',
-                                    ),
-                                  ),
-                                  value: p.getBool('voiceFallback') ?? true,
-                                  onChanged: (v) =>
-                                      savePreference('voiceFallback', v),
                                 ),
                                 const Divider(height: 24),
                                 const SizedBox(height: 10),
@@ -709,7 +739,7 @@ class _Options extends State<CaregiverOptions> {
                                 if (widget.simulateVoice != null) ...[
                                   const SizedBox(height: 8),
                                   FilledButton.tonalIcon(
-                                    onPressed: canTestVoice
+                                    onPressed: commandsOn
                                         ? widget.simulateVoice
                                         : null,
                                     icon: const Icon(Icons.keyboard),
@@ -726,40 +756,7 @@ class _Options extends State<CaregiverOptions> {
                             ),
                           ),
                         ),
-                        if (widget.openVoiceAssistant != null) ...[
-                          const SizedBox(height: 12),
-                          Card(
-                            clipBehavior: Clip.antiAlias,
-                            child: ListTile(
-                              minVerticalPadding: 14,
-                              leading: IconBadge(
-                                SettingsSection.voiceAssistant.icon,
-                                Color(SettingsSection.voiceAssistant.tint),
-                              ),
-                              title: Text(
-                                SettingsSection.voiceAssistant.title(w),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                aiOn
-                                    ? pick(
-                                        'External LLM On · ${profiles.length} saved',
-                                        '外部 LLM 已開啟 · 已儲存 ${profiles.length} 個助手',
-                                        '外部 LLM 已开启 · 已保存 ${profiles.length} 个助手',
-                                      )
-                                    : pick(
-                                        'External LLM Off · Optional companion chat',
-                                        '外部 LLM 已關閉 · 可選聊天功能',
-                                        '外部 LLM 已关闭 · 可选聊天功能',
-                                      ),
-                              ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: widget.openVoiceAssistant,
-                            ),
-                          ),
-                        ],
+
                         const SizedBox(height: 12),
                         Card(
                           clipBehavior: Clip.antiAlias,
@@ -813,16 +810,13 @@ class _Options extends State<CaregiverOptions> {
                                 ),
                                 subtitle: Text(
                                   pick(
-                                    'Select an enabled profile below or turn on local commands to listen on Home.',
-                                    '請在下方選擇已啟用的角色，或開啟本機指令，即可在主畫面免點擊說話。',
-                                    '请在下方选择已启用的角色，或开启本地指令，即可在主屏免点击说话。',
+                                    'With Voice Assistant on, listen on Home using the handler below.',
+                                    '開啟語音助手後，在主畫面使用下方選擇的方式聆聽。',
+                                    '开启语音助手后，在主屏使用下方选择的方式聆听。',
                                   ),
                                 ),
                                 value: alwaysListen,
-                                onChanged:
-                                    alwaysListen ||
-                                        commandsOn ||
-                                        (aiOn && alwaysProfileId.isNotEmpty)
+                                onChanged: commandsOn
                                     ? (v) =>
                                           savePreference('voiceAlwaysListen', v)
                                     : null,

@@ -229,13 +229,13 @@ void main() {
     },
   );
   testWidgets(
-    'saved profile answers time and weather while local commands stay off',
+    'master governs saved assistants and protects all external traffic',
     (t) async {
       await seedAssistants(personality: 'Speak like a friendly guide.');
       final prefs = preferences.value!;
-      await prefs.setBool('voiceAssistant', false);
+      await prefs.setString('voiceActiveProfileId', 'p2');
       await prefs.reload();
-      expect(canTestVoice, true);
+      expect(feedbackProfile?.id, 'p2');
       final book = ContactBook();
       await book.write([assistants.last, assistants.first]);
       final queries = ['what time is it', '依家幾點，天氣點樣', 'weather'];
@@ -312,10 +312,11 @@ void main() {
         'Rain today, my friend.',
         reading.speech(w),
       ]);
-      expect(voiceCommandsEnabled, false);
-      await t.tap(find.text('Voice Assistant'));
+      await prefs.setBool('voiceAssistant', false);
+      expect(feedbackProfile, isNull);
+      await t.tap(find.text('Guide'));
       await t.pumpAndSettle();
-      expect(spoken.last, contains('Local commands are off'));
+      expect(spoken.last, contains('Enable Voice Assistant'));
       expect(prompts, hasLength(3));
     },
   );
@@ -364,9 +365,9 @@ void main() {
         );
         expect(result.intent.action, VoiceAction.chat);
         expect(result.intent.online, false);
-        expect(result.intent.reply, contains('Voice dialing and SOS are off'));
+        expect(result.intent.reply, contains('Enable Voice Assistant'));
       }
-      expect(requests, 2);
+      expect(requests, 0);
     },
   );
 
@@ -488,7 +489,7 @@ void main() {
 
         await field('Name', 'Reader');
         await field('Personality / Instructions', 'Keep replies short.');
-        await field('Endpoint URL', 'https://example.org/chat');
+        await field('Provider endpoint URL', 'https://example.org/chat');
         await field('Model name', 'reader');
         await field('API Key', 'key');
         FocusManager.instance.primaryFocus?.unfocus();
@@ -755,7 +756,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'voiceProfiles': jsonEncode(profiles),
         'voiceActiveProfileId': 'a',
-        'voiceAssistant': false,
+        'voiceAssistant': true,
         'voiceExternalEnabled': true,
         'voiceConnection': '{"privacyAccepted":true}',
         'voiceDailyLimit': 1,
@@ -1009,6 +1010,27 @@ void main() {
       expect(call.matchedText, 'please uh call Mary now');
     },
   );
+  test('questions about a past call cannot trigger dialing', () async {
+    const people = [Person('Mary', '1'), Person('媽媽', '2')];
+    expect(
+      resolveSpokenContact('What time did I call Mary?', 'Mary', people),
+      isNull,
+    );
+    expect(resolveSpokenContact('媽媽昨天打電話來了嗎', '媽媽', people), isNull);
+    expect(resolveSpokenContact('我想同媽媽傾偈', '媽媽', people)?.number, '2');
+    expect(resolveSpokenContact('Can you call Mary', '', people)?.number, '1');
+    expect(
+      resolveSpokenContact('I want to talk to Mary', 'Someone', people),
+      isNull,
+    );
+    final answer = await const AiVoiceEngine().interpretCandidates(
+      ['What time did I call Mary?'],
+      w,
+      people: people,
+    );
+    expect(answer.intent.action, VoiceAction.tellTime);
+  });
+
   test('LAN accepts only local hosts and cloud requires HTTPS', () {
     for (final host in [
       'localhost',
@@ -1329,6 +1351,113 @@ void main() {
     },
   );
 
+  test(
+    'provider configuration uses the chat route and a short non-thinking reply',
+    () async {
+      final engine = AiVoiceEngine(
+        clientFactory: () => MockClient((r) async {
+          expect(r.url.toString(), 'https://api.deepseek.com/chat/completions');
+          final body = jsonDecode(r.body);
+          expect(body['model'], 'deepseek-flash');
+          expect(body['thinking'], {'type': 'disabled'});
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': '{"action":"chat","reply":"ok"}'},
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      expect(
+        (await engine.testConnection(
+          url: 'https://api.deepseek.com',
+          model: 'deepseek-chat',
+          key: 'test',
+        )).status,
+        VoiceConnectionStatus.ok,
+      );
+      expect(
+        chatEndpoint('https://example.org/v1/'),
+        'https://example.org/v1/chat/completions',
+      );
+      expect(
+        chatModel('https://example.org/chat', 'deepseek-chat'),
+        'deepseek-chat',
+      );
+    },
+  );
+
+  test('offline daily conversation draws distinct editable replies', () async {
+    SharedPreferences.setMockInitialValues({
+      'warmReminder.hello.en': ['Welcome!', 'Good to see you.'],
+    });
+    preferences.value = await SharedPreferences.getInstance();
+    const engine = AiVoiceEngine();
+    final replies = <String>{};
+    for (final message in ['Hello', 'Hi']) {
+      replies.add(
+        (await engine.interpretCandidates([message], w)).intent.reply,
+      );
+    }
+    expect(replies, {'Welcome!', 'Good to see you.'});
+    expect(
+      engine.offline('多謝', Words.forLocale(locales[1])).reply,
+      isNot(contains('SOS')),
+    );
+    expect(
+      engine.offline('你好吗', Words.forLocale(locales[2])).reply,
+      isNot(contains('SOS')),
+    );
+  });
+
+  testWidgets(
+    'ordinary voice call uses only a saved number with LLM disabled',
+    (t) async {
+      SharedPreferences.setMockInitialValues({
+        'voiceAssistant': true,
+        'voiceExternalEnabled': false,
+      });
+      final book = ContactBook();
+      await book.write([
+        const Person('媽媽', '85223456789'),
+        const UtilityItem(Utility.voiceAssistant),
+      ]);
+      final video = TestCalls();
+      final messenger = t.binding.defaultBinaryMessenger;
+      final dialed = <String>[];
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'allowMicrophone') return true;
+        if (call.method == 'listen') return {'text': '打電話畀媽媽'};
+        if (call.method == 'phoneCall') {
+          dialed.add(call.arguments['number']);
+          return 'opened';
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      await t.pumpWidget(TapCall(book: book, provider: video));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Voice Assistant'));
+      await t.pumpAndSettle();
+      expect(dialed, ['85223456789']);
+      expect(video.videoRequests, isEmpty);
+      expect(
+        resolveSpokenContact('please talk to Mom', '999', const [
+          Person('Mom', '1'),
+        ]),
+        isNull,
+      );
+      expect(
+        resolveSpokenContact('I like Mom', 'Mom', const [Person('Mom', '1')]),
+        isNull,
+      );
+    },
+  );
+
   testWidgets(
     'stand opens assistant and final microphone result calls a saved contact',
     (t) async {
@@ -1350,8 +1479,8 @@ void main() {
         if (call.method == 'listen') {
           listenLanguage = call.arguments;
           return {
-            'text': 'Call Vicky',
-            'candidates': ['Call Vicky', 'Call Ricky'],
+            'text': 'Video call Vicky',
+            'candidates': ['Video call Vicky', 'Video call Ricky'],
           };
         }
         return null;
@@ -1439,6 +1568,7 @@ void main() {
       await t.pumpAndSettle();
       Future<void> tap(Finder finder) async {
         await t.ensureVisible(finder);
+        await t.pumpAndSettle();
         await t.tap(finder);
         await t.pumpAndSettle();
       }
@@ -1490,17 +1620,17 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Settings'));
     await t.pumpAndSettle();
-    expect(find.text('AI Assistant'), findsNothing);
+    expect(find.text('LLM AI Assistant'), findsNothing);
     await t.scrollUntilVisible(find.text('Voice Assistant'), 250);
     await t.tap(find.text('Voice Assistant'));
     await t.pumpAndSettle();
-    // AI Assistant sits cleanly below Spoken feedback.
+    // The LLM submenu sits under the master switch.
     final spokenTop = t.getTopLeft(find.text('Spoken feedback')).dy;
-    final aiTile = find.text('AI Assistant');
+    final aiTile = find.text('LLM AI Assistant');
     await t.scrollUntilVisible(aiTile, 250);
     await t.ensureVisible(aiTile);
     await t.pumpAndSettle();
-    expect(t.getTopLeft(aiTile).dy, greaterThan(spokenTop));
+    expect(t.getTopLeft(aiTile).dy, lessThan(spokenTop));
     // Advanced Settings (with hands-free always-listening) lives in Voice Assistant, collapsed by default.
     final advanced = find.text('Advanced Settings');
     await t.scrollUntilVisible(advanced, 250);
@@ -1558,7 +1688,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Voice Assistant'), findsOneWidget);
     // Enable built-in local voice commands and simulate a command right from Voice Assistant.
-    final enableCmd = find.text('Enable local voice commands');
+    final enableCmd = find.text('Enable Voice Assistant');
     await t.scrollUntilVisible(
       enableCmd,
       -250,

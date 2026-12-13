@@ -18,6 +18,7 @@ import 'package:tapcall_two/morning_briefing.dart';
 import 'package:tapcall_two/preferences.dart';
 import 'package:tapcall_two/words.dart';
 import 'package:tapcall_two/weather.dart';
+import 'package:tapcall_two/warm_reminders.dart';
 
 import 'board_test.dart' show FakeBoard, RecordingCalls;
 
@@ -27,18 +28,9 @@ void main() {
   test('localized briefing includes weekday, time, reading and tips', () async {
     final now = DateTime(2026, 11, 30, 8, 35);
     final expected = [
-      [
-        'Good morning!',
-        'Monday',
-        'November',
-        '8:35',
-        '18 degrees',
-        '90 percent',
-        'jacket',
-        'umbrella',
-      ],
-      ['早安', '星期一', '11月', '8:35', '攝氏18度', '百分之90', '外套', '傘'],
-      ['早安', '星期一', '11月', '8:35', '摄氏18度', '百分之90', '外套', '伞'],
+      ['Monday', 'November', '8:35', '18 degrees', '90 percent'],
+      ['星期一', '11月', '8:35', '攝氏18度', '百分之90'],
+      ['星期一', '11月', '8:35', '摄氏18度', '百分之90'],
     ];
     for (var i = 0; i < locales.length; i++) {
       final text = await briefingText(
@@ -46,6 +38,15 @@ void main() {
         now,
         const WeatherReading(temperature: 18, humidity: 90),
         '',
+      );
+      final words = Words.forLocale(locales[i]);
+      expect(
+        ReminderGroup.morning.presets(words),
+        contains(text.split('\n').first),
+      );
+      expect(
+        ReminderGroup.cold.presets(words),
+        contains(text.split('\n').last),
       );
       for (final part in expected[i]) {
         expect(text, contains(part));
@@ -59,16 +60,16 @@ void main() {
         const WeatherReading(temperature: 28, humidity: 50),
         '',
       ),
-      allOf(startsWith('Good afternoon'), contains('water')),
+      contains('28 degrees'),
     );
     expect(
       await briefingText(en, DateTime(2026, 1, 1, 18), null, ''),
-      startsWith('Good evening'),
+      contains('unavailable'),
     );
     expect(
       await briefingText(en, DateTime(2026, 1, 1, 23), null, ' Hello Mom! '),
       allOf(
-        contains('restful night'),
+        contains('11:00'),
         contains('Hello Mom!'),
         contains('unavailable'),
         isNot(contains('degrees')),
@@ -80,11 +81,7 @@ void main() {
   final now = DateTime(2026, 12, 13, 14, 5);
   const en = Words.forLocale(Locale('en'));
   const reading = WeatherReading(temperature: 16, humidity: 88);
-  const online = BriefingOptions(
-    useLlm: true,
-    profileId: 'second',
-    greeting: 'Local only',
-  );
+  const online = BriefingOptions(greeting: 'Local only');
   final requests = <http.Request>[];
   late AiVoiceEngine engine;
   late String reply;
@@ -94,6 +91,8 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'voiceConnection': '{"privacyAccepted":true}',
       'voiceExternalEnabled': true,
+      'voiceActiveProfileId': 'second',
+      'voiceAssistant': true,
       'voiceProfiles': jsonEncode([
         VoiceProfile(id: 'first', name: 'First'),
         VoiceProfile(
@@ -141,25 +140,23 @@ void main() {
     weather: (_) async => weather,
   );
 
+  test('master off keeps legacy and invalid settings local', () async {
+    await prefs.setBool('voiceAssistant', false);
+    await prefs.setString('briefingGreeting', 'Welcome back');
+    expect(
+      (await prepare(BriefingOptions.load(prefs)))!.text,
+      contains('Welcome back'),
+    );
+    await prefs.setString(BriefingOptions.key, '{');
+    expect(
+      (await prepare(BriefingOptions.load(prefs)))!.text,
+      contains('16 degrees'),
+    );
+    expect(requests, isEmpty);
+    expect(dailyVoiceCount, 0);
+  });
   test(
-    'default and invalid settings stay local, including after migration',
-    () async {
-      await prefs.setString('briefingGreeting', 'Welcome back');
-      expect(
-        (await prepare(BriefingOptions.load(prefs)))!.text,
-        contains('Welcome back'),
-      );
-      await prefs.setString(BriefingOptions.key, '{');
-      expect(
-        (await prepare(BriefingOptions.load(prefs)))!.text,
-        contains('Good afternoon'),
-      );
-      expect(requests, isEmpty);
-      expect(dailyVoiceCount, 0);
-    },
-  );
-  test(
-    'profile selection uses live facts, shared quota and separate persona',
+    'active profile uses live facts and respects shared feedback switch and quota',
     () async {
       final result = (await prepare(online))!;
       expect(result.profile?.id, 'second');
@@ -177,20 +174,12 @@ void main() {
       }
       expect(body, isNot(contains('Local only')));
       expect(body, isNot(contains('test-key')));
-      const custom = BriefingOptions(
-        useLlm: true,
-        profileId: 'second',
-        custom: true,
-        persona: 'Gentle coach',
-      );
-      await custom.save();
-      expect(prefs.getString(BriefingOptions.key), isNot(contains('test-key')));
-      await prepare(BriefingOptions.load(prefs));
-      expect(
-        requests.last.body,
-        allOf(contains('Gentle coach'), isNot(contains('Warm friend'))),
-      );
-      expect(findVoiceProfile('second')!.personality, 'Warm friend');
+      await prefs.setBool('voiceLlmFeedback', false);
+      expect((await prepare(online))!.text, contains('Local only'));
+      expect(requests, hasLength(1));
+      expect(activeVoiceProfile?.id, 'second');
+      await prefs.setBool('voiceLlmFeedback', true);
+      await prepare(online);
       expect(dailyVoiceCount, 2);
       await prefs.setInt('voiceDailyLimit', 2);
       expect((await prepare(online))!.text, contains('Local only'));
@@ -232,13 +221,13 @@ void main() {
         contains('unavailable'),
       );
       await prefs.setBool('voiceExternalEnabled', false);
-      expect((await prepare(online))!.text, contains('jacket'));
+      expect((await prepare(online))!.text, contains('16 degrees'));
       await prefs.setBool('voiceExternalEnabled', true);
       await prefs.setString('voiceConnection', '{}');
-      expect((await prepare(online))!.text, contains('jacket'));
+      expect((await prepare(online))!.text, contains('16 degrees'));
       await prefs.setString('voiceConnection', '{"privacyAccepted":true}');
       await prefs.setString('voiceProfiles', '[]');
-      expect((await prepare(online))!.text, contains('jacket'));
+      expect((await prepare(online))!.text, contains('16 degrees'));
       expect(requests, isEmpty);
       expect(dailyVoiceCount, 0);
     },
@@ -280,22 +269,12 @@ void main() {
           ),
         ),
       );
-      await t.tap(find.byType(Switch).first);
-      await t.pumpAndSettle();
-      await t.tap(find.byType(DropdownButtonFormField<String>));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Second').last);
-      await t.pumpAndSettle();
-      await t.tap(find.byType(Switch).last);
-      await t.pumpAndSettle();
-      await t.enterText(find.byType(TextField).first, 'My own style');
       await t.enterText(find.byType(TextField).last, 'Hello there');
       await t.ensureVisible(find.text('Preview greeting'));
       await t.pumpAndSettle();
       await t.tap(find.text('Preview greeting'));
       await t.pumpAndSettle();
-      expect(draft?.persona, 'My own style');
-      expect(draft?.profileId, 'second');
+      expect(draft?.greeting, 'Hello there');
       expect(prefs.containsKey(BriefingOptions.key), isFalse);
       expect(CheckInStore(prefs).lastCheckIn, isNull);
       await t.ensureVisible(find.text('Save'));
@@ -303,7 +282,7 @@ void main() {
       await t.tap(find.text('Save'));
       await t.pumpAndSettle();
       expect(BriefingOptions.load(prefs).greeting, 'Hello there');
-      expect(BriefingOptions.load(prefs).custom, isTrue);
+      expect(feedbackProfile?.id, 'second');
     },
   );
 
@@ -351,6 +330,7 @@ void main() {
 
   for (final action in ['confirm', 'hide subtitles', 'mute', 'pause']) {
     testWidgets('real scheduled prompt with slow weather: $action', (t) async {
+      await prefs.setBool('voiceLlmFeedback', false);
       var clock = DateTime(2026, 12, 13, 8);
       final store = CheckInStore(prefs, now: () => clock);
       await store.enable(true);
@@ -408,7 +388,7 @@ void main() {
       if (action == 'confirm' || action == 'hide subtitles') {
         expect(
           speech.single,
-          allOf(contains('Good afternoon'), contains('16 degrees')),
+          allOf(contains('88 percent'), contains('16 degrees')),
         );
       } else {
         expect(speech, isEmpty);

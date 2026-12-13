@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val voiceInput by lazy { VoiceInput(this) }
+    private var pendingPhone: Pair<String, MethodChannel.Result>? = null
     private var microphoneReply: MethodChannel.Result? = null
     private val fallSensors by lazy { FallSensors(this) }
     private val fallVoice by lazy { FallVoice(this) { tools.speaking } }
@@ -148,11 +149,37 @@ class MainActivity : FlutterActivity() {
         super.onPause()
     }
 
+    private fun dialSavedNumber(number: String, reply: MethodChannel.Result) {
+        if (!granted(Manifest.permission.CALL_PHONE)) {
+            reply.success("permission")
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", "+$number", null)))
+            reply.success("opened")
+        } catch (_: SecurityException) {
+            reply.success("permission")
+        } catch (_: ActivityNotFoundException) {
+            reply.success("unavailable")
+        }
+    }
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         io.flutter.plugin.common.EventChannel(engine.dartExecutor.binaryMessenger, "tapcall/fall").setStreamHandler(fallSensors)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             when (call.method) {
+                "phoneCall" -> {
+                    val number = call.argument<String>("number").orEmpty()
+                    when {
+                        !number.matches(Regex("[1-9][0-9]{5,14}")) || pendingPhone != null || !resumed -> reply.success("invalid")
+                        granted(Manifest.permission.CALL_PHONE) -> dialSavedNumber(number, reply)
+                        else -> {
+                            pendingPhone = number to reply
+                            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), 107)
+                        }
+                    }
+                }
                 "allowMicrophone" -> {
                     if (granted(Manifest.permission.RECORD_AUDIO)) reply.success(true)
                     else if (microphoneReply != null) reply.success(false)
@@ -359,6 +386,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
+        if (code == 107) {
+            val request = pendingPhone
+            pendingPhone = null
+            request?.let { (number, reply) -> dialSavedNumber(number, reply) }
+        }
         if (code == 106) {
             microphoneReply?.success(granted(Manifest.permission.RECORD_AUDIO))
             microphoneReply = null
@@ -507,6 +539,8 @@ class MainActivity : FlutterActivity() {
         smsPermissionReply?.success(false)
         smsPermissionReply = null
         voiceInput.finish(null)
+        pendingPhone?.second?.success("unavailable")
+        pendingPhone = null
         microphoneReply?.success(false)
         microphoneReply = null
         fallSensors.onCancel(null)

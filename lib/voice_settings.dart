@@ -443,7 +443,7 @@ class _VoiceSettingsState extends State<VoiceSettings> {
         initial: initial,
         picker: widget.picker,
         voices: voices,
-        canTestConnection: external && accepted,
+        canTestConnection: voiceCommandsEnabled && external && accepted,
       ),
     );
     if (saved == null || !mounted) return;
@@ -485,6 +485,17 @@ class _VoiceSettingsState extends State<VoiceSettings> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (!voiceCommandsEnabled)
+          ListTile(
+            leading: const Icon(Icons.pause_circle_outline),
+            title: Text(
+              w.pick(
+                'Voice Assistant is off. Settings are saved, but the LLM is paused.',
+                '語音助手已關閉，設定會保留，LLM 暫停使用。',
+                '语音助手已关闭，设置会保留，LLM 暂停使用。',
+              ),
+            ),
+          ),
         Card(
           color: Theme.of(context).colorScheme.secondaryContainer,
           child: Padding(
@@ -541,9 +552,9 @@ class _VoiceSettingsState extends State<VoiceSettings> {
                   subtitle: Text(
                     external
                         ? w.pick(
-                            'Saved profiles work even when local voice commands are off.',
-                            '已開啟。關閉本機語音指令後，仍可使用已儲存的角色。',
-                            '已开启。关闭本地语音指令后，仍可使用已保存的角色。',
+                            'The selected profile enhances Voice Assistant replies.',
+                            '已開啟。語音助手會使用所選角色回覆。',
+                            '已开启。语音助手会使用所选角色回复。',
                           )
                         : w.pick(
                             'Off. Saved assistants stay paused and use 0 tokens.',
@@ -554,6 +565,26 @@ class _VoiceSettingsState extends State<VoiceSettings> {
                   value: external,
                   onChanged: accepted && !savingExternal
                       ? changeExternal
+                      : null,
+                ),
+                SwitchListTile(
+                  value: llmFeedbackEnabled,
+                  title: Text(
+                    w.pick(
+                      'Use the LLM for other spoken feedback',
+                      '由 LLM 接管其他功能的語音回饋',
+                      '由 LLM 接管其他功能的语音反馈',
+                    ),
+                  ),
+                  subtitle: Text(
+                    w.pick(
+                      'Time, weather and check-in greetings use the active profile and share its daily limit. Local presets work when off or unavailable.',
+                      '報時、天氣及簽到問候會把時間和相關天氣傳給使用中的角色，共用每日限額。關閉或連線失敗時使用本機預設。',
+                      '报时、天气和签到问候会把时间和相关天气发给当前角色，共用每日限额。关闭或连接失败时使用本地预设。',
+                    ),
+                  ),
+                  onChanged: external
+                      ? (v) => store('voiceLlmFeedback', v)
                       : null,
                 ),
               ],
@@ -840,8 +871,8 @@ class _VoiceProfileEditorSheetState extends State<_VoiceProfileEditorSheet> {
         color: color,
         personality: personality.text.trim(),
         mode: mode,
-        url: url.text.trim(),
-        model: model.text.trim(),
+        url: chatEndpoint(url.text),
+        model: chatModel(url.text, model.text),
         key: keyField.text.trim(),
         language: language,
         toneId: toneId,
@@ -1078,7 +1109,11 @@ class _VoiceProfileEditorSheetState extends State<_VoiceProfileEditorSheet> {
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
-                    labelText: w.pick('Endpoint URL', '端點網址', '端点地址'),
+                    labelText: w.pick(
+                      'Provider endpoint URL',
+                      '服務商端點網址',
+                      '服务商端点地址',
+                    ),
                     hintText: mode == VoiceEndpointMode.cloud
                         ? 'https://api.example.com/v1/chat/completions'
                         : 'http://192.168.1.20:11434/v1/chat/completions',
