@@ -356,6 +356,37 @@ class AiVoiceEngine {
     (await _request(url, model, key, mode, null, null)).$1,
   );
 
+  Future<String?> warmReminder({
+    required String url,
+    required String model,
+    required String key,
+    required VoiceEndpointMode mode,
+    required String personality,
+    required Words words,
+    required DateTime now,
+    required String? weather,
+    required Future<bool> Function() reserveTurn,
+  }) async {
+    final (_, reply) = await _request(
+      url,
+      model,
+      key,
+      mode,
+      'Local time: ${now.toIso8601String().substring(0, 16)}.${weather == null ? "" : " Current weather: $weather"}',
+      words,
+      personality: personality,
+      reserveTurn: reserveTurn,
+      reminder: true,
+    );
+    if (reply == null ||
+        reply.action != VoiceAction.chat ||
+        reply.reply.length > 180 ||
+        RegExp(r'\d').hasMatch(reply.reply)) {
+      return null;
+    }
+    return reply.reply;
+  }
+
   // Briefings are speech only. Never route generated content to a device action.
   Future<String?> generateBriefing({
     required String url,
@@ -367,6 +398,7 @@ class AiVoiceEngine {
     required DateTime now,
     required num temperature,
     required num humidity,
+    String? condition,
     required Future<bool> Function() reserveTurn,
   }) async {
     final (_, reply) = await _request(
@@ -375,7 +407,8 @@ class AiVoiceEngine {
       key,
       mode,
       'Local time: ${now.toIso8601String().substring(0, 16)}. '
-      'Temperature: $temperature C. Relative humidity: $humidity%.',
+      'Temperature: $temperature C. Relative humidity: $humidity%.'
+      '${condition == null ? "" : " Current conditions: $condition."}',
       words,
       personality: personality,
       reserveTurn: reserveTurn,
@@ -412,6 +445,7 @@ class AiVoiceEngine {
     String? currentTime,
     Future<String> Function(Words)? weatherLookup,
     bool briefing = false,
+    bool reminder = false,
   }) async {
     if (url.trim().isEmpty) return (VoiceConnectionStatus.missingConfig, null);
     if (!validVoiceUrl(url, mode)) {
@@ -424,7 +458,7 @@ class AiVoiceEngine {
     if (reserveTurn != null && !await reserveTurn()) {
       return (
         VoiceConnectionStatus.rateLimited,
-        briefing ? null : offline(text!, w!),
+        briefing || reminder ? null : offline(text!, w!),
       );
     }
     final style = String.fromCharCodes(personality.trim().runes.take(400));
@@ -461,6 +495,10 @@ class AiVoiceEngine {
               'role': 'system',
               'content': text == null
                   ? 'Return JSON {"action":"chat","reply":"ok"}'
+                  : reminder
+                  ? 'Return only JSON {"action":"chat","reply":"..."}. In ${w!.pick("English", "spoken Cantonese in traditional Chinese", "Mandarin in simplified Chinese")}, '
+                        'add one short, warm, varied comfort tip or greeting for an older adult based on the supplied time and any provided weather. '
+                        'The device already reads the facts. Do not repeat them, use digits, guess weather, give medical advice, use emoji or request an action.$persona'
                   : briefing
                   ? 'Return only JSON {"action":"chat","reply":"..."}. '
                         'Greet an older adult warmly in ${w!.pick("English", "spoken Cantonese in traditional Chinese", "Mandarin in simplified Chinese")}. '
@@ -486,7 +524,7 @@ class AiVoiceEngine {
             return http.Response.bytes(bytes, streamed.statusCode);
           })
           .timeout(
-            briefing && timeout.inSeconds > 5
+            (briefing || reminder) && timeout.inSeconds > 5
                 ? const Duration(seconds: 5)
                 : timeout,
           );

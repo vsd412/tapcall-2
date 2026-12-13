@@ -34,6 +34,34 @@ class TileManager extends StatelessWidget {
         UtilityItem(Utility.voiceAssistant, profileId: p.id),
     ];
     Future<void> add(Utility action) async {
+      if (action == Utility.timeWeather) {
+        final chosen = await showTapCallDialog<Utility>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text(w.pick('Add a panel', '新增按鍵', '添加卡片')),
+            children: [
+              for (final choice in [
+                Utility.time,
+                Utility.weather,
+                Utility.timeWeather,
+              ])
+                ListTile(
+                  minTileHeight: 64,
+                  leading: Icon(UtilityItem(choice).badge.$1),
+                  title: Text(UtilityItem(choice).title(w)),
+                  subtitle: choice == Utility.timeWeather
+                      ? Text(w.pick('One tap reads both', '按一下播報兩項', '一键播报两项'))
+                      : null,
+                  onTap: () => Navigator.pop(ctx, choice),
+                ),
+            ],
+          ),
+        );
+        if (chosen != null && context.mounted) {
+          save([...items, UtilityItem(chosen)]);
+        }
+        return;
+      }
       if (action != Utility.voiceAssistant || profiles.isEmpty) {
         save([...items, UtilityItem(action)]);
         return;
@@ -101,7 +129,11 @@ class TileManager extends StatelessWidget {
               enabled: !busy,
               onSelected: add,
               itemBuilder: (_) => [
-                for (final action in Utility.values)
+                for (final action in [
+                  Utility.timeWeather,
+                  Utility.sos,
+                  Utility.voiceAssistant,
+                ])
                   PopupMenuItem(
                     enabled:
                         action != Utility.voiceAssistant ||

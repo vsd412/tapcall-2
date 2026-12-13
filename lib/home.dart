@@ -33,6 +33,7 @@ import 'fall_alert.dart';
 import 'permissions.dart';
 import 'preferences.dart';
 import 'weather.dart';
+import 'warm_reminders.dart';
 import 'voice_profiles.dart';
 import 'voice_sheet.dart';
 import 'voice_settings.dart';
@@ -52,11 +53,11 @@ class Home extends StatefulWidget {
     required this.provider,
     this.board,
     this.now = DateTime.now,
-    this.loadWeather = briefingWeather,
+    this.loadWeather,
     this.voiceEngine = const AiVoiceEngine(),
   });
   final AiVoiceEngine voiceEngine;
-  final Future<WeatherReading?> Function(SharedPreferences) loadWeather;
+  final Future<WeatherReading?> Function(SharedPreferences)? loadWeather;
   final DateTime Function() now;
   final TapBoard? board;
   final ContactBook book;
@@ -179,6 +180,7 @@ class _HomeState extends State<Home>
     board.onFall = null;
     falls?.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    weatherTimer?.cancel();
     medicationTimer?.cancel();
     meds?.removeListener(refreshMedications);
     warmTimer?.cancel();
@@ -201,7 +203,12 @@ class _HomeState extends State<Home>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     guardianTimer?.cancel();
-    if (state != AppLifecycleState.resumed) briefingGeneration++;
+    scheduleWeather();
+    // A foreground location permission prompt briefly makes the activity inactive.
+    if (state != AppLifecycleState.resumed &&
+        !(state == AppLifecycleState.inactive && requestingWeatherLocation)) {
+      briefingGeneration++;
+    }
     if (state == AppLifecycleState.resumed && items != null) {
       guardianPlan = null;
       unawaited(watchGuardian(guardian!.prune()));
@@ -271,15 +278,25 @@ class _HomeState extends State<Home>
       '上次為模擬，未發送短訊。',
       '上次为模拟，未发送短信。',
     ),
+    'pending' => w.pick(
+      'Waiting for carrier confirmation.',
+      '尚未收到電訊商確認。',
+      '尚未收到运营商确认。',
+    ),
     'submitted' => w.pick(
       'SMS submitted. Delivery unconfirmed.',
       '已提交短訊，尚未確認送達。',
       '已提交短信，尚未确认送达。',
     ),
-    'failed' || 'partial' => w.pick(
-      'Some alerts failed. Check SIM and permissions.',
-      '部分通知失敗，請檢查 SIM 卡和權限。',
-      '部分通知失败，请检查 SIM 卡和权限。',
+    'failed' => w.pick(
+      'SMS failed. Check the network, SIM and permissions.',
+      '短訊傳送失敗，請檢查網絡、SIM 卡和權限。',
+      '短信发送失败，请检查网络、SIM 卡和权限。',
+    ),
+    'partial' => w.pick(
+      'Some alerts failed. Check network, SIM and permissions.',
+      '部分通知失敗，請檢查網絡、SIM 卡和權限。',
+      '部分通知失败，请检查网络、SIM 卡和权限。',
     ),
     _ => null,
   };
@@ -369,7 +386,7 @@ class _HomeState extends State<Home>
       now: widget.now(),
       app: Words(context),
       engine: widget.voiceEngine,
-      weather: widget.loadWeather,
+      weather: (_) => readWeather(),
       current: current,
     );
     if (result == null || !current()) return null;
@@ -858,6 +875,8 @@ class _HomeState extends State<Home>
   void changePage(int delta) {
     final next = page + delta;
     if (working || next < 0 || next > lastPage) return;
+    // Keep captions for any speech still in progress.
+    if (subtitleTimer?.isActive == true) _clearSubtitle();
     setState(() => page = next);
     String announce(Words v) => next == 0
         ? v.pick('Medication list', '用藥清單', '用药清单')
@@ -890,7 +909,7 @@ class _HomeState extends State<Home>
       case Person person:
         call(person);
       case UtilityItem(action: Utility.voiceAssistant, :final profileId):
-        if (preferences.value?.getBool('voiceAssistant') != true) {
+        if (!voiceCommandsEnabled) {
           message(
             Words(context).pick(
               'Enable the voice assistant in Settings.',
@@ -908,9 +927,9 @@ class _HomeState extends State<Home>
           selected: findVoiceProfile(profileId),
         );
       case UtilityItem(action: Utility.time):
-        showTime();
       case UtilityItem(action: Utility.weather):
-        weather();
+      case UtilityItem(action: Utility.timeWeather):
+        unawaited(announcePanel((rows[index] as UtilityItem).action));
       case UtilityItem(action: Utility.sos):
         sos();
     }
@@ -1066,6 +1085,7 @@ class _HomeState extends State<Home>
   Future<void> load() async {
     try {
       preferences.value = await SharedPreferences.getInstance();
+      await migrateVoiceCommands();
       guardian ??= CheckInStore(preferences.value!, now: widget.now);
       await guardian!.prune();
       await SosHistory(preferences.value!).prune();
@@ -1090,6 +1110,7 @@ class _HomeState extends State<Home>
         });
         final history = FallHistory(preferences.value!);
         scheduleWarm();
+        scheduleWeather();
         scheduleHandsFree();
         restoreBoard();
         if (preferences.value!.containsKey(FallHistory.key)) {
@@ -1106,25 +1127,9 @@ class _HomeState extends State<Home>
   void message(
     String text, {
     String Function(Words)? translate,
-    bool clock = false,
     SpeechCategory category = SpeechCategory.notice,
   }) {
-    if (!managing) {
-      final showContent = category == SpeechCategory.utility && captionsEnabled;
-      final w = Words(context);
-      speak(
-        text,
-        translate: translate,
-        clock: clock,
-        category: category,
-        subtitleTitle: !showContent
-            ? null
-            : clock
-            ? w.pick('Current time', '現在時間', '当前时间')
-            : w.pick('Current weather', '即時天氣', '实时天气'),
-      );
-      if (showContent) return;
-    }
+    if (!managing) speak(text, translate: translate, category: category);
     notice(text);
   }
 
@@ -1161,6 +1166,7 @@ class _HomeState extends State<Home>
           items = next;
           if (page > lastPage) page = lastPage;
         });
+        scheduleWeather();
       }
       if (removedSos && replacementSos != null) {
         await savePreference('sos', replacementSos);
@@ -1315,20 +1321,15 @@ class _HomeState extends State<Home>
 
   Future<void> submitSosSms(String number, String text) async {
     try {
-      await deviceTools.invokeMethod<void>('sendSosSms', {
+      final status = await deviceTools.invokeMethod<String>('sendSosSms', {
         'number': number,
         'message': text,
       });
-    } on PlatformException {
-      if (mounted) {
-        notice(
-          Words(context).pick(
-            'SMS failed. You can retry SOS.',
-            '短訊傳送失敗，可重試緊急求助。',
-            '短信发送失败，可重试紧急求助。',
-          ),
-        );
+      if (mounted && status == 'pending') {
+        notice(alertStatus(Words(context), status)!);
       }
+    } on PlatformException {
+      if (mounted) notice(alertStatus(Words(context), 'failed')!);
     } on MissingPluginException {
       if (mounted) notice(Words(context).error);
     } finally {
@@ -1440,82 +1441,213 @@ class _HomeState extends State<Home>
     );
   }
 
-  void showTime() {
-    final now = DateTime.now();
-    message(
-      '${MaterialLocalizations.of(context).formatFullDate(now)} ${TimeOfDay.fromDateTime(now).format(context)}',
-      clock: true,
+  Timer? weatherTimer;
+  int weatherFailures = 0;
+  static const weatherInterval = Duration(minutes: 10);
+  WeatherReading? lastWeather;
+  DateTime? weatherAt;
+  bool? weatherSource;
+  Future<WeatherReading?>? weatherRequest;
+  bool requestingWeatherLocation = false;
+  final rotation = ReminderRotation();
+
+  bool get localWeather => preferences.value?.getBool('localWeather') == true;
+  bool get hasWeatherPanel =>
+      items?.whereType<UtilityItem>().any(
+        (item) =>
+            item.action == Utility.weather ||
+            item.action == Utility.timeWeather,
+      ) ==
+      true;
+
+  bool get refreshWeather =>
+      mounted && foreground && !managing && hasWeatherPanel;
+
+  Duration get weatherRemaining {
+    if (weatherSource != localWeather || weatherAt == null) {
+      return Duration.zero;
+    }
+    final age = widget.now().difference(weatherAt!);
+    if (age.isNegative || age >= weatherInterval) return Duration.zero;
+    return weatherInterval - age;
+  }
+
+  void scheduleWeather() {
+    weatherTimer?.cancel();
+    if (!refreshWeather) return;
+    final delay = weatherRemaining;
+    if (delay == Duration.zero) {
+      unawaited(readWeather());
+    } else {
+      weatherTimer = Timer(delay, scheduleWeather);
+    }
+  }
+
+  Future<WeatherReading?> readWeather({bool interactive = false}) async {
+    final prefs = preferences.value!;
+    final local = localWeather;
+    if (weatherSource != local) {
+      weatherFailures = 0;
+      weatherSource = local;
+      weatherAt = null;
+      lastWeather = null;
+      weatherRequest = null;
+    }
+    if (weatherRemaining > Duration.zero) return lastWeather;
+    final pending = weatherRequest;
+    if (pending != null) return pending;
+
+    Future<WeatherReading?> load() async {
+      try {
+        final lookup = widget.loadWeather;
+        return await (lookup == null
+                ? briefingWeather(prefs, interactive: interactive)
+                : lookup(prefs))
+            .timeout(Duration(seconds: interactive ? 21 : 15));
+      } catch (_) {
+        return null;
+      }
+    }
+
+    requestingWeatherLocation = local && interactive;
+    final task = weatherRequest = load();
+    if (lastWeather == null && refreshWeather) setState(() {});
+    final reading = await task;
+    if (!mounted || weatherRequest != task) return null;
+    weatherRequest = null;
+    requestingWeatherLocation = false;
+    if (localWeather != local) return null;
+    setState(() {
+      lastWeather = reading;
+      weatherAt = reading == null ? null : widget.now();
+    });
+    weatherFailures = reading == null ? weatherFailures + 1 : 0;
+    if (refreshWeather) {
+      weatherTimer?.cancel();
+      // Retry transient errors without speech, permission prompts or LLM use.
+      weatherTimer = Timer(switch (weatherFailures) {
+        1 => const Duration(seconds: 30),
+        2 => const Duration(minutes: 2),
+        _ => weatherInterval,
+      }, scheduleWeather);
+    }
+    return reading;
+  }
+
+  String? weatherReading(Words w) {
+    if (weatherSource != localWeather) return null;
+    return lastWeather?.panel(w) ??
+        (weatherRequest != null
+            ? w.pick('Updating…', '更新中…', '更新中…')
+            : w.pick('Tap to retry', '按一下重試', '点按重试'));
+  }
+
+  String unavailableWeather(Words w) => localWeather
+      ? w.pick(
+          'Weather unavailable. Check location and network access.',
+          '暫無天氣資料，請檢查定位和網絡。',
+          '暂无天气信息，请检查定位和网络。',
+        )
+      : w.pick('Weather unavailable. Try again.', '暫時無法取得天氣。', '暂时无法获取天气。');
+
+  Future<String Function(Words)> weatherReport() async {
+    final reading = await readWeather(interactive: true);
+    return reading?.speech ?? unavailableWeather;
+  }
+
+  Future<void> announcePanel(Utility action) async {
+    final generation = ++briefingGeneration;
+    final startPage = page;
+    bool current() =>
+        mounted &&
+        generation == briefingGeneration &&
+        !working &&
+        !managing &&
+        page == startPage &&
+        promptRoute == null &&
+        activeAlert == null &&
+        finishFall == null &&
+        directTile == null &&
+        ModalRoute.of(context)?.isCurrent == true;
+    final app = Words(context);
+    final time = action != Utility.weather;
+    final weather = action != Utility.time;
+    final reading = weather ? await readWeather(interactive: true) : null;
+    if (!current()) return;
+    final now = widget.now();
+    final prefs = preferences.value!;
+    final group = reading != null
+        ? ReminderGroup.weather(reading)
+        : ReminderGroup.time(now);
+    VoiceProfile? selected;
+    String? tip;
+    if (prefs.getBool('speech') != false &&
+        speechCategoryEnabled(SpeechCategory.utility) &&
+        (!weather || reading != null) &&
+        externalVoiceEnabled) {
+      final profile = findVoiceProfile(prefs.getString(reminderProfileKey));
+      if (profile != null) {
+        try {
+          tip = await widget.voiceEngine.warmReminder(
+            url: profile.url,
+            model: profile.model,
+            key: profile.key,
+            mode: profile.mode,
+            personality: profile.personality,
+            now: now,
+            weather: reading?.speech(const Words.forLocale(Locale('en'))),
+            words: voiceWords(
+              resolveVoiceLanguage(profile.language, app),
+              '',
+              app,
+            ),
+            reserveTurn: reserveVoiceTurn,
+          );
+          if (tip != null) selected = profile;
+        } catch (_) {
+          // Keep verified facts and a local reminder if the endpoint is unavailable.
+        }
+      }
+    }
+    if (!current()) return;
+    final language = resolveVoiceLanguage(selected?.language, app);
+    final w = voiceWords(language, '', app);
+    final lines = <String>[];
+    if (time) {
+      final format = await GlobalMaterialLocalizations.delegate.load(w.locale);
+      if (!current()) return;
+      final date = format.formatFullDate(now);
+      final clock = format.formatTimeOfDay(TimeOfDay.fromDateTime(now));
+      lines.add(
+        w.pick('$date. It is $clock.', '$date，現在是$clock。', '$date，现在是$clock。'),
+      );
+    }
+    if (weather) lines.add(reading?.speech(w) ?? unavailableWeather(w));
+    lines.add(tip ?? rotation.next(group, w));
+    final text = lines.join('\n');
+    final title = switch (action) {
+      Utility.time => app.pick('Current time', '現在時間', '当前时间'),
+      Utility.weather => app.pick('Current weather', '即時天氣', '实时天气'),
+      _ => app.pick('Time & Weather', '時間與天氣', '时间与天气'),
+    };
+    if (!captionsEnabled) notice(text);
+    await speak(
+      text,
+      clock: action == Utility.time,
       category: SpeechCategory.utility,
+      language: language,
+      forceLanguage: true,
+      subtitleTitle: title,
+      voiceName: selected != null && selected.voiceName.isNotEmpty
+          ? selected.voiceName
+          : null,
+      pitch: selected?.pitch,
+      rate: selected?.rate,
     );
   }
 
-  bool checkingWeather = false;
-  ({bool local, num temperature, TimeOfDay at})? lastWeather;
-
-  String? weatherReading() {
-    final report = lastWeather;
-    if (report == null ||
-        report.local != (preferences.value?.getBool('localWeather') ?? false)) {
-      return null;
-    }
-    return '${report.temperature} °C · ${report.at.format(context)}';
-  }
-
-  Future<void> weather() async {
-    if (checkingWeather) return;
-    final result = await weatherReport();
-    if (mounted) {
-      message(
-        result(Words(context)),
-        translate: result,
-        category: SpeechCategory.utility,
-      );
-    }
-  }
-
-  Future<String Function(Words)> weatherReport() async {
-    String unavailable(Words w) =>
-        w.pick('Weather unavailable. Try again.', '暫時無法取得天氣。', '暂时无法获取天气。');
-    if (checkingWeather) return unavailable;
-    checkingWeather = true;
-    try {
-      final local = preferences.value?.getBool('localWeather') ?? false;
-      final position = local
-          ? await deviceTools.invokeListMethod<double>('weatherLocation')
-          : null;
-      if (!mounted) return unavailable;
-      if (local && position == null) {
-        String missing(Words w) => w.pick(
-          'Location unavailable. Check the phone’s location settings.',
-          '無法取得位置，請檢查手機的位置設定。',
-          '无法获取位置，请检查手机的位置设置。',
-        );
-        return missing;
-      }
-      final report = await fetchWeather(coordinates: position);
-      if (!mounted) return unavailable;
-      setState(
-        () => lastWeather = (
-          local: local,
-          temperature: report.temperature,
-          at: TimeOfDay.now(),
-        ),
-      );
-      String announce(Words v) => v.pick(
-        'It is ${report.temperature} degrees Celsius ${local ? 'here' : 'in Hong Kong'}. Humidity is ${report.humidity} percent.',
-        '${local ? '當地' : '香港'}氣溫為攝氏 ${report.temperature} 度，濕度百分之${report.humidity}。',
-        '${local ? '当地' : '香港'}气温为摄氏 ${report.temperature} 度，湿度百分之${report.humidity}。',
-      );
-      return announce;
-    } catch (_) {
-      return unavailable;
-    } finally {
-      checkingWeather = false;
-    }
-  }
-
   bool get handsFreeEnabled =>
-      preferences.value?.getBool('voiceAssistant') == true &&
+      voiceCommandsEnabled &&
       preferences.value?.getBool('voiceAlwaysListen') == true;
 
   bool get canRunHandsFree =>
@@ -1895,7 +2027,7 @@ class _HomeState extends State<Home>
 
   Future<void> simulateVoiceCommand() async {
     final w = Words(context);
-    if (preferences.value?.getBool('voiceAssistant') != true) {
+    if (!voiceCommandsEnabled) {
       message(
         w.pick(
           'Enable the voice assistant in Settings.',
@@ -1947,6 +2079,7 @@ class _HomeState extends State<Home>
       }
     });
     scheduleWarm();
+    scheduleWeather();
     scheduleHandsFree();
   }
 
@@ -2192,7 +2325,10 @@ class _HomeState extends State<Home>
                             activeStatus: directTile == first + slot
                                 ? directStatus
                                 : null,
-                            weatherReading: weatherReading(),
+                            weatherReading: weatherReading(w),
+                            sky: weatherSource == localWeather
+                                ? lastWeather?.sky
+                                : null,
                             onTap: working
                                 ? null
                                 : () => activateTile(first + slot),
@@ -2394,6 +2530,7 @@ class _HomeState extends State<Home>
                       open: () {
                         stopHandsFree();
                         ScaffoldMessenger.of(context).clearSnackBars();
+                        weatherTimer?.cancel();
                         setState(() => managing = true);
                         tickGuardian();
                       },

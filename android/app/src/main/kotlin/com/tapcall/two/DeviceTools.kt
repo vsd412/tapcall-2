@@ -12,8 +12,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.text.DateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -263,13 +261,10 @@ class DeviceTools(private val activity: MainActivity) {
             "zh" -> if (locale.script == "Hant" || locale.country in setOf("HK", "TW", "MO")) 1 else 2
             else -> 0
         }
-        val text = if (call.argument<Boolean>("clock") == true) {
-            DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.SHORT, locale).format(Date())
-        } else {
-            call.argument<List<String>>("translations")?.getOrNull(language)
-                ?: call.argument<String>("text")
-                ?: listOf("Hello, this is your selected voice.", "你好，這是語音試聽。", "你好，这是语音试听。")[language]
-        }
+        // Use the same localized date, time and reminder as the caption.
+        val text = call.argument<List<String>>("translations")?.getOrNull(language)
+            ?: call.argument<String>("text")
+            ?: listOf("Hello, this is your selected voice.", "你好，這是語音試聽。", "你好，这是语音试听。")[language]
         val pitch = call.argument<Number>("pitch")?.toFloat()?.coerceIn(0.5f, 1.6f) ?: 1.0f
         if (pitch != appliedPitch && tts.setPitch(pitch) == TextToSpeech.SUCCESS) appliedPitch = pitch
         val rate = call.argument<Number>("rate")?.toFloat()?.coerceIn(0.5f, 1.5f) ?: 1.0f

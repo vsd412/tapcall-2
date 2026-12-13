@@ -17,6 +17,7 @@ import 'package:tapcall_two/main.dart';
 import 'package:tapcall_two/morning_briefing.dart';
 import 'package:tapcall_two/preferences.dart';
 import 'package:tapcall_two/words.dart';
+import 'package:tapcall_two/weather.dart';
 
 import 'board_test.dart' show FakeBoard, RecordingCalls;
 
@@ -40,20 +41,24 @@ void main() {
       ['早安', '星期一', '11月', '8:35', '摄氏18度', '百分之90', '外套', '伞'],
     ];
     for (var i = 0; i < locales.length; i++) {
-      final text = await briefingText(Words.forLocale(locales[i]), now, (
-        temperature: 18,
-        humidity: 90,
-      ), '');
+      final text = await briefingText(
+        Words.forLocale(locales[i]),
+        now,
+        const WeatherReading(temperature: 18, humidity: 90),
+        '',
+      );
       for (final part in expected[i]) {
         expect(text, contains(part));
       }
     }
     final en = Words.forLocale(locales.first);
     expect(
-      await briefingText(en, DateTime(2026, 1, 1, 12), (
-        temperature: 28,
-        humidity: 50,
-      ), ''),
+      await briefingText(
+        en,
+        DateTime(2026, 1, 1, 12),
+        const WeatherReading(temperature: 28, humidity: 50),
+        '',
+      ),
       allOf(startsWith('Good afternoon'), contains('water')),
     );
     expect(
@@ -74,7 +79,7 @@ void main() {
   late SharedPreferences prefs;
   final now = DateTime(2026, 12, 13, 14, 5);
   const en = Words.forLocale(Locale('en'));
-  const reading = (temperature: 16, humidity: 88);
+  const reading = WeatherReading(temperature: 16, humidity: 88);
   const online = BriefingOptions(
     useLlm: true,
     profileId: 'second',

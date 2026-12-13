@@ -10,24 +10,27 @@ import 'preferences.dart';
 import 'weather.dart';
 import 'words.dart';
 
-typedef WeatherReading = ({num temperature, num humidity});
-
-Future<WeatherReading?> briefingWeather(SharedPreferences prefs) async {
+Future<WeatherReading?> briefingWeather(
+  SharedPreferences prefs, {
+  bool interactive = false,
+}) async {
   try {
     List<double>? position;
     if (prefs.getBool('localWeather') == true) {
-      final grants = await deviceTools.invokeMapMethod<String, dynamic>(
-        'permissionStatus',
-      );
-      if (grants?['location'] != true) return null;
+      if (!interactive) {
+        final grants = await deviceTools.invokeMapMethod<String, dynamic>(
+          'permissionStatus',
+        );
+        if (grants?['location'] != true) return null;
+      }
       position = await deviceTools
           .invokeListMethod<double>('weatherLocation')
-          .timeout(const Duration(seconds: 2));
+          .timeout(Duration(seconds: interactive ? 12 : 6));
       if (position == null || position.length != 2) return null;
     }
     return await fetchWeather(
       coordinates: position,
-    ).timeout(const Duration(seconds: 3));
+    ).timeout(const Duration(seconds: 8));
   } catch (_) {
     return null;
   }
@@ -68,6 +71,7 @@ Future<String> briefingText(
         '暂时未能获取天气信息，记得照顾好自己。',
       )
     else ...[
+      if (report.sky != Sky.unknown) report.sky.label(w),
       pick(
         "It's ${report.temperature} degrees Celsius, with ${report.humidity} percent humidity.",
         '氣溫是攝氏${report.temperature}度，濕度是百分之${report.humidity}。',
@@ -81,13 +85,13 @@ Future<String> briefingText(
           '穿輕便的衣服，帶點水。',
           '穿轻便的衣服，带点水。',
         )
-      else if (report.humidity < 85)
+      else if (!report.sky.wet && report.humidity < 85)
         pick(
           'A light layer should be comfortable.',
           '穿件薄外衣會較舒適。',
           '穿件薄外衣会较舒适。',
         ),
-      if (report.humidity >= 85)
+      if (report.sky.wet || report.sky == Sky.unknown && report.humidity >= 85)
         pick('Consider taking an umbrella along.', '出門可以帶把傘。', '出门可以带把伞。'),
     ],
   ].join('\n');
@@ -186,6 +190,7 @@ Future<BriefingResult?> prepareBriefing({
           now: now,
           temperature: report.temperature,
           humidity: report.humidity,
+          condition: report.sky == Sky.unknown ? null : report.sky.en,
           reserveTurn: reserveVoiceTurn,
         );
         if (!current()) return null;

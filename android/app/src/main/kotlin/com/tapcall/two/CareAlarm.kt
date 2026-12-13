@@ -19,6 +19,13 @@ internal fun careAction(now: Long, deadline: Long, window: Long, claimed: Long) 
 internal fun careTargets(numbers: Collection<String>) =
     numbers.filter { it.matches(Regex("[1-9][0-9]{5,14}")) }.distinct()
 
+internal fun careResult(total: Int, accepted: Int, unknown: Int) = when {
+    accepted == total -> "submitted"
+    accepted + unknown == total -> "pending"
+    accepted + unknown == 0 -> "failed"
+    else -> "partial"
+}
+
 class CareAlarm : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
@@ -89,15 +96,13 @@ class CareAlarm : BroadcastReceiver() {
             android.os.Handler(c.mainLooper).post {
                 var pending = targets.size
                 var accepted = 0
+                var unknown = 0
                 for (number in targets) {
-                    SosSms.submit(c, number, message, care = true) { ok ->
-                        if (ok) accepted++
+                    SosSms.submit(c, number, message, care = true) { status ->
+                        if (status == "submitted") accepted++
+                        if (status == "pending") unknown++
                         if (--pending == 0) {
-                            val result = when (accepted) {
-                                targets.size -> "submitted"
-                                0 -> "failed"
-                                else -> "partial"
-                            }
+                            val result = careResult(targets.size, accepted, unknown)
                             Log.i("CareAlarm", "SMS submissions=$accepted/${targets.size}")
                             done(result)
                         }

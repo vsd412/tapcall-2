@@ -3,6 +3,7 @@ import 'contact_tile.dart';
 import 'preferences.dart';
 import 'fall_monitor.dart';
 import 'words.dart';
+import 'voice_profiles.dart';
 
 enum SettingsSection {
   tiles(Icons.dashboard_customize_outlined, 0xff12796e),
@@ -86,7 +87,11 @@ class SettingsHub extends StatelessWidget {
         w.pick('Light', '淺色', '浅色'),
         w.pick('Dark', '深色', '深色'),
       ][p.getInt('theme') ?? 0],
-      SettingsSection.speech => p.getBool('speech') == false ? off : on,
+      SettingsSection.speech => w.pick(
+        'Commands ${voiceCommandsEnabled ? on : off} · Speech ${p.getBool('speech') == false ? off : on}',
+        '指令${voiceCommandsEnabled ? on : off} · 播報${p.getBool('speech') == false ? off : on}',
+        '指令${voiceCommandsEnabled ? on : off} · 播报${p.getBool('speech') == false ? off : on}',
+      ),
       SettingsSection.board => boardStatus,
       SettingsSection.sos =>
         sosName ?? w.pick('No contact selected', '未選擇聯絡人', '未选择联系人'),

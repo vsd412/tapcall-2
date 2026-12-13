@@ -272,7 +272,12 @@ Map<String, dynamic> _decodedConnection = {};
 Map<String, dynamic> get voiceConnection {
   final encoded = preferences.value?.getString('voiceConnection') ?? '{}';
   if (encoded != _encodedConnection) {
-    _decodedConnection = jsonDecode(encoded);
+    try {
+      final data = jsonDecode(encoded);
+      _decodedConnection = data is Map<String, dynamic> ? data : {};
+    } on FormatException {
+      _decodedConnection = {};
+    }
     _encodedConnection = encoded;
   }
   return {..._decodedConnection};
@@ -282,6 +287,22 @@ bool get externalVoiceEnabled =>
     voiceConnection['privacyAccepted'] == true &&
     (preferences.value?.getBool('voiceExternalEnabled') ??
         voiceConnection['externalEnabled'] == true);
+
+// Older installs could enable an LLM without ever writing the commands flag.
+// Respect an explicit opt-out and never infer hands-free permission.
+bool get voiceCommandsEnabled =>
+    preferences.value?.getBool('voiceAssistant') ?? externalVoiceEnabled;
+
+Future<void> migrateVoiceCommands() async {
+  final prefs = preferences.value!;
+  if (!prefs.containsKey('voiceAssistant') && externalVoiceEnabled) {
+    try {
+      await savePreference('voiceAssistant', true, notify: false);
+    } catch (_) {
+      // The legacy value remains usable if storage is temporarily unavailable.
+    }
+  }
+}
 
 String? _encodedProfiles;
 List<VoiceProfile> _decodedProfiles = [];

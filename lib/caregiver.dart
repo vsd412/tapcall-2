@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'ai_voice.dart' show formatWakePhrases, parseWakePhrases;
 import 'preferences.dart';
 import 'words.dart';
+import 'warm_reminders.dart';
 import 'contact_tile.dart' show IconBadge;
 import 'settings_hub.dart';
 import 'sos_log_view.dart';
@@ -430,7 +431,7 @@ class _Options extends State<CaregiverOptions> {
                         p.getDouble('voicePitch') ?? selectedTone.pitch;
                     final activeRate =
                         p.getDouble('voiceRate') ?? selectedTone.rate;
-                    final commandsOn = p.getBool('voiceAssistant') == true;
+                    final commandsOn = voiceCommandsEnabled;
                     final alwaysListen = p.getBool('voiceAlwaysListen') == true;
                     final wakeEnabled =
                         p.getBool('voiceWakeWordEnabled') ?? true;
@@ -1056,14 +1057,15 @@ class _Options extends State<CaregiverOptions> {
                   ),
                   subtitle: Text(
                     pick(
-                      'Weather requests and check-in greetings share your approximate location with the weather service. Turn this off for Hong Kong weather without location sharing.',
-                      '查詢天氣和簽到問候時，會向天氣服務提供大約位置。關閉後使用香港天氣，無需提供位置。',
-                      '查询天气和签到问候时，会向天气服务提供大致位置。关闭后使用香港天气，无需提供位置。',
+                      'While the app is open, weather panels refresh every 10 minutes. Panels and check-in greetings share your approximate location with the weather service when enabled. Turn this off for Hong Kong weather without location sharing.',
+                      '天氣按鍵在前景每 10 分鐘更新。開啟後，更新天氣及簽到問候會向天氣服務提供大約位置。關閉後使用香港天氣，無需提供位置。',
+                      '天气卡片在前台每 10 分钟更新。开启后，更新天气和签到问候会向天气服务提供大致位置。关闭后使用香港天气，无需提供位置。',
                     ),
                   ),
                   value: p.getBool('localWeather') ?? false,
                   onChanged: (v) => savePreference('localWeather', v),
                 ),
+                const ReminderSettings(),
               ],
               if (widget.section == SettingsSection.board) ...[
                 widget.boardControl,

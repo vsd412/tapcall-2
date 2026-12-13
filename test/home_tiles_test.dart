@@ -166,6 +166,8 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Add utility'));
       await t.pumpAndSettle();
+      await t.tap(find.text('Time & Weather'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Time'));
       await t.pumpAndSettle();
       expect((await book.read()).single, isA<UtilityItem>());

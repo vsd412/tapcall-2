@@ -466,6 +466,58 @@ void main() {
       expect(requests, 1);
     },
   );
+  test(
+    'legacy assistant migrates only with consent and respects explicit off',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'voiceExternalEnabled': true,
+        'voiceConnection': '{bad',
+      });
+      final prefs = preferences.value = await SharedPreferences.getInstance();
+      await migrateVoiceCommands();
+      expect(voiceCommandsEnabled, false);
+      await prefs.setString('voiceConnection', '{"privacyAccepted":true}');
+      await migrateVoiceCommands();
+      await prefs.reload();
+      expect(prefs.getBool('voiceAssistant'), true);
+      expect(prefs.getBool('voiceAlwaysListen'), isNull);
+      await prefs.setBool('voiceAssistant', false);
+      await migrateVoiceCommands();
+      expect(voiceCommandsEnabled, false);
+    },
+  );
+
+  testWidgets('enabling an external assistant persists the commands switch', (
+    t,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'voiceAssistant': false,
+      'voiceConnection': '{"privacyAccepted":true}',
+    });
+    final prefs = preferences.value = await SharedPreferences.getInstance();
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: VoiceSettings(simulate: () {})),
+      ),
+    );
+    final toggle = find.widgetWithText(
+      SwitchListTile,
+      'Enable external LLM (companion chat)',
+    );
+    await t.scrollUntilVisible(
+      toggle,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    await prefs.reload();
+    expect(externalVoiceEnabled, true);
+    expect(prefs.getBool('voiceAssistant'), true);
+    expect(voiceCommandsEnabled, true);
+  });
+
   testWidgets('disabling external chat immediately blocks saved endpoint', (
     t,
   ) async {

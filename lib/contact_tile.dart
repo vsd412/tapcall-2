@@ -5,6 +5,19 @@ import 'avatar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'contacts.dart';
 import 'words.dart';
+import 'weather.dart';
+
+IconData _skyIcon(Sky? sky) => switch (sky) {
+  Sky.storm => Icons.thunderstorm_outlined,
+  Sky.snow || Sky.ice => Icons.ac_unit_rounded,
+  Sky.fog || Sky.haze => Icons.foggy,
+  Sky.windy => Icons.air_rounded,
+  Sky.humid => Icons.water_drop_outlined,
+  Sky.partlyCloudy || Sky.cloudy || Sky.overcast => Icons.cloud_outlined,
+  Sky.sunny || Sky.mostlyClear || Sky.clear => Icons.wb_sunny_outlined,
+  final Sky condition when condition.wet => Icons.umbrella_outlined,
+  _ => Icons.thermostat_rounded,
+};
 
 extension HomeItemStyle on HomeItem {
   String title(Words w) => switch (this) {
@@ -12,6 +25,11 @@ extension HomeItemStyle on HomeItem {
       findVoiceProfile(profileId)?.name ??
           w.pick('Voice Assistant', '語音助手', '语音助手'),
     Person(:final name) => name,
+    UtilityItem(action: Utility.timeWeather) => w.pick(
+      'Time & Weather',
+      '時間與天氣',
+      '时间与天气',
+    ),
     UtilityItem(action: Utility.time) => w.pick('Time', '時間', '时间'),
     UtilityItem(action: Utility.weather) => w.pick('Weather', '天氣', '天气'),
     UtilityItem(action: Utility.sos) => 'SOS',
@@ -27,7 +45,7 @@ extension HomeItemStyle on HomeItem {
       Icons.schedule_rounded,
       const Color(0xff996013),
     ),
-    UtilityItem(action: Utility.weather) => (
+    UtilityItem(action: Utility.weather || Utility.timeWeather) => (
       Icons.wb_sunny_outlined,
       const Color(0xff2871a4),
     ),
@@ -98,19 +116,27 @@ class HomeActionTile extends StatelessWidget {
     super.key,
     required this.item,
     this.weatherReading,
+    this.sky,
     this.activeStatus,
     required this.onTap,
   });
   final HomeItem item;
   final String? activeStatus;
   final String? weatherReading;
+  final Sky? sky;
 
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final w = Words(context);
-    final (icon, color) = item.badge;
+    final (defaultIcon, color) = item.badge;
+    final icon = switch (item) {
+      UtilityItem(action: Utility.weather || Utility.timeWeather) => _skyIcon(
+        sky,
+      ),
+      _ => defaultIcon,
+    };
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(26),
       side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -203,12 +229,23 @@ class HomeActionTile extends StatelessWidget {
                                   ),
                                 if (item is Person) Text(w.video),
                                 if (item case UtilityItem(
-                                  action: Utility.weather,
+                                  action: Utility.time || Utility.timeWeather,
+                                ))
+                                  const _Clock(),
+                                if (item case UtilityItem(
+                                  action: Utility.weather ||
+                                      Utility.timeWeather,
                                 ))
                                   if (weatherReading != null)
-                                    Text(weatherReading!),
-                                if (item case UtilityItem(action: Utility.time))
-                                  const _Clock(),
+                                    Text(
+                                      weatherReading!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
                               ],
                             ),
                           ),

@@ -18,6 +18,9 @@ import java.util.concurrent.Executors
 // A send result is a carrier submission result. It cannot confirm the person read the message.
 class SosSms : BroadcastReceiver() {
     companion object {
+        // Send calls and broadcast results run on the main thread. A successful
+        // SmsManager invocation alone does not imply carrier acceptance.
+        private val callbacks = mutableMapOf<String, (String) -> Unit>()
         private val worker = Executors.newSingleThreadExecutor()
         private fun state(context: Context, care: Boolean = false) = context.getSharedPreferences(if (care) "care-sms" else "sos-sms", Context.MODE_PRIVATE)
         fun status(context: Context, id: String? = null, care: Boolean = false): String? {
@@ -30,7 +33,7 @@ class SosSms : BroadcastReceiver() {
         fun permitted(context: Context) =
             context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
 
-        fun submit(context: Context, number: String, message: String, care: Boolean = false, complete: (Boolean) -> Unit) {
+        fun submit(context: Context, number: String, message: String, care: Boolean = false, complete: (String) -> Unit) {
             val id = UUID.randomUUID().toString()
             val main = Handler(context.mainLooper)
             val record = state(context, care)
@@ -50,6 +53,10 @@ class SosSms : BroadcastReceiver() {
             edit.putString("history", history.takeLast(10).joinToString(","))
                 .putString("id", id).putString("status/$id", "pending").remove("status")
                 .remove("progressId").remove("parts").apply()
+            callbacks[id] = complete
+            // Keep the broadcast receiver within its time budget. Late results
+            // remain recorded and must never cause an automatic resend.
+            main.postDelayed({ callbacks.remove(id)?.invoke("pending") }, 6500)
             worker.execute {
                 try {
                     require(number.matches(Regex("[1-9][0-9]{5,14}")) && message.isNotBlank() && message.length <= 500)
@@ -67,14 +74,11 @@ class SosSms : BroadcastReceiver() {
                     })
                     if (parts.size == 1) manager.sendTextMessage("+$number", null, parts.first(), callbacks.first(), null)
                     else manager.sendMultipartTextMessage("+$number", null, parts, callbacks, null)
-                    main.post {
-                        complete(true)
-                    }
                 } catch (e: RuntimeException) {
                     Log.d("TapCallSms", "submission failed type=${e.javaClass.simpleName}")
                     main.post {
                         if (record.contains("status/$id")) record.edit().putString("status/$id", "failed").apply()
-                        complete(false)
+                        callbacks.remove(id)?.invoke("failed")
                     }
                 }
             }
@@ -88,7 +92,10 @@ class SosSms : BroadcastReceiver() {
             Log.d("TapCallSms", "carrier rejected submission code=$resultCode")
         }
         val record = state(context, care)
-        if (status(context, id, care) != "pending") return
+        if (status(context, id, care) != "pending") {
+            callbacks.remove(id)?.invoke("pending")
+            return
+        }
         val count = intent.getIntExtra("parts", 1)
         val index = intent.data?.lastPathSegment ?: return
         val received = record.getStringSet("parts/$id", null) ?: if (record.getString("progressId", null) == id) record.getStringSet("parts", emptySet()).orEmpty() else emptySet()
@@ -99,6 +106,9 @@ class SosSms : BroadcastReceiver() {
             else -> "pending"
         }
         if (outcome == "pending") record.edit().putStringSet("parts/$id", parts).apply()
-        else record.edit().putString("status/$id", outcome).remove("parts/$id").apply()
+        else {
+            record.edit().putString("status/$id", outcome).remove("parts/$id").apply()
+            callbacks.remove(id)?.invoke(outcome)
+        }
     }
 }

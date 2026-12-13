@@ -327,6 +327,7 @@ class VoiceSettings extends StatefulWidget {
 }
 
 class _VoiceSettingsState extends State<VoiceSettings> {
+  bool savingExternal = false;
   late bool accepted = voiceConnection['privacyAccepted'] == true;
   late bool external = externalVoiceEnabled;
   late final limitController = TextEditingController(
@@ -397,18 +398,30 @@ class _VoiceSettingsState extends State<VoiceSettings> {
   }
 
   Future<void> changeExternal(bool value) async {
-    setState(() => external = value);
-    await Future.wait([
-      store('voiceExternalEnabled', value),
-      store(
+    if (savingExternal) return;
+    setState(() => savingExternal = true);
+    try {
+      if (value && !await store('voiceAssistant', true)) return;
+      if (!await store(
         'voiceConnection',
         jsonEncode({
           ...voiceConnection,
           'externalEnabled': value,
           'privacyAccepted': accepted,
         }),
-      ),
-    ]);
+      )) {
+        return;
+      }
+      await store('voiceExternalEnabled', value);
+    } finally {
+      if (mounted) {
+        setState(() {
+          savingExternal = false;
+          accepted = voiceConnection['privacyAccepted'] == true;
+          external = externalVoiceEnabled;
+        });
+      }
+    }
   }
 
   Future<void> remove(VoiceProfile profile) async {
@@ -507,13 +520,15 @@ class _VoiceSettingsState extends State<VoiceSettings> {
                       '我了解语音文字直接发送给所选提供商，应用团队不会处理。',
                     ),
                   ),
-                  onChanged: (v) async {
-                    setState(() {
-                      accepted = v == true;
-                      if (!accepted) external = false;
-                    });
-                    await changeExternal(external);
-                  },
+                  onChanged: savingExternal
+                      ? null
+                      : (v) async {
+                          setState(() {
+                            accepted = v == true;
+                            if (!accepted) external = false;
+                          });
+                          await changeExternal(external);
+                        },
                 ),
                 SwitchListTile(
                   title: Text(
@@ -538,7 +553,9 @@ class _VoiceSettingsState extends State<VoiceSettings> {
                           ),
                   ),
                   value: external,
-                  onChanged: accepted ? changeExternal : null,
+                  onChanged: accepted && !savingExternal
+                      ? changeExternal
+                      : null,
                 ),
               ],
             ),

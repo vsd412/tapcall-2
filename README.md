@@ -14,7 +14,7 @@ All contacts, photos, preferences, and SOS history stay locally on the phone.
 
 ### Home Screen (Senior Interface)
 - **3 Large Action Tiles per Page:** Clean, high-contrast, equal-height tiles designed for effortless tapping and 1-to-1 alignment with the 3 physical buttons on the Call Stand.
-- **Unified Configurable Tiles:** Every slot can be assigned to a **Contact** (one-tap WhatsApp video call) or a built-in utility action: **Time**, **Weather**, **SOS**, or **Voice Assistant** (local voice commands and/or individual saved AI assistant profiles with custom avatars).
+- **Unified Configurable Tiles:** Every slot can be assigned to a **Contact** (one-tap WhatsApp video call) or a built-in utility action: **Time**, **Weather**, **Time & Weather**, **SOS**, or **Voice Assistant** (local voice commands and/or individual saved AI assistant profiles with custom avatars).
 - **Pagination:** Supports multiple pages of 3 tiles via on-screen controls or the Call Stand's Previous/Next buttons, while keeping partial pages cleanly aligned.
 - **Minimal Top Bar:** Displays the **Call Stand** connection status pill on the top left, an optional compact **Hands-Free Voice** indicator pill when enabled, and the protected **Settings** button on the top right (with a circular hold-progress ring).
 - **Theme-Aware Splash Animation:** Launches with a monochrome vector forming-logo animation (black on light background in Light Mode; white on matte black in Dark Mode) that matches Android's native day/night launch theme.
@@ -24,7 +24,7 @@ The app opens on page 1. Use the previous-page button to reach the scrollable me
 ### Caregiver Settings (Multi-Layer Menu)
 Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short taps show a quiet visual hint without triggering voice chatter). Settings are organized into dedicated sub-pages:
 
-1. **Contacts & Home Buttons:** Add, edit, or remove contacts (with an interactive zoom/pan photo cropper, round vs. rounded-square avatar shape selector, and ~25%-area home button photos), add or remove utility tiles (Time, Weather, SOS), and **press-and-hold drag-and-drop** to reorder tiles with clear page/slot badges (`P1 · 1`, `P1 · 2`, etc.).
+1. **Contacts & Home Buttons:** Add, edit, or remove contacts (with an interactive zoom/pan photo cropper, round vs. rounded-square avatar shape selector, and ~25%-area home button photos), add or remove utility tiles (choose Time, Weather, or both from one menu, or add SOS), and **press-and-hold drag-and-drop** to reorder tiles with clear page/slot badges (`P1 · 1`, `P1 · 2`, etc.).
 2. **Elderly Lock:** Enable or disable long-press protection and adjust the required hold duration from **1 to 5 seconds**.
 3. **Appearance & Language:**
    - **Theme:** Follow System (default), Light, or Dark / Night.
@@ -37,7 +37,9 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
    - Optional **phone location coordinates** checkbox (appends latitude/longitude and a tappable Google Maps link).
    - **SOS History Log** recording timestamp and location for each trigger, with configurable auto-clear retention (**7 days**, **30 days** [default], **90 days**, or **Never**) plus a confirmed **Clear now** action.
 7. **Permissions:** Centralized live status view and quick setup shortcuts for Contacts, Phone Calls, SMS, Location, Bluetooth / Nearby Devices, optional **Notification Access** (incoming call control), and optional Android Accessibility services.
-8. **Time & Weather** defaults to current conditions in Hong Kong. Enable **Use phone location for weather** for local readings elsewhere. This shares approximate coordinates with the weather service for weather requests and check-in greetings.
+8. **Time & Weather** defaults to Hong Kong. Choose **Add utility** and then **Time & Weather** to add either panel or one combined panel. Weather panels refresh silently on the Home screen every 10 minutes. They show conditions, temperature and humidity. Only time and combined panels display the clock. Enable **Use phone location for weather** to share approximate coordinates with the weather service for local readings and check-in greetings.
+   - **Warm reminders** rotate through local lines after a tap. In **Time & Weather**, select a time or weather category to add one line per reminder. You can also select a saved LLM profile. A tap can send the time and any requested weather to that profile for a short tip, subject to the shared daily limit. Automatic refresh never contacts the LLM. If generation fails, the app uses a local reminder.
+   - Enabling external chat also enables voice commands. Hands-free listening has its own switch. Existing installations with external chat enabled retain an explicit choice to disable voice commands.
 9. **Fall Detection (Experimental):** Off by default. Supports **Carried Mode** (50 Hz pure-accelerometer background/lock-screen monitoring via an Android `health` foreground service — no gyroscope required) with a real-time toggle between the Colab-trained **Neural Network (v2)** (`8 → 8 → 1` MLP) and **Phone Threshold Only (No NN)** for direct on-device A/B comparison, **Shadow mode** (silent local logging without SOS), configurable sensitivity and 15/30/45s cancellation countdown, plus an early **Call Stand Vision** front-camera prototype. See [EXPERIMENTAL_FALL_DETECTION.md](EXPERIMENTAL_FALL_DETECTION.md) and [tools/fall_detection_colab.ipynb](tools/fall_detection_colab.ipynb).
 
 ---
@@ -59,7 +61,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 
 ### 3. SOS Call & Messaging
 - Triggering SOS immediately launches the WhatsApp video call to the configured SOS contact.
-- In parallel—without ever blocking or delaying the call—TapCall fetches the device's location (up to a 2.5-second live timeout, instant on cache hit) if enabled, submits the preset **SMS** via Android's `SmsManager`, and logs the timestamp and coordinates in **SOS History**.
+- In parallel—without ever blocking or delaying the call—TapCall fetches the device's location (up to a 2.5-second live timeout, instant on cache hit) if enabled, submits the preset **SMS** via Android's `SmsManager`, and logs the timestamp and coordinates in **SOS History**. SMS submission waits for the system send result. A pending result means the outcome is unknown. The app does not automatically resend the message. Submission does not confirm delivery.
 
 ---
 

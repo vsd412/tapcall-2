@@ -288,8 +288,9 @@ class MainActivity : FlutterActivity() {
                     call.argument<List<String>>("numbers").orEmpty(), call.argument<String>("message").orEmpty(),
                     call.argument<Boolean>("live") == true) { reply.success(it) }
                 "sendSosSms" -> {
-                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty()) { submitted ->
-                        if (submitted) reply.success(null) else reply.error("sms_failed", "SMS submission failed", null)
+                    SosSms.submit(applicationContext, call.argument<String>("number").orEmpty(), call.argument<String>("message").orEmpty()) { status ->
+                        if (status == "failed") reply.error("sms_failed", "SMS submission failed", null)
+                        else reply.success(status)
                     }
                 }
                 else -> tools.handle(call, reply)

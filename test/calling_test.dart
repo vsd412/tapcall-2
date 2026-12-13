@@ -87,6 +87,31 @@ void main() {
     return calls;
   }
 
+  testWidgets('unconfirmed SMS stays pending without automatic resend', (
+    t,
+  ) async {
+    final calls = await start(t, sos: true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('sos', '85223456789');
+    await prefs.setBool('smsEnabled', true);
+    int submissions = 0;
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(deviceTools, (call) async {
+      if (call.method == 'sendSosSms') {
+        submissions++;
+        return 'pending';
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+    calls.outcome = CallOutcome.missing;
+    await t.tap(find.text('SOS'));
+    await t.pumpAndSettle();
+    expect(find.text('Waiting for carrier confirmation.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 30));
+    expect(submissions, 1);
+  });
+
   testWidgets(
     'SOS starts calling while SMS is pending and suppresses duplicate texts even after a failed call',
     (t) async {
@@ -125,7 +150,10 @@ void main() {
         {'number': '85223456789', 'message': '請致電給我'},
       ]);
       expect(calls.videoRequests, hasLength(3));
-      expect(find.text('SMS failed. You can retry SOS.'), findsOneWidget);
+      expect(
+        find.text('SMS failed. Check the network, SIM and permissions.'),
+        findsOneWidget,
+      );
       await t.tap(find.text('SOS'));
       await t.pump();
       expect(messages, hasLength(2));
