@@ -6,12 +6,14 @@ import 'package:tapcall_two/ai_voice.dart';
 import 'package:tapcall_two/briefing_settings.dart';
 import 'package:tapcall_two/checkin.dart';
 import 'package:tapcall_two/voice_profiles.dart';
+import 'package:tapcall_two/speech_subtitle.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tapcall_two/caregiver.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/home.dart';
+import 'package:tapcall_two/main.dart';
 import 'package:tapcall_two/morning_briefing.dart';
 import 'package:tapcall_two/preferences.dart';
 import 'package:tapcall_two/words.dart';
@@ -300,19 +302,70 @@ void main() {
     },
   );
 
-  for (final action in ['confirm', 'dismiss', 'mute', 'pause']) {
+  testWidgets(
+    'a check-in on cold launch keeps the caption when startup finishes',
+    (t) async {
+      final start = DateTime.now();
+      final store = CheckInStore(
+        prefs,
+        now: () => start.subtract(const Duration(minutes: 2)),
+      );
+      await store.setTimes([start.hour * 60 + start.minute]);
+      await store.enable(true);
+      await prefs.setBool('localWeather', true);
+      final playback = Completer<bool>();
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'permissionStatus') return {'location': false};
+        if (call.method == 'speak' &&
+            call.arguments['waitForCompletion'] == true) {
+          return playback.future;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpWidget(
+        TapCall(
+          book: ContactBook(),
+          provider: RecordingCalls(),
+          showSplash: true,
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text("I'm OK"));
+      await t.pumpAndSettle();
+      await t.pump(const Duration(seconds: 10));
+      expect(find.byType(SpeechSubtitle), findsOneWidget);
+      playback.complete(true);
+      await t.pump();
+      await t.pump(const Duration(seconds: 3));
+      expect(find.byType(SpeechSubtitle), findsNothing);
+    },
+  );
+
+  for (final action in ['confirm', 'hide subtitles', 'mute', 'pause']) {
     testWidgets('real scheduled prompt with slow weather: $action', (t) async {
       var clock = DateTime(2026, 12, 13, 8);
       final store = CheckInStore(prefs, now: () => clock);
       await store.enable(true);
       if (action == 'mute') await prefs.setBool('speech', false);
+      if (action == 'hide subtitles') {
+        await prefs.setBool('voiceSubtitles', false);
+      }
+      final playback = Completer<bool>();
       clock = now;
       final data = Completer<WeatherReading?>();
       var loads = 0;
       final speech = <String>[];
       final messenger = t.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(deviceTools, (call) async {
-        if (call.method == 'speak') speech.add(call.arguments['text']);
+        if (call.method == 'speak') {
+          speech.add(call.arguments['text']);
+          if (call.arguments['waitForCompletion'] == true) {
+            return playback.future;
+          }
+        }
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
@@ -334,20 +387,20 @@ void main() {
       await t.pumpAndSettle();
       speech.clear();
       expect(loads, 0);
-      await t.tap(
-        find.text(action == 'dismiss' ? 'Close without checking in' : "I'm OK"),
-      );
+      expect(find.text('Close without checking in'), findsNothing);
+      expect(find.text('Call SOS'), findsOneWidget);
+      await t.tap(find.text("I'm OK"));
       await t.pumpAndSettle();
       expect(find.text("I'm OK"), findsNothing);
-      expect(CheckInStore(prefs).lastCheckIn, action == 'dismiss' ? null : now);
-      expect(loads, action == 'mute' || action == 'dismiss' ? 0 : 1);
+      expect(CheckInStore(prefs).lastCheckIn, now);
+      expect(loads, action == 'mute' ? 0 : 1);
       if (action == 'pause') {
         t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       }
       data.complete(reading);
       await t.pumpAndSettle();
-      if (action == 'confirm') {
+      if (action == 'confirm' || action == 'hide subtitles') {
         expect(
           speech.single,
           allOf(contains('Good afternoon'), contains('16 degrees')),
@@ -355,6 +408,17 @@ void main() {
       } else {
         expect(speech, isEmpty);
       }
+      if (action == 'confirm') {
+        expect(find.text('Check-in greeting'), findsOneWidget);
+        await t.pump(const Duration(seconds: 35));
+        expect(find.text(speech.single), findsOneWidget);
+        playback.complete(true);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 1900));
+        expect(find.byType(SpeechSubtitle), findsOneWidget);
+        await t.pump(const Duration(milliseconds: 200));
+      }
+      expect(find.byType(SpeechSubtitle), findsNothing);
     });
   }
 }

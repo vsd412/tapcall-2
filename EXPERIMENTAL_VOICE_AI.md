@@ -28,7 +28,7 @@ Continuous listening increases battery use. TV, radio and nearby conversations c
 
 The default daily limit is 30 external chat attempts across profiles. The counter resets each local calendar day. Once the limit is reached, local commands continue working. Provider charges depend on request and response length. Under **API Usage Safeguards**, type a daily external turn limit. Enter **0** for unlimited turns.
 
-On the main menu, a compact speaker pill beside Settings shows the listening state without moving the three home tiles. Tap it to pause or resume. Say “Assistant, what time is it” in one breath, or say “Assistant” and wait for “Listening” and the **Speak…** indicator before giving the command. The second turn allows a longer pause. Silence returns the pill to standby. Optional frosted subtitles float over the tiles and can be dismissed immediately.
+On the main menu, a compact speaker pill beside Settings shows the listening state without moving the three home tiles. Tap it to pause or resume. Say “Assistant, what time is it” in one breath, or say “Assistant” and wait for “Listening” and the **Speak…** indicator before giving the command. The second turn allows a longer pause. Silence returns the pill to standby. Enable **Show response subtitles** for assistant replies, check-in greetings, time and weather. Page changes stay audio-only. Scroll long replies or close a caption without stopping speech. Captions remain for two seconds after speech completes.
 
 ## Response speed and spoken feedback
 

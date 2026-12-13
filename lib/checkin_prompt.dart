@@ -12,10 +12,9 @@ class CheckInPrompt extends StatelessWidget {
     super.key,
     required this.ok,
     required this.sos,
-    required this.later,
     required this.preview,
   });
-  final VoidCallback ok, sos, later;
+  final VoidCallback ok, sos;
   final bool preview;
 
   @override
@@ -60,25 +59,19 @@ class CheckInPrompt extends StatelessWidget {
                         style: const TextStyle(fontSize: 32),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: later,
-                      child: Text(
-                        w.pick(
-                          'Close without checking in',
-                          '關閉，暫不簽到',
-                          '关闭，暂不签到',
-                        ),
-                      ),
-                    ),
-                    if (!preview)
+                    if (!preview) ...[
+                      const SizedBox(height: 20),
                       OutlinedButton(
                         onPressed: sos,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 64),
+                        ),
                         child: Text(
                           w.pick('Call SOS', '緊急呼叫', '紧急呼叫'),
                           style: const TextStyle(fontSize: 22),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),

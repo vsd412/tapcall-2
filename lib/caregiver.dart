@@ -573,9 +573,9 @@ class _Options extends State<CaregiverOptions> {
                                   ),
                                   subtitle: Text(
                                     pick(
-                                      'Display a floating translucent subtitle bar on screen.',
-                                      '在畫面顯示半透明懸浮字幕，不遮擋主畫面按鍵。',
-                                      '在屏幕显示半透明悬浮字幕，不遮挡主屏按键。',
+                                      'Show assistant replies, check-in greetings, time and weather.',
+                                      '顯示助手回覆、簽到問候、時間和天氣。',
+                                      '显示助手回复、签到问候、时间和天气。',
                                     ),
                                   ),
                                   value: p.getBool('voiceSubtitles') ?? true,
@@ -1056,9 +1056,9 @@ class _Options extends State<CaregiverOptions> {
                   ),
                   subtitle: Text(
                     pick(
-                      'Share an approximate location with Open-Meteo when Weather is pressed. Otherwise use Hong Kong Observatory.',
-                      '按天氣時向 Open-Meteo 提供大約位置。關閉時使用香港天文台。',
-                      '按天气时向 Open-Meteo 提供大致位置。关闭时使用香港天文台。',
+                      'Weather requests and check-in greetings share your approximate location with the weather service. Turn this off for Hong Kong weather without location sharing.',
+                      '查詢天氣和簽到問候時，會向天氣服務提供大約位置。關閉後使用香港天氣，無需提供位置。',
+                      '查询天气和签到问候时，会向天气服务提供大致位置。关闭后使用香港天气，无需提供位置。',
                     ),
                   ),
                   value: p.getBool('localWeather') ?? false,

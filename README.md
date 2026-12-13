@@ -19,6 +19,8 @@ All contacts, photos, preferences, and SOS history stay locally on the phone.
 - **Minimal Top Bar:** Displays the **Call Stand** connection status pill on the top left, an optional compact **Hands-Free Voice** indicator pill when enabled, and the protected **Settings** button on the top right (with a circular hold-progress ring).
 - **Theme-Aware Splash Animation:** Launches with a monochrome vector forming-logo animation (black on light background in Light Mode; white on matte black in Dark Mode) that matches Android's native day/night launch theme.
 
+The app opens on page 1. Use the previous-page button to reach the scrollable medication list on page 0. The Call Stand can switch pages, but only a screen tap can log a dose from the list.
+
 ### Caregiver Settings (Multi-Layer Menu)
 Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short taps show a quiet visual hint without triggering voice chatter). Settings are organized into dedicated sub-pages:
 
@@ -35,7 +37,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
    - Optional **phone location coordinates** checkbox (appends latitude/longitude and a tappable Google Maps link).
    - **SOS History Log** recording timestamp and location for each trigger, with configurable auto-clear retention (**7 days**, **30 days** [default], **90 days**, or **Never**) plus a confirmed **Clear now** action.
 7. **Permissions:** Centralized live status view and quick setup shortcuts for Contacts, Phone Calls, SMS, Location, Bluetooth / Nearby Devices, optional **Notification Access** (incoming call control), and optional Android Accessibility services.
-8. **Time & Weather:** Defaults to Hong Kong Observatory readings, with an optional approximate-location forecast via Open-Meteo.
+8. **Time & Weather** defaults to current conditions in Hong Kong. Enable **Use phone location for weather** for local readings elsewhere. This shares approximate coordinates with the weather service for weather requests and check-in greetings.
 9. **Fall Detection (Experimental):** Off by default. Supports **Carried Mode** (50 Hz pure-accelerometer background/lock-screen monitoring via an Android `health` foreground service — no gyroscope required) with a real-time toggle between the Colab-trained **Neural Network (v2)** (`8 → 8 → 1` MLP) and **Phone Threshold Only (No NN)** for direct on-device A/B comparison, **Shadow mode** (silent local logging without SOS), configurable sensitivity and 15/30/45s cancellation countdown, plus an early **Call Stand Vision** front-camera prototype. See [EXPERIMENTAL_FALL_DETECTION.md](EXPERIMENTAL_FALL_DETECTION.md) and [tools/fall_detection_colab.ipynb](tools/fall_detection_colab.ipynb).
 
 ---
@@ -110,6 +112,9 @@ tapcall-2/
 │   ├── fall_monitor.dart    # Fall detection state, native bridge & 30-day history
 │   ├── fall_settings.dart   # Fall Detection (Experimental) settings, readiness & telemetry UI
 │   ├── fall_alert.dart      # Full-screen cancelable SOS countdown overlay
+│   ├── checkin.dart         # Daily prompt times, confirmations and alert deadlines
+│   ├── morning_briefing.dart # Local and personalized check-in greetings
+│   ├── speech_subtitle.dart # Scrollable speech captions
 │   ├── ai_voice.dart        # Local-first voice command parser & optional external LLM client
 │   ├── voice_profiles.dart  # AI assistant profiles, tone presets & speech categories
 │   ├── voice_settings.dart  # AI Assistant privacy, profiles & safeguard settings UI
@@ -120,7 +125,7 @@ tapcall-2/
 │   ├── calling.dart         # WhatsApp call bridge & provider interface
 │   ├── board.dart           # Bluetooth Call Stand protocol & reconnect logic
 │   ├── contacts.dart        # Local contact storage & number normalization
-│   ├── weather.dart         # Hong Kong Observatory & Open-Meteo integration
+│   ├── weather.dart         # Current conditions in Hong Kong or at an approximate location
 │   ├── preferences.dart     # Persistent settings & appearance state
 │   └── words.dart           # EN / 繁體中文 / 简体中文 localization helpers
 ├── android/app/src/main/kotlin/com/tapcall/two/
@@ -178,19 +183,27 @@ Open the `firmware/` folder in VS Code with the **PlatformIO IDE** extension, co
 
 ---
 
-## Experimental Branches Directory
+## Feature guides on `main`
 
-All experimental features are isolated on their own tested branches so `main` stays clean and stable:
+| Feature | Behavior | Guide |
+| --- | --- | --- |
+| Voice assistant | Local commands, optional LLM profiles and hands-free listening | [Guide](EXPERIMENTAL_VOICE_AI.md) |
+| Fall detection (experimental) | Carried phone motion monitoring and Call Stand vision | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
+| Medication reminders | Scrollable medication list on page 0, one-tap logging and optional caregiver SMS on skip | [Guide](EXPERIMENTAL_MEDICATION.md) |
+| Scheduled check-ins | Confirm with **I'm OK** or use **Call SOS** for help. Only confirmation resets the alert timer. | [Guide](EXPERIMENTAL_CHECKIN.md) |
+| Check-in greetings | Time and weather greetings after confirmation, with optional LLM personalization | [Guide](EXPERIMENTAL_MORNING_BRIEFING.md) |
+
+**Settings → Voice Assistant → Show response subtitles** controls captions for replies, greetings, time and weather. Long captions scroll and stay on screen until two seconds after speech ends. Page changes have no captions.
+
+## Separate experiments and reports
+
+The original [morning briefing experiment](https://github.com/vsd412/tapcall-2/tree/experimental/morning-briefing) includes a standalone tile and morning schedule. The integrated greeting on `main` runs after a confirmed check-in.
 
 | Branch | Feature | Guide |
 | --- | --- | --- |
-| [`experimental/dual-fall-detection`](https://github.com/vsd412/tapcall-2/tree/experimental/dual-fall-detection) | *(Merged to `main` as Experimental)* Carried 50 Hz IMU fall detection (Neural Network v2 + Threshold Only) & Stand Vision prototype | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (check-in, ring phone, opt-in SOS) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
 | [`experimental/caregiver-companion-mode`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-companion-mode) | In-app Senior / Caregiver role switch + Demo Preview | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-companion-mode/EXPERIMENTAL_COMPANION_MODE.md) |
-| Medication reminders (merged) | One-tap cards, full medication page and optional caregiver SMS on skip | [Guide](EXPERIMENTAL_MEDICATION.md) |
-| Scheduled check-ins (merged) | Multiple daily prompts and independent timeout alerts | [Guide](EXPERIMENTAL_CHECKIN.md) |
 | [`experimental/photo-memory-frame`](https://github.com/vsd412/tapcall-2/tree/experimental/photo-memory-frame) | Standby family photo frame + giant clock & weather | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/photo-memory-frame/EXPERIMENTAL_PHOTO_FRAME.md) |
 | [`experimental/family-voice-notes`](https://github.com/vsd412/tapcall-2/tree/experimental/family-voice-notes) | Family messages with big unread popup & TTS playback | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/family-voice-notes/EXPERIMENTAL_VOICE_NOTES.md) |
-| Check-in greetings (merged) | Time and weather greetings after confirmation, with optional LLM personalization | [Guide](EXPERIMENTAL_MORNING_BRIEFING.md) |
 | [`experimental/code-audit-report`](https://github.com/vsd412/tapcall-2/tree/experimental/code-audit-report) | Engineering code audit & SOS GPS diagnosis report | [Report](https://github.com/vsd412/tapcall-2/blob/experimental/code-audit-report/AUDIT_REPORT.md) |

@@ -5,7 +5,7 @@ Open **Settings → Daily Check-In**. The feature starts off. Tap a time to edit
 ## Confirmation and timeout
 
 - The timer starts when monitoring is enabled. Each **I'm OK** response or Call Stand button 1 on a real prompt starts a fresh window.
-- **Close without checking in** leaves the deadline unchanged. SOS uses the existing emergency flow. Preview mode never confirms a real check-in.
+- The two actions are **I'm OK** and **Call SOS**. SOS leaves the deadline unchanged. The preview only offers **I'm OK** and never records a check-in.
 - Phone touches, calls, medication responses and motion cannot confirm safety. PIR input remains paused.
 - Prompt times and the timeout are independent. Pick a timeout longer than the largest gap between prompts to leave time to respond. Changing the timeout changes the deadline for the current window, so shortening it can trigger an immediate alert.
 - Prompts appear in the foreground. On resume, missed times collapse into one prompt. The app keeps 30 days of local history. Clearing history preserves the active window.

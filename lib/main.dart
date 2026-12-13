@@ -55,7 +55,13 @@ class TapCall extends StatelessWidget {
         theme: _theme(false),
         home: SplashOverlay(
           enabled: showSplash,
-          child: Home(book: book, provider: provider),
+          // Keep Home and its active speech when the startup overlay removes
+          // its temporary Stack, including after a cold-start check-in.
+          child: Home(
+            key: GlobalObjectKey(book),
+            book: book,
+            provider: provider,
+          ),
         ),
       );
     },

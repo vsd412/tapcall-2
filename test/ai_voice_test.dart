@@ -277,7 +277,10 @@ void main() {
         findsOneWidget,
       );
       direct.complete({'error': 'network'});
-      await t.pumpAndSettle();
+      // Flush the reply without advancing through the subtitle's layout frames
+      // and into the next background recognition retry.
+      await t.pump();
+      await t.pump();
       expect(spoken.last, 'Check your network and try again.');
       expect(find.text(spoken.last), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);

@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -22,6 +23,19 @@ class DeviceTools(private val activity: MainActivity) {
     private var closed = false
     private var engine: TextToSpeech? = null
     private var speechGeneration = 0
+    private val completion = SpeechCompletion()
+    private val progress = object : UtteranceProgressListener() {
+        override fun onStart(id: String?) = Unit
+        override fun onDone(id: String?) = finish(id, true)
+        override fun onStop(id: String?, interrupted: Boolean) = finish(id, false)
+        @Deprecated("Required for older engines")
+        override fun onError(id: String?) = finish(id, false)
+        override fun onError(id: String?, errorCode: Int) = finish(id, false)
+
+        private fun finish(id: String?, completed: Boolean) {
+            main.post { completion.finish(id, completed) }
+        }
+    }
     private val waiting = mutableListOf<(Boolean) -> Unit>()
 
     private var cachedAllVoices = emptyList<Voice>()
@@ -46,6 +60,7 @@ class DeviceTools(private val activity: MainActivity) {
 
     fun close() {
         closed = true
+        completion.cancel()
         ready = false
         resetEngineState()
         waiting.toList().forEach { it(false) }
@@ -76,6 +91,7 @@ class DeviceTools(private val activity: MainActivity) {
             "speaking" -> { result.success(speaking); return }
             "stop" -> {
                 speechGeneration++
+                completion.cancel()
                 engine?.stop()
             }
             "voices", "preview", "speak" -> {
@@ -138,7 +154,10 @@ class DeviceTools(private val activity: MainActivity) {
             main.post {
                 if (closed || generation != engineGeneration) return@post
                 ready = status == TextToSpeech.SUCCESS
-                if (ready) refreshVoices()
+                if (ready) {
+                    engine?.setOnUtteranceProgressListener(progress)
+                    refreshVoices()
+                }
                 val pending = waiting.toList()
                 waiting.clear()
                 pending.forEach { it(ready) }
@@ -255,8 +274,16 @@ class DeviceTools(private val activity: MainActivity) {
         if (pitch != appliedPitch && tts.setPitch(pitch) == TextToSpeech.SUCCESS) appliedPitch = pitch
         val rate = call.argument<Number>("rate")?.toFloat()?.coerceIn(0.5f, 1.5f) ?: 1.0f
         if (rate != appliedRate && tts.setSpeechRate(rate) == TextToSpeech.SUCCESS) appliedRate = rate
-        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "tapcall") == TextToSpeech.SUCCESS) {
+        val id = "tapcall-$speechGeneration"
+        if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
+            result.error("voice", "Speech unavailable", null)
+            return
+        }
+        completion.cancel()
+        if (call.argument<Boolean>("waitForCompletion") == true) {
+            completion.track(id) { result.success(it) }
+        } else {
             result.success(true)
-        } else result.error("voice", "Speech unavailable", null)
+        }
     }
 }

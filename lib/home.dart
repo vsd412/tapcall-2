@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageFilter;
+import 'speech_subtitle.dart';
 import 'ui_sheets.dart';
 import 'ai_voice.dart'
     show
@@ -96,30 +96,48 @@ class _HomeState extends State<Home>
   int handsFreeErrors = 0;
   bool handsFreeAwake = false;
   Timer? subtitleTimer;
-  String subtitleHeard = '';
-  String subtitleReply = '';
+  int subtitleGeneration = 0;
+  int? captionSource;
+  String subtitleTitle = '', subtitleHeard = '', subtitleReply = '';
+
+  bool get captionsEnabled =>
+      preferences.value?.getBool('voiceSubtitles') ?? true;
 
   void _clearSubtitle() {
     subtitleTimer?.cancel();
-    setState(() {
-      subtitleHeard = '';
-      subtitleReply = '';
-    });
+    subtitleGeneration++;
+    if (subtitleReply.isNotEmpty) setState(() => subtitleReply = '');
   }
 
-  void _showSubtitle({
+  int? _showSubtitle({
     String heard = '',
+    String? title,
     required String reply,
-    Duration duration = const Duration(seconds: 6),
+    bool waitForSpeech = false,
   }) {
-    if (!(preferences.value?.getBool('voiceSubtitles') ?? true)) return;
+    if (!captionsEnabled) return null;
     subtitleTimer?.cancel();
+    final id = ++subtitleGeneration;
     setState(() {
+      captionSource = directTile;
+      subtitleTitle =
+          title ?? Words(context).pick('Voice Assistant', '語音助手', '语音助手');
       subtitleHeard = heard;
       subtitleReply = reply;
     });
-    subtitleTimer = Timer(duration, () {
-      if (mounted && !handsFreeAwake) _clearSubtitle();
+    if (!waitForSpeech && !handsFreeAwake) _finishSubtitle(id, spoken: false);
+    return id;
+  }
+
+  void _finishSubtitle(int id, {required bool spoken}) {
+    if (!mounted || id != subtitleGeneration) return;
+    // Text-only replies need reading time. Spoken replies start their grace
+    // period only after the native engine reports completion.
+    final delay = spoken
+        ? const Duration(seconds: 2)
+        : Duration(seconds: (subtitleReply.runes.length ~/ 6).clamp(6, 60));
+    subtitleTimer = Timer(delay, () {
+      if (mounted && id == subtitleGeneration) _clearSubtitle();
     });
   }
 
@@ -345,6 +363,7 @@ class _HomeState extends State<Home>
         directTile == null &&
         ModalRoute.of(route)?.isCurrent == true;
     if (!current()) return null;
+    final title = route == context ? briefingTitle(Words(context)) : null;
     final result = await prepareBriefing(
       options: options,
       now: widget.now(),
@@ -357,6 +376,7 @@ class _HomeState extends State<Home>
     final profile = result.profile;
     await speak(
       result.text,
+      subtitleTitle: title,
       language: result.language,
       forceLanguage: true,
       voiceName: profile != null && profile.voiceName.isNotEmpty
@@ -405,7 +425,6 @@ class _HomeState extends State<Home>
         builder: (_) => CheckInPrompt(
           preview: g.simulated,
           ok: () => respondGuardian(true),
-          later: () => respondGuardian(false),
           sos: promptSos,
         ),
       );
@@ -476,39 +495,69 @@ class _HomeState extends State<Home>
     bool clock = false,
     bool fall = false,
     SpeechCategory? category,
+    String? subtitleTitle,
+    String heard = '',
   }) async {
-    if (!fall &&
-        (preferences.value?.getBool('speech') == false ||
-            (category != null && !speechCategoryEnabled(category)))) {
-      return;
-    }
+    final audible =
+        fall ||
+        (preferences.value?.getBool('speech') != false &&
+            (category == null || speechCategoryEnabled(category)));
+    final caption = subtitleTitle == null
+        ? null
+        : _showSubtitle(
+            title: subtitleTitle,
+            reply: text,
+            heard: heard,
+            waitForSpeech: audible,
+          );
+    if (!audible) return;
     briefingGeneration++;
+    if (caption == null && !handsFreeAwake) _clearSubtitle();
+    final playback = deviceTools.invokeMethod<bool>('speak', {
+      if (caption != null) 'waitForCompletion': true,
+      'text': text,
+      'clock': clock,
+      'language': language ?? localSpeechLanguage(Words(context)),
+      'forceLanguage':
+          forceLanguage ??
+          (voiceName ?? preferences.value?.getString('voice') ?? '').isEmpty,
+      if (translate != null)
+        'translations': [
+          for (final locale in locales) translate(Words.forLocale(locale)),
+        ],
+      'voice': voiceName ?? preferences.value?.getString('voice') ?? '',
+      'pitch':
+          pitch ??
+          preferences.value?.getDouble('voicePitch') ??
+          builtInTonePresets.first.pitch,
+      'rate':
+          rate ??
+          preferences.value?.getDouble('voiceRate') ??
+          builtInTonePresets.first.rate,
+    });
+    // Leave assistant controls responsive while long replies are playing.
+    final done = _speechResult(playback, caption);
+    if (caption != null) {
+      unawaited(done);
+    } else {
+      await done;
+    }
+  }
+
+  Future<void> _speechResult(Future<bool?> playback, int? caption) async {
+    bool? completed;
     try {
-      await deviceTools.invokeMethod('speak', {
-        'text': text,
-        'clock': clock,
-        'language': language ?? localSpeechLanguage(Words(context)),
-        'forceLanguage':
-            forceLanguage ??
-            (voiceName ?? preferences.value?.getString('voice') ?? '').isEmpty,
-        if (translate != null)
-          'translations': [
-            for (final locale in locales) translate(Words.forLocale(locale)),
-          ],
-        'voice': voiceName ?? preferences.value?.getString('voice') ?? '',
-        'pitch':
-            pitch ??
-            preferences.value?.getDouble('voicePitch') ??
-            builtInTonePresets.first.pitch,
-        'rate':
-            rate ??
-            preferences.value?.getDouble('voiceRate') ??
-            builtInTonePresets.first.rate,
-      });
+      completed = await playback;
     } on PlatformException {
-      return;
+      // Keep the text readable when no suitable voice is installed.
     } on MissingPluginException {
-      return;
+      // Speech is optional on other platforms.
+    }
+    if (caption == null || !mounted || caption != subtitleGeneration) return;
+    if (completed == false) {
+      _clearSubtitle();
+    } else {
+      _finishSubtitle(caption, spoken: completed == true);
     }
   }
 
@@ -1061,7 +1110,20 @@ class _HomeState extends State<Home>
     SpeechCategory category = SpeechCategory.notice,
   }) {
     if (!managing) {
-      speak(text, translate: translate, clock: clock, category: category);
+      final showContent = category == SpeechCategory.utility && captionsEnabled;
+      final w = Words(context);
+      speak(
+        text,
+        translate: translate,
+        clock: clock,
+        category: category,
+        subtitleTitle: !showContent
+            ? null
+            : clock
+            ? w.pick('Current time', '現在時間', '当前时间')
+            : w.pick('Current weather', '即時天氣', '实时天气'),
+      );
+      if (showContent) return;
     }
     notice(text);
   }
@@ -1440,9 +1502,9 @@ class _HomeState extends State<Home>
         ),
       );
       String announce(Words v) => v.pick(
-        '${local ? 'Local weather, Open-Meteo' : 'Hong Kong Observatory'}: ${report.temperature} degrees Celsius. Humidity ${report.humidity} percent.',
-        '${local ? '本地天氣，Open-Meteo' : '香港天文台'}：攝氏 ${report.temperature} 度，濕度百分之${report.humidity}。',
-        '${local ? '本地天气，Open-Meteo' : '香港天文台'}：摄氏 ${report.temperature} 度，湿度百分之${report.humidity}。',
+        'It is ${report.temperature} degrees Celsius ${local ? 'here' : 'in Hong Kong'}. Humidity is ${report.humidity} percent.',
+        '${local ? '當地' : '香港'}氣溫為攝氏 ${report.temperature} 度，濕度百分之${report.humidity}。',
+        '${local ? '当地' : '香港'}气温为摄氏 ${report.temperature} 度，湿度百分之${report.humidity}。',
       );
       return announce;
     } catch (_) {
@@ -1483,6 +1545,7 @@ class _HomeState extends State<Home>
       handsFreeBusy = false;
       handsFreeAwake = false;
       subtitleTimer?.cancel();
+      subtitleGeneration++;
       subtitleHeard = '';
       subtitleReply = '';
       if (pauseByUser) handsFreePaused = true;
@@ -1541,15 +1604,9 @@ class _HomeState extends State<Home>
       handsFreeListening = true;
       handsFreeBusy = true;
     });
-    void status(String label, {String heard = ''}) {
-      setState(() => directStatus = label);
-      _showSubtitle(
-        heard: heard,
-        reply:
-            "${profile?.name ?? app.pick('Voice Assistant', '語音助手', '语音助手')}: $label",
-      );
-      subtitleTimer?.cancel();
-    }
+    final assistant =
+        profile?.name ?? app.pick('Assistant reply', '助手回覆', '助手回复');
+    void status(String label) => setState(() => directStatus = label);
 
     Future<void> reportError(Object? error) async {
       final value = switch (error) {
@@ -1579,9 +1636,9 @@ class _HomeState extends State<Home>
           '请再次点按并说一次。',
         ),
       };
-      _showSubtitle(reply: value);
       await speak(
         value,
+        subtitleTitle: assistant,
         category: SpeechCategory.assistant,
         language: listenWords.pick('en-US', 'zh-HK', 'zh-CN'),
         voiceName: profile?.voiceName,
@@ -1705,7 +1762,7 @@ class _HomeState extends State<Home>
       }
       final w = voiceWords(configuredLang, candidates.first, app);
       if (direct) {
-        status(w.pick('Thinking…', '處理中…', '处理中…'), heard: candidates.first);
+        status(w.pick('Thinking…', '處理中…', '处理中…'));
       }
       Future<String>? weather;
       Future<String> lookup(Words words) =>
@@ -1737,9 +1794,12 @@ class _HomeState extends State<Home>
         String value, {
         SpeechCategory category = SpeechCategory.assistant,
       }) async {
-        _showSubtitle(heard: result.matchedText, reply: value);
         await speak(
           value,
+          subtitleTitle: category == SpeechCategory.assistant
+              ? assistant
+              : null,
+          heard: result.matchedText,
           category: category,
           language: replyTag,
           voiceName: profile != null && profile.voiceName.isNotEmpty
@@ -2043,76 +2103,38 @@ class _HomeState extends State<Home>
     );
   }
 
-  Widget subtitleOverlay(Words w) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final radius = BorderRadius.circular(20);
-    return Positioned(
+  Widget subtitleOverlay() {
+    // Keep navigation and the SOS tile accessible. Prefer the opposite edge
+    // from the assistant that just answered so it can be tapped again.
+    bool sosAt(int slot) =>
+        !onMedicinePage &&
+        items?.elementAtOrNull(firstTile + slot) ==
+            const UtilityItem(Utility.sos);
+    final align = sosAt(0)
+        ? Alignment.bottomCenter
+        : captionSource != firstTile
+        ? Alignment.topCenter
+        : sosAt(2)
+        ? Alignment.center
+        : Alignment.bottomCenter;
+    return Positioned.fill(
       left: 16,
       right: 16,
-      bottom: 16,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: colors.shadow.withValues(alpha: 0.12),
-              blurRadius: 10,
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: RepaintBoundary(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  color: colors.surface.withValues(alpha: 0.88),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (subtitleHeard.isNotEmpty)
-                            Text(
-                              w.pick(
-                                'You said: $subtitleHeard',
-                                '你說：$subtitleHeard',
-                                '你说：$subtitleHeard',
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          Text(
-                            subtitleReply,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
-                      onPressed: _clearSubtitle,
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      top: 12,
+      bottom: 72,
+      child: Align(
+        alignment: align,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 600,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.44,
+          ),
+          child: SpeechSubtitle(
+            key: ValueKey(subtitleGeneration),
+            title: subtitleTitle,
+            heard: subtitleHeard,
+            text: subtitleReply,
+            onClose: _clearSubtitle,
           ),
         ),
       ),
@@ -2381,29 +2403,26 @@ class _HomeState extends State<Home>
                 ],
               ),
         body: SafeArea(
-          child: managing
-              ? settingsBody(w)
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    homeBody(w),
-                    if ((p?.getBool('voiceSubtitles') ?? true) &&
-                        subtitleReply.isNotEmpty)
-                      subtitleOverlay(w),
-                    if (launchingVideo || handoff.isAnimating)
-                      BlockSemantics(
-                        child: ColoredBox(
-                          color: Theme.of(context).scaffoldBackgroundColor,
-                          child: Center(
-                            child: Text(
-                              w.pick('Connecting…', '正在接通…', '正在接通…'),
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                          ),
-                        ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (managing) settingsBody(w) else homeBody(w),
+              if (captionsEnabled && subtitleReply.isNotEmpty)
+                subtitleOverlay(),
+              if (!managing && (launchingVideo || handoff.isAnimating))
+                BlockSemantics(
+                  child: ColoredBox(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: Center(
+                      child: Text(
+                        w.pick('Connecting…', '正在接通…', '正在接通…'),
+                        style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                  ],
+                    ),
+                  ),
                 ),
+            ],
+          ),
         ),
       ),
     );

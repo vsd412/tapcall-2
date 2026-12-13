@@ -2,7 +2,9 @@
 
 Open **Settings → Daily Check-In → Check-in greeting**. Use **Preview greeting** to hear the current draft and see the text. Tap **Save** to apply it. Leaving without saving discards edits.
 
-A real **I'm OK** response, including Call Stand button 1 on the check-in prompt, saves the check-in and resets its alert timer immediately. The greeting follows independently. Opening the app, dismissing the prompt, choosing SOS or practicing the check-in does not start a greeting. There is no additional morning schedule or home tile.
+A real **I'm OK** response, including Call Stand button 1 on the check-in prompt, saves the check-in and resets its alert timer immediately. The greeting follows independently. Opening the app, choosing SOS or practicing the check-in does not start a greeting. There is no additional morning schedule or home tile.
+
+**Show response subtitles** in **Voice Assistant** also controls check-in greetings. The caption stays visible through playback and for two more seconds. Scroll to read a long reply or close the caption to keep listening without text.
 
 ## Local presets
 

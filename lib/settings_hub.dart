@@ -99,7 +99,7 @@ class SettingsHub extends StatelessWidget {
       SettingsSection.weather =>
         p.getBool('localWeather') == true
             ? w.pick('Approximate location', '大約位置', '大致位置')
-            : w.pick('Hong Kong Observatory', '香港天文台', '香港天文台'),
+            : w.pick('Hong Kong weather', '香港天氣', '香港天气'),
     };
     return ListView(
       padding: const EdgeInsets.all(16),
