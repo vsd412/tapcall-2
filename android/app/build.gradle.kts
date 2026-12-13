@@ -16,7 +16,7 @@ if (!familyTest && file("google-services.json").exists()) {
 }
 
 android {
-    namespace = "com.tapcall.two"
+    namespace = "com.tapcall"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -26,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.tapcall.two"
+        applicationId = "com.tapcall"
 
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion

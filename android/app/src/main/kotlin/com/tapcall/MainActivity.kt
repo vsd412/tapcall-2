@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 import android.Manifest
 import android.content.ActivityNotFoundException

@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -287,14 +287,14 @@ class CallServicesTest {
     }
 
     @Test fun enabledListenerMatchesOnlyWholeFullOrShortComponents() {
-        val full = "com.tapcall.two/com.tapcall.two.CallNotificationService"
-        val short = "com.tapcall.two/.CallNotificationService"
+        val full = "com.tapcall/com.tapcall.CallNotificationService"
+        val short = "com.tapcall/.CallNotificationService"
         for (entry in listOf(full, short)) {
             assertEquals(entry, enabledListenerEntry("bad:other/.Listener:$entry:", full, short))
             assertNull(enabledListenerEntry("x$entry:${entry}Extra", full, short))
         }
         assertNull(enabledListenerEntry(null, full, short))
-        assertNull(enabledListenerEntry("com.tapcall.two/.Other:other/.CallNotificationService", full, short))
+        assertNull(enabledListenerEntry("com.tapcall/.Other:other/.CallNotificationService", full, short))
     }
 
     @Test fun callStyleExtrasAndTwoActionGroupSummaryResolveIndependently() {

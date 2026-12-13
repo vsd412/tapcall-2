@@ -130,7 +130,7 @@ tapcall-2/
 │   ├── weather.dart         # Current conditions in Hong Kong or at an approximate location
 │   ├── preferences.dart     # Persistent settings & appearance state
 │   └── words.dart           # EN / 繁體中文 / 简体中文 localization helpers
-├── android/app/src/main/kotlin/com/tapcall/two/
+├── android/app/src/main/kotlin/com/tapcall/
 │   ├── MainActivity.kt      # WhatsApp shortcut lookup, permissions, and method channels
 │   ├── CallServices.kt      # Optional Notification Access (incoming Answer/Reject) & Accessibility services (hang-up, video confirm & auto-return)
 │   ├── DeviceTools.kt       # Offline TTS engine, volume, wake, and permission checks

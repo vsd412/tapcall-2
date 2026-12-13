@@ -22,7 +22,7 @@
 Behind that simple three-button screen, two software layers divide the work cleanly:
 
 1. **Flutter / Dart UI & Logic Layer (`lib/`):** Draws the big accessible buttons, manages pages and caregiver settings, parses local voice intents, and communicates with external LLM APIs when enabled.
-2. **Kotlin Native Android OS & Hardware Layer (`android/.../com/tapcall/two/`):** Talks directly to Android system APIs and phone sensors — querying the Contacts database, launching WhatsApp intents, reading GPS/network location, sending background SMS, sampling the accelerometer at 50 Hz even when the screen is off, and bridging Android's Speech-to-Text (STT) and Text-to-Speech (TTS) engines.
+2. **Kotlin Native Android OS & Hardware Layer (`android/.../com/tapcall/`):** Talks directly to Android system APIs and phone sensors — querying the Contacts database, launching WhatsApp intents, reading GPS/network location, sending background SMS, sampling the accelerometer at 50 Hz even when the screen is off, and bridging Android's Speech-to-Text (STT) and Text-to-Speech (TTS) engines.
 
 The two layers communicate across an Android **`MethodChannel`** — think of it as a dedicated intercom line between Flutter and Android. Dart sends a command name and arguments (for example, *"find a video-call shortcut for this phone number"*), Kotlin executes the native Android operation, and returns the result asynchronously so the user interface never freezes. Continuous safety tasks like fall monitoring live inside a native Android **Foreground Service** so they keep running even when the Flutter screen is closed or locked.
 

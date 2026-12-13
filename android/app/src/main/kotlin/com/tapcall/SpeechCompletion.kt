@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 /** Main-thread ownership of the one captioned utterance in the flush-only queue. */
 internal class SpeechCompletion {

@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

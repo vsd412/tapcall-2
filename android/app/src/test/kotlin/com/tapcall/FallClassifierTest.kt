@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 import kotlin.math.*
 import org.junit.Assert.*

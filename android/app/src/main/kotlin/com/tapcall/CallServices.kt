@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 import android.accessibilityservice.AccessibilityService
 import android.app.ActivityOptions

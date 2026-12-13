@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 internal enum class LaunchPhase {
     DIRECT_DISPATCHED, BOUNCE_CANDIDATE, CHAT_DISPATCHED, COMPLETED, CANCELLED

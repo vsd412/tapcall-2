@@ -212,7 +212,9 @@ class FamilySession extends ChangeNotifier {
       }
       return;
     }
-    await FirebaseFunctions.instance.httpsCallable('familyLink').call(data);
+    await FirebaseFunctions.instanceFor(
+      region: 'asia-east2',
+    ).httpsCallable('familyLink').call(data);
   }
 
   Future<void> action(String name, {String? code}) async {

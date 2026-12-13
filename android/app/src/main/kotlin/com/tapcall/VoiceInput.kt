@@ -1,4 +1,4 @@
-package com.tapcall.two
+package com.tapcall
 
 import android.content.Context
 import android.content.Intent

@@ -2,10 +2,15 @@ const {createHash, randomInt, randomUUID} = require('node:crypto');
 const {initializeApp} = require('firebase-admin/app');
 const {getFirestore, Timestamp} = require('firebase-admin/firestore');
 const {getMessaging} = require('firebase-admin/messaging');
+const {setGlobalOptions} = require('firebase-functions/v2');
 const {onCall, HttpsError} = require('firebase-functions/v2/https');
 const {onDocumentCreated} = require('firebase-functions/v2/firestore');
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 
+// Keep the existing loopback URL for USB tests. Deploy next to Firestore.
+if (process.env.FUNCTIONS_EMULATOR !== 'true') {
+  setGlobalOptions({region: 'asia-east2', maxInstances: 4});
+}
 initializeApp();
 const db = getFirestore();
 const device = uid => db.collection('devices').doc(uid);

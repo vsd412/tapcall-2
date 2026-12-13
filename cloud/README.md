@@ -26,7 +26,7 @@ firebase emulators:exec --project demo-tapcall --only auth,firestore,functions '
 
 ## 接入远程测试项目
 
-- 创建专用测试项目，注册 Android 包名 `com.tapcall.two`，启用匿名认证、文档数据库、云函数、定时任务和推送。部署云函数前需确认计费和预算。先使用测试内容。
+- 创建专用测试项目，注册 Android 包名 `com.tapcall`，启用匿名认证、文档数据库、云函数、定时任务和推送。远程数据库和云函数使用香港区域 `asia-east2`。USB 模拟器保留原来的本地地址。部署云函数前需确认计费和预算。先使用测试内容。
 - 将下载的客户端配置放在仓库的 `android/app/google-services.json`，此路径已被忽略。没有配置时仍可编译，点击连接时会提示云服务未配置。不要把服务账号私钥放进客户端或仓库。
 - 在本目录使用具有该测试项目部署权限的账号执行以下命令。部署规则会替换目标项目的现有数据库规则，请使用专用项目。
 
@@ -40,7 +40,7 @@ firebase deploy --only firestore:rules,functions --project "$TEST_PROJECT_ID"
 
 ## 两台 Android 手机的 USB 联调
 
-此流程用于没有云项目时验证客户端和服务端。只使用测试留言。两台手机分别安装独立的调试包 `com.tapcall.two.familytest`，显示名称为 `TapCall Test`。它与日常版的数据隔离。调试包只通过本机回环地址访问模拟器，不注册推送。正式构建不会启用此模式。
+此流程用于没有云项目时验证客户端和服务端。只使用测试留言。两台手机分别安装独立的调试包 `com.tapcall.familytest`，显示名称为 `TapCall Test`。它与日常版的数据隔离。调试包只通过本机回环地址访问模拟器，不注册推送。正式构建不会启用此模式。
 
 先在本目录安装依赖并启动模拟器，保持终端开启。
 
