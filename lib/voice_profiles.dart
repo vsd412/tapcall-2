@@ -7,7 +7,7 @@ import 'ai_voice.dart';
 import 'preferences.dart';
 import 'words.dart';
 
-enum SpeechCategory { page, call, utility, sos, assistant, notice }
+enum SpeechCategory { page, utility, assistant, notice }
 
 bool speechCategoryEnabled(SpeechCategory category) =>
     preferences.value?.getBool('speech.${category.name}') ?? true;
@@ -288,21 +288,12 @@ bool get externalVoiceEnabled =>
     (preferences.value?.getBool('voiceExternalEnabled') ??
         voiceConnection['externalEnabled'] == true);
 
-// Older installs could enable an LLM without ever writing the commands flag.
-// Respect an explicit opt-out and never infer hands-free permission.
+// Local device commands and consent to external chat are independent.
 bool get voiceCommandsEnabled =>
-    preferences.value?.getBool('voiceAssistant') ?? externalVoiceEnabled;
+    preferences.value?.getBool('voiceAssistant') == true;
 
-Future<void> migrateVoiceCommands() async {
-  final prefs = preferences.value!;
-  if (!prefs.containsKey('voiceAssistant') && externalVoiceEnabled) {
-    try {
-      await savePreference('voiceAssistant', true, notify: false);
-    } catch (_) {
-      // The legacy value remains usable if storage is temporarily unavailable.
-    }
-  }
-}
+bool get canTestVoice =>
+    voiceCommandsEnabled || (externalVoiceEnabled && voiceProfiles.isNotEmpty);
 
 String? _encodedProfiles;
 List<VoiceProfile> _decodedProfiles = [];

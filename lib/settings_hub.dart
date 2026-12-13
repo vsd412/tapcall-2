@@ -88,9 +88,9 @@ class SettingsHub extends StatelessWidget {
         w.pick('Dark', '深色', '深色'),
       ][p.getInt('theme') ?? 0],
       SettingsSection.speech => w.pick(
-        'Commands ${voiceCommandsEnabled ? on : off} · Speech ${p.getBool('speech') == false ? off : on}',
-        '指令${voiceCommandsEnabled ? on : off} · 播報${p.getBool('speech') == false ? off : on}',
-        '指令${voiceCommandsEnabled ? on : off} · 播报${p.getBool('speech') == false ? off : on}',
+        'Local ${voiceCommandsEnabled ? on : off} · LLM ${externalVoiceEnabled ? on : off} · Speech ${p.getBool('speech') == false ? off : on}',
+        '本機${voiceCommandsEnabled ? on : off} · LLM ${externalVoiceEnabled ? on : off} · 播報${p.getBool('speech') == false ? off : on}',
+        '本地${voiceCommandsEnabled ? on : off} · LLM ${externalVoiceEnabled ? on : off} · 播报${p.getBool('speech') == false ? off : on}',
       ),
       SettingsSection.board => boardStatus,
       SettingsSection.sos =>

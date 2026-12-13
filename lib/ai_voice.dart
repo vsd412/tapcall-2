@@ -183,6 +183,15 @@ class AiVoiceEngine {
   final http.Client Function() clientFactory;
   final Duration timeout;
 
+  VoiceIntent _disabledAction(Words w) => VoiceIntent(
+    VoiceAction.chat,
+    w.pick(
+      'Voice dialing and SOS are off. Use the contact or SOS button on Home.',
+      '語音致電和求助已關閉。請按主畫面的聯絡人或 SOS 按鍵。',
+      '语音拨号和求助已关闭。请按主屏的联系人或 SOS 按钮。',
+    ),
+  );
+
   Future<VoiceIntent> interpret(
     String text,
     Words w, {
@@ -195,14 +204,17 @@ class AiVoiceEngine {
     Future<bool> Function()? reserveTurn,
     String? currentTime,
     Future<String> Function(Words)? weatherLookup,
+    bool localCommands = true,
     bool externalEnabled = false,
     bool privacyAccepted = false,
     VoiceEndpointMode mode = VoiceEndpointMode.cloud,
   }) async {
     final local = offline(text, w);
     if (local.action == VoiceAction.callContact ||
-        local.action == VoiceAction.triggerSos ||
-        _negative.hasMatch(_clean(text)) ||
+        local.action == VoiceAction.triggerSos) {
+      return localCommands ? local : _disabledAction(w);
+    }
+    if (_negative.hasMatch(_clean(text)) ||
         local.action == VoiceAction.tellTime && currentTime == null ||
         local.action == VoiceAction.tellWeather && weatherLookup == null ||
         !externalEnabled ||
@@ -219,6 +231,7 @@ class AiVoiceEngine {
       personality: personality,
       reserveTurn: reserveTurn,
       alternatives: alternatives,
+      answersOnly: !localCommands,
       currentTime: currentTime,
       weatherLookup: local.action == VoiceAction.tellWeather
           ? weatherLookup
@@ -226,6 +239,13 @@ class AiVoiceEngine {
     );
     final answer = result.$2;
     if (answer != null) {
+      if (!localCommands &&
+          (answer.action == VoiceAction.callContact ||
+              answer.action == VoiceAction.triggerSos)) {
+        return _disabledAction(w);
+      }
+      // Some providers label a personalized answer as chat even with verified facts.
+      if (answer.action == VoiceAction.chat) return answer;
       if ((local.action == VoiceAction.tellTime ||
               local.action == VoiceAction.tellWeather) &&
           answer.action != local.action) {
@@ -240,7 +260,9 @@ class AiVoiceEngine {
       }
       return answer;
     }
-    if (local.action != VoiceAction.chat || fallback) return local;
+    if (local.action != VoiceAction.chat || (localCommands && fallback)) {
+      return local;
+    }
     return VoiceIntent(
       VoiceAction.chat,
       w.pick(
@@ -265,6 +287,7 @@ class AiVoiceEngine {
     Future<bool> Function()? reserveTurn,
     String? currentTime,
     Future<String> Function(Words)? weatherLookup,
+    bool localCommands = true,
     bool externalEnabled = false,
     bool privacyAccepted = false,
     VoiceEndpointMode mode = VoiceEndpointMode.cloud,
@@ -291,6 +314,7 @@ class AiVoiceEngine {
           fallback: fallback,
           personality: personality,
           reserveTurn: reserveTurn,
+          localCommands: localCommands,
           externalEnabled: externalEnabled,
           privacyAccepted: privacyAccepted,
           mode: mode,
@@ -313,6 +337,16 @@ class AiVoiceEngine {
         continue;
       }
       final contact = resolveSpokenContact(text, '', people);
+      if (!localCommands &&
+          (contact != null ||
+              intent.action == VoiceAction.callContact ||
+              intent.action == VoiceAction.triggerSos)) {
+        return (
+          intent: _disabledAction(words),
+          matchedText: text,
+          words: words,
+        );
+      }
       if (contact != null) {
         return (
           intent: VoiceIntent(VoiceAction.callContact, '', contact.name),
@@ -446,6 +480,7 @@ class AiVoiceEngine {
     Future<String> Function(Words)? weatherLookup,
     bool briefing = false,
     bool reminder = false,
+    bool answersOnly = false,
   }) async {
     if (url.trim().isEmpty) return (VoiceConnectionStatus.missingConfig, null);
     if (!validVoiceUrl(url, mode)) {
@@ -456,10 +491,7 @@ class AiVoiceEngine {
       return (VoiceConnectionStatus.missingConfig, null);
     }
     if (reserveTurn != null && !await reserveTurn()) {
-      return (
-        VoiceConnectionStatus.rateLimited,
-        briefing || reminder ? null : offline(text!, w!),
-      );
+      return (VoiceConnectionStatus.rateLimited, null);
     }
     final style = String.fromCharCodes(personality.trim().runes.take(400));
     final persona = style.isEmpty
@@ -506,6 +538,8 @@ class AiVoiceEngine {
                         'include the exact Celsius temperature followed by relative humidity as digits, use no other numbers or emoji, '
                         'and offer one practical clothing or comfort tip. '
                         'Do not infer rain from humidity, invent facts, give medical advice or issue commands.$persona'
+                  : answersOnly
+                  ? 'Return JSON with action (chat, tell_time or tell_weather) and a brief reply in ${w!.pick("English", "Cantonese", "Mandarin")}. Do not initiate or claim to perform calls or SOS. Never invent weather or time. $facts$persona'
                   : 'Return JSON with action (call_contact, tell_time, tell_weather, trigger_sos or chat), contact_name copied from a direct call request, and a brief reply in ${w!.pick("English", "Cantonese", "Mandarin")}. Input comes from speech recognition and may contain homophone typos; infer intended meaning across alternatives. Never invent weather or time. $facts$persona',
             },
             {'role': 'user', 'content': userMessage},
@@ -586,16 +620,16 @@ class AiVoiceEngine {
       return const VoiceIntent(VoiceAction.triggerSos);
     }
     if (RegExp(
+      r'\b(?:weather|forecast|temperature|humidity|raining|umbrella)\b|天氣|天气|濕度|湿度|帶傘|带伞|帶遮|冷不冷|热不热|下不下雨|凍唔凍|落唔落雨|气温|氣溫|几度|幾度|下雨|落雨|hot or cold',
+      caseSensitive: false,
+    ).hasMatch(phrase)) {
+      return const VoiceIntent(VoiceAction.tellWeather);
+    }
+    if (RegExp(
       r'\btime\b|幾點|几点|几时|幾時|几多点|幾多點|多少点|多少點|现在(?:起点|景点|几电|几典)|什么时间|甚麼時間|现在时间|依家時間|报时|報時',
       caseSensitive: false,
     ).hasMatch(phrase)) {
       return const VoiceIntent(VoiceAction.tellTime);
-    }
-    if (RegExp(
-      r'\b(?:weather|forecast|temperature|raining)\b|天氣|天气|冷不冷|热不热|下不下雨|凍唔凍|落唔落雨|气温|氣溫|几度|幾度|下雨|落雨|hot or cold',
-      caseSensitive: false,
-    ).hasMatch(phrase)) {
-      return const VoiceIntent(VoiceAction.tellWeather);
     }
     return VoiceIntent(
       VoiceAction.chat,

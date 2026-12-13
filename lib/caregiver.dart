@@ -373,20 +373,10 @@ class _Options extends State<CaregiverOptions> {
                               '切換頁面',
                               '切换页面',
                             ),
-                            SpeechCategory.call => pick(
-                              'Calling contacts',
-                              '撥打聯絡人',
-                              '呼叫联系人',
-                            ),
                             SpeechCategory.utility => pick(
                               'Time & weather buttons',
                               '報時與天氣按鍵',
                               '报时与天气按键',
-                            ),
-                            SpeechCategory.sos => pick(
-                              'SOS announcements',
-                              'SOS 緊急播報',
-                              'SOS 紧急播报',
                             ),
                             SpeechCategory.assistant => pick(
                               'Voice assistant replies',
@@ -419,6 +409,7 @@ class _Options extends State<CaregiverOptions> {
                 Builder(
                   builder: (context) {
                     final spokenLanguage = localSpeechLanguage(w);
+                    final total = SpeechCategory.values.length;
                     final enabledCount = SpeechCategory.values
                         .where(speechCategoryEnabled)
                         .length;
@@ -488,16 +479,16 @@ class _Options extends State<CaregiverOptions> {
                                     ),
                                   ),
                                   subtitle: Text(
-                                    enabledCount == 6
+                                    enabledCount == total
                                         ? pick(
-                                            'All 6 on',
-                                            '全部 6 項已開啟',
-                                            '全部 6 项已开启',
+                                            'All $total on',
+                                            '全部 $total 項已開啟',
+                                            '全部 $total 项已开启',
                                           )
                                         : pick(
-                                            '$enabledCount of 6 on',
-                                            '已開啟 $enabledCount / 6 項',
-                                            '已开启 $enabledCount / 6 项',
+                                            '$enabledCount of $total on',
+                                            '已開啟 $enabledCount / $total 項',
+                                            '已开启 $enabledCount / $total 项',
                                           ),
                                   ),
                                   trailing: const Icon(Icons.chevron_right),
@@ -543,7 +534,7 @@ class _Options extends State<CaregiverOptions> {
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(
                                     pick(
-                                      'Enable voice commands',
+                                      'Enable local voice commands',
                                       '啟用本機語音指令',
                                       '启用本地语音指令',
                                     ),
@@ -553,9 +544,9 @@ class _Options extends State<CaregiverOptions> {
                                   ),
                                   subtitle: Text(
                                     pick(
-                                      'Calls, time, weather and SOS run locally without external AI.',
-                                      '致電、報時、查天氣與 SOS 均在手機本地完成，無需外部 AI。',
-                                      '呼叫、报时、查天气与 SOS 均在手机本地完成，无需外部 AI。',
+                                      'Allows voice calls and SOS, plus local time and weather queries. Saved LLM profiles can still answer questions when this is off.',
+                                      '可用語音致電、啟動 SOS、報時及查天氣。關閉後仍可向 LLM 角色提問，但語音不能致電或啟動 SOS。',
+                                      '可用语音拨号、启动 SOS、报时和查天气。关闭后仍可向 LLM 角色提问，但语音不能拨号或启动 SOS。',
                                     ),
                                   ),
                                   value: commandsOn,
@@ -718,7 +709,7 @@ class _Options extends State<CaregiverOptions> {
                                 if (widget.simulateVoice != null) ...[
                                   const SizedBox(height: 8),
                                   FilledButton.tonalIcon(
-                                    onPressed: commandsOn
+                                    onPressed: canTestVoice
                                         ? widget.simulateVoice
                                         : null,
                                     icon: const Icon(Icons.keyboard),
@@ -822,21 +813,19 @@ class _Options extends State<CaregiverOptions> {
                                 ),
                                 subtitle: Text(
                                   pick(
-                                    'Speak directly on the Home screen without tapping a button.',
-                                    '開啟後回到主畫面即可直接說話，無需先按語音鍵。',
-                                    '开启后回到主屏即可直接说话，无需先按语音键。',
+                                    'Select an enabled profile below or turn on local commands to listen on Home.',
+                                    '請在下方選擇已啟用的角色，或開啟本機指令，即可在主畫面免點擊說話。',
+                                    '请在下方选择已启用的角色，或开启本地指令，即可在主屏免点击说话。',
                                   ),
                                 ),
                                 value: alwaysListen,
-                                onChanged: (v) async {
-                                  await savePreference('voiceAlwaysListen', v);
-                                  if (v && !commandsOn) {
-                                    await savePreference(
-                                      'voiceAssistant',
-                                      true,
-                                    );
-                                  }
-                                },
+                                onChanged:
+                                    alwaysListen ||
+                                        commandsOn ||
+                                        (aiOn && alwaysProfileId.isNotEmpty)
+                                    ? (v) =>
+                                          savePreference('voiceAlwaysListen', v)
+                                    : null,
                               ),
                               const SizedBox(height: 10),
                               DropdownButtonFormField<String>(

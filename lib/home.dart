@@ -909,23 +909,28 @@ class _HomeState extends State<Home>
       case Person person:
         call(person);
       case UtilityItem(action: Utility.voiceAssistant, :final profileId):
-        if (!voiceCommandsEnabled) {
+        final profile = findVoiceProfile(profileId);
+        if (!voiceCommandsEnabled &&
+            !(externalVoiceEnabled && profile != null)) {
+          final w = Words(context);
           message(
-            Words(context).pick(
-              'Enable the voice assistant in Settings.',
-              '請在設定啟用語音助手。',
-              '请在设置启用语音助手。',
-            ),
+            profile == null
+                ? w.pick(
+                    'Local commands are off. Tap a saved AI assistant or enable local commands in Settings.',
+                    '本機指令已關閉。請點選已儲存的 AI 助手，或在設定開啟本機指令。',
+                    '本地指令已关闭。请点击已保存的 AI 助手，或在设置开启本地指令。',
+                  )
+                : w.pick(
+                    'Enable external LLM in AI Assistant settings to use this profile.',
+                    '請在 AI 助手設定啟用外部 LLM，使用此角色。',
+                    '请在 AI 助手设置启用外部 LLM，使用此角色。',
+                  ),
           );
           return;
         }
         stopHandsFree();
         directTile = index;
-        _runVoiceTurn(
-          handsFreeGen,
-          direct: true,
-          selected: findVoiceProfile(profileId),
-        );
+        _runVoiceTurn(handsFreeGen, direct: true, selected: profile);
       case UtilityItem(action: Utility.time):
       case UtilityItem(action: Utility.weather):
       case UtilityItem(action: Utility.timeWeather):
@@ -1085,7 +1090,6 @@ class _HomeState extends State<Home>
   Future<void> load() async {
     try {
       preferences.value = await SharedPreferences.getInstance();
-      await migrateVoiceCommands();
       guardian ??= CheckInStore(preferences.value!, now: widget.now);
       await guardian!.prune();
       await SosHistory(preferences.value!).prune();
@@ -1351,17 +1355,9 @@ class _HomeState extends State<Home>
     setState(() => working = true);
     final w = voiceWords(language ?? 'auto', '', Words(context));
     try {
-      String announce(Words v) => v.pick(
-        '${emergency ? "SOS. " : ""}Calling ${person.name}',
-        '${emergency ? "緊急通話。" : ""}正在致電 ${person.name}',
-        '${emergency ? "紧急通话。" : ""}正在呼叫 ${person.name}',
-      );
-      speak(
-        announce(w),
-        translate: announce,
-        category: emergency ? SpeechCategory.sos : SpeechCategory.call,
-        language: language,
-      );
+      // Invalidate pending greetings without delaying the handoff for speech.
+      briefingGeneration++;
+      _clearSubtitle();
       Future<CallOutcome> video() async {
         setState(() => launchingVideo = true);
         try {
@@ -1385,7 +1381,7 @@ class _HomeState extends State<Home>
         speak(
           outcome == CallOutcome.permission ? w.permission : w.manual,
           language: language,
-          category: emergency ? SpeechCategory.sos : SpeechCategory.call,
+          category: SpeechCategory.notice,
           translate: (v) =>
               outcome == CallOutcome.permission ? v.permission : v.manual,
         );
@@ -1437,7 +1433,7 @@ class _HomeState extends State<Home>
     message(
       unconfigured(Words(context)),
       translate: unconfigured,
-      category: SpeechCategory.sos,
+      category: SpeechCategory.notice,
     );
   }
 
@@ -1647,8 +1643,8 @@ class _HomeState extends State<Home>
   }
 
   bool get handsFreeEnabled =>
-      voiceCommandsEnabled &&
-      preferences.value?.getBool('voiceAlwaysListen') == true;
+      preferences.value?.getBool('voiceAlwaysListen') == true &&
+      (voiceCommandsEnabled || _handsFreeProfile() != null);
 
   bool get canRunHandsFree =>
       mounted &&
@@ -1908,6 +1904,7 @@ class _HomeState extends State<Home>
         weatherLookup: lookup,
         people: people,
         language: configuredLang,
+        localCommands: voiceCommandsEnabled,
         externalEnabled: allowExternal,
         privacyAccepted: voiceConnection['privacyAccepted'] == true,
         mode: profile?.mode ?? VoiceEndpointMode.cloud,
@@ -1922,17 +1919,13 @@ class _HomeState extends State<Home>
       final replyTag = result.words.pick('en-US', 'zh-HK', 'zh-CN');
       final intent = result.intent;
 
-      Future<void> say(
-        String value, {
-        SpeechCategory category = SpeechCategory.assistant,
-      }) async {
+      Future<void> say(String value) async {
+        final source = intent.online ? 'LLM' : app.pick('Local', '本機', '本地');
         await speak(
           value,
-          subtitleTitle: category == SpeechCategory.assistant
-              ? assistant
-              : null,
+          subtitleTitle: profile == null ? assistant : '$source · $assistant',
           heard: result.matchedText,
-          category: category,
+          category: SpeechCategory.assistant,
           language: replyTag,
           voiceName: profile != null && profile.voiceName.isNotEmpty
               ? profile.voiceName
@@ -1981,7 +1974,16 @@ class _HomeState extends State<Home>
             '立即啟動 SOS？',
             '立即启动 SOS？',
           );
-          unawaited(say(prompt, category: SpeechCategory.sos));
+          unawaited(
+            speak(
+              prompt,
+              category: SpeechCategory.assistant,
+              language: replyTag,
+              voiceName: profile?.voiceName,
+              pitch: profile?.pitch,
+              rate: profile?.rate,
+            ),
+          );
           final confirmed = await showTapCallDialog<bool>(
             context: context,
             builder: (ctx) => AlertDialog(
@@ -2027,7 +2029,7 @@ class _HomeState extends State<Home>
 
   Future<void> simulateVoiceCommand() async {
     final w = Words(context);
-    if (!voiceCommandsEnabled) {
+    if (!canTestVoice) {
       message(
         w.pick(
           'Enable the voice assistant in Settings.',
@@ -2045,6 +2047,7 @@ class _HomeState extends State<Home>
         context: context,
         maxHeightFactor: 0.78,
         builder: (_) => VoiceSheet(
+          engine: widget.voiceEngine,
           people: people,
           speak: speak,
           keyboard: true,

@@ -113,7 +113,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
         final w = Words(context);
         final prompt = w.pick('Start SOS now?', '現在啟動 SOS 嗎？', '现在启动 SOS 吗？');
         setState(() => reply = prompt);
-        unawaited(widget.speak(prompt, category: SpeechCategory.sos));
+        unawaited(widget.speak(prompt, category: SpeechCategory.assistant));
       });
     }
     migrateVoiceProfiles().then((_) {
@@ -158,14 +158,11 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
 
   late Words replyWords;
 
-  Future<void> answer(
-    String value, {
-    SpeechCategory category = SpeechCategory.assistant,
-  }) async {
+  Future<void> answer(String value) async {
     setState(() => reply = value);
     final speech = widget.speak(
       value,
-      category: category,
+      category: SpeechCategory.assistant,
       voiceName: profile?.voiceName,
       pitch: profile?.pitch,
       rate: profile?.rate,
@@ -308,6 +305,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
         weatherLookup: lookup,
         people: widget.people,
         language: language,
+        localCommands: voiceCommandsEnabled,
         externalEnabled: externalVoiceEnabled && active != null,
         personality: active?.personality ?? '',
         reserveTurn: reserveVoiceTurn,
@@ -325,7 +323,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
       setState(
         () => source = intent.online
             ? w.pick('External LLM', '外部 LLM', '外部 LLM')
-            : w.pick('Local commands', '本機指令', '本地指令'),
+            : w.pick('Local reply', '本機回覆', '本地回复'),
       );
       switch (intent.action) {
         case VoiceAction.chat:
@@ -362,10 +360,7 @@ class _VoiceSheetState extends State<VoiceSheet> with WidgetsBindingObserver {
           }
         case VoiceAction.triggerSos:
           setState(() => confirm = true);
-          await answer(
-            w.pick('Start SOS now?', '現在啟動 SOS 嗎？', '现在启动 SOS 吗？'),
-            category: SpeechCategory.sos,
-          );
+          await answer(w.pick('Start SOS now?', '現在啟動 SOS 嗎？', '现在启动 SOS 吗？'));
       }
     } catch (_) {
       if (current(id)) {

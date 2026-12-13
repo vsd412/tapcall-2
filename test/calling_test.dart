@@ -87,6 +87,26 @@ void main() {
     return calls;
   }
 
+  for (final label in ['Family', 'SOS']) {
+    testWidgets('$label opens video without a launch announcement', (t) async {
+      final calls = await start(t, sos: true);
+      calls.outcome = CallOutcome.opened;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('sos', '85223456789');
+      final spoken = <String>[];
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'speak') spoken.add(call.arguments['text']);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+      expect(calls.videoRequests, ['85223456789']);
+      expect(spoken, isEmpty);
+    });
+  }
+
   testWidgets('unconfirmed SMS stays pending without automatic resend', (
     t,
   ) async {

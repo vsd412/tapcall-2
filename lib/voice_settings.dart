@@ -401,7 +401,6 @@ class _VoiceSettingsState extends State<VoiceSettings> {
     if (savingExternal) return;
     setState(() => savingExternal = true);
     try {
-      if (value && !await store('voiceAssistant', true)) return;
       if (!await store(
         'voiceConnection',
         jsonEncode({
@@ -502,9 +501,9 @@ class _VoiceSettingsState extends State<VoiceSettings> {
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
                       w.pick(
-                        'External AI assistants are optional. Core commands (calls, time, weather and SOS) always run locally first. When enabled, your spoken text and assistant instructions go directly to your chosen provider or self-hosted server. The app team does not host, route, store or handle this data. Your API key stays on this device. Billing, uptime and privacy terms are solely between you and your provider. Saved contacts, phone numbers and past conversations are never uploaded.',
-                        '外部 AI 助手屬自選功能。致電、時間、天氣及 SOS 等核心指令一律先在手機本地處理。啟用後，本次說話文字及助手指示會直接傳給所選供應商或自設伺服器。應用程式團隊不託管、轉送、儲存或處理這些資料。金鑰僅留在此裝置。費用、服務可用性及私隱條款由你與供應商自行約定。已儲存的聯絡人名單、電話號碼及對話記錄永不上傳。',
-                        '外部 AI 助手为可选功能。呼叫、时间、天气及 SOS 等核心指令一律先在手机本地处理。启用后，本次语音文字及助手指示会直接发送给所选提供商或自建服务器。应用团队不托管、转发、存储或处理这些数据。密钥仅保留在此设备。费用、服务可用性和隐私条款完全由你与提供商约定。已保存的联系人列表、电话号码和历史对话永不上传。',
+                        'External AI assistants are optional. When you ask a profile about time or weather, it receives the device time and any requested weather report. When enabled, your spoken text and assistant instructions go directly to your chosen provider or self-hosted server. The app team does not host, route, store or handle this data. Your API key stays on this device. Billing, uptime and privacy terms are solely between you and your provider. Saved contacts, phone numbers and past conversations are never uploaded.',
+                        '外部 AI 助手屬自選功能。向角色查詢時間或天氣時，會提供手機時間及所查天氣資料。啟用後，本次說話文字及助手指示會直接傳給所選供應商或自設伺服器。應用程式團隊不託管、轉送、儲存或處理這些資料。金鑰僅留在此裝置。費用、服務可用性及私隱條款由你與供應商自行約定。已儲存的聯絡人名單、電話號碼及對話記錄永不上傳。',
+                        '外部 AI 助手为可选功能。向角色询问时间或天气时，会提供手机时间和所查天气信息。启用后，本次语音文字及助手指示会直接发送给所选提供商或自建服务器。应用团队不托管、转发、存储或处理这些数据。密钥仅保留在此设备。费用、服务可用性和隐私条款完全由你与提供商约定。已保存的联系人列表、电话号码和历史对话永不上传。',
                       ),
                     ),
                   ),
@@ -542,9 +541,9 @@ class _VoiceSettingsState extends State<VoiceSettings> {
                   subtitle: Text(
                     external
                         ? w.pick(
-                            'Active. Core commands still run locally first.',
-                            '已開啟。核心指令仍會優先在本地執行。',
-                            '已开启。核心指令仍会优先在本地执行。',
+                            'Saved profiles work even when local voice commands are off.',
+                            '已開啟。關閉本機語音指令後，仍可使用已儲存的角色。',
+                            '已开启。关闭本地语音指令后，仍可使用已保存的角色。',
                           )
                         : w.pick(
                             'Off. Saved assistants stay paused and use 0 tokens.',

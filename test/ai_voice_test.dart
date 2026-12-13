@@ -12,6 +12,7 @@ import 'package:tapcall_two/ai_voice.dart';
 import 'package:tapcall_two/contacts.dart';
 import 'package:tapcall_two/main.dart';
 import 'package:tapcall_two/words.dart';
+import 'package:tapcall_two/weather.dart';
 import 'package:tapcall_two/ui_sheets.dart';
 import 'package:tapcall_two/caregiver.dart' show deviceTools;
 import 'package:tapcall_two/home.dart';
@@ -228,6 +229,148 @@ void main() {
     },
   );
   testWidgets(
+    'saved profile answers time and weather while local commands stay off',
+    (t) async {
+      await seedAssistants(personality: 'Speak like a friendly guide.');
+      final prefs = preferences.value!;
+      await prefs.setBool('voiceAssistant', false);
+      await prefs.reload();
+      expect(canTestVoice, true);
+      final book = ContactBook();
+      await book.write([assistants.last, assistants.first]);
+      final queries = ['what time is it', '依家幾點，天氣點樣', 'weather'];
+      final prompts = <String>[];
+      final spoken = <String>[];
+      final messenger = t.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(deviceTools, (call) async {
+        if (call.method == 'allowMicrophone') return true;
+        if (call.method == 'listen') return {'text': queries.removeAt(0)};
+        if (call.method == 'speak') {
+          spoken.add(call.arguments['text']);
+          return true;
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(deviceTools, null));
+      final engine = AiVoiceEngine(
+        clientFactory: () => MockClient((request) async {
+          prompts.add(jsonDecode(request.body)['messages'][0]['content']);
+          if (prompts.length == 3) return http.Response('', 503);
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({
+                      'action': prompts.length == 1 ? 'tell_time' : 'chat',
+                      'reply': prompts.length == 1
+                          ? 'Hello from your guide.'
+                          : 'Rain today, my friend.',
+                    }),
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      const reading = WeatherReading(
+        temperature: 20,
+        humidity: 80,
+        sky: Sky.rain,
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: Home(
+            book: book,
+            provider: TestCalls(),
+            voiceEngine: engine,
+            loadWeather: (_) async => reading,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await t.tap(find.text('Guide'));
+        await t.pumpAndSettle();
+        expect(prompts.last, contains('Speak like a friendly guide.'));
+        expect(prompts.last, contains('Verified current device time:'));
+        expect(
+          prompts.last.contains('Verified current weather: Rain.'),
+          i != 0,
+        );
+        expect(
+          find.text(i == 2 ? 'Local · Guide' : 'LLM · Guide'),
+          findsOneWidget,
+        );
+        await t.pump(const Duration(seconds: 3));
+        await t.pumpAndSettle();
+      }
+      expect(spoken, [
+        'Hello from your guide.',
+        'Rain today, my friend.',
+        reading.speech(w),
+      ]);
+      expect(voiceCommandsEnabled, false);
+      await t.tap(find.text('Voice Assistant'));
+      await t.pumpAndSettle();
+      expect(spoken.last, contains('Local commands are off'));
+      expect(prompts, hasLength(3));
+    },
+  );
+
+  test(
+    'disabled commands block both recognized and model-proposed calls and SOS',
+    () async {
+      var requests = 0;
+      final engine = AiVoiceEngine(
+        clientFactory: () => MockClient((request) async {
+          requests++;
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({
+                      'action': requests == 1 ? 'trigger_sos' : 'call_contact',
+                      'contact_name': 'Family',
+                      'reply': 'Starting',
+                    }),
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      for (final phrase in [
+        'call Family',
+        'SOS',
+        'tell me a story',
+        'hello Family',
+      ]) {
+        final result = await engine.interpretCandidates(
+          [phrase],
+          w,
+          localCommands: false,
+          externalEnabled: true,
+          privacyAccepted: true,
+          people: const [Person('Family', '85223456789')],
+          url: 'https://example.org/chat',
+          key: 'demo',
+          model: 'model',
+        );
+        expect(result.intent.action, VoiceAction.chat);
+        expect(result.intent.online, false);
+        expect(result.intent.reply, contains('Voice dialing and SOS are off'));
+      }
+      expect(requests, 2);
+    },
+  );
+
+  testWidgets(
     'direct turn takes the microphone from hands-free, reports an error and resumes',
     (t) async {
       SharedPreferences.setMockInitialValues({
@@ -390,6 +533,7 @@ void main() {
         'voiceProfiles': jsonEncode([profile]),
         'voiceAlwaysListen': true,
         'voiceAlwaysListenProfileId': 'p',
+        'voiceAssistant': true,
         'voiceExternalEnabled': true,
         'voiceConnection': '{"privacyAccepted":true}',
       });
@@ -467,27 +611,26 @@ void main() {
     },
   );
   test(
-    'legacy assistant migrates only with consent and respects explicit off',
+    'external chat needs consent and never enables local commands',
     () async {
       SharedPreferences.setMockInitialValues({
         'voiceExternalEnabled': true,
         'voiceConnection': '{bad',
       });
       final prefs = preferences.value = await SharedPreferences.getInstance();
-      await migrateVoiceCommands();
+      expect(externalVoiceEnabled, false);
       expect(voiceCommandsEnabled, false);
       await prefs.setString('voiceConnection', '{"privacyAccepted":true}');
-      await migrateVoiceCommands();
       await prefs.reload();
-      expect(prefs.getBool('voiceAssistant'), true);
+      expect(externalVoiceEnabled, true);
+      expect(prefs.getBool('voiceAssistant'), isNull);
       expect(prefs.getBool('voiceAlwaysListen'), isNull);
       await prefs.setBool('voiceAssistant', false);
-      await migrateVoiceCommands();
       expect(voiceCommandsEnabled, false);
     },
   );
 
-  testWidgets('enabling an external assistant persists the commands switch', (
+  testWidgets('enabling external chat preserves an explicit local opt-out', (
     t,
   ) async {
     SharedPreferences.setMockInitialValues({
@@ -514,8 +657,8 @@ void main() {
     await t.pumpAndSettle();
     await prefs.reload();
     expect(externalVoiceEnabled, true);
-    expect(prefs.getBool('voiceAssistant'), true);
-    expect(voiceCommandsEnabled, true);
+    expect(prefs.getBool('voiceAssistant'), false);
+    expect(voiceCommandsEnabled, false);
   });
 
   testWidgets('disabling external chat immediately blocks saved endpoint', (
@@ -531,6 +674,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'voiceProfiles': jsonEncode([profile]),
       'voiceActiveProfileId': 'p',
+      'voiceAssistant': true,
       'voiceExternalEnabled': true,
       'voiceConnection': jsonEncode({
         'externalEnabled': true,
@@ -611,6 +755,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'voiceProfiles': jsonEncode(profiles),
         'voiceActiveProfileId': 'a',
+        'voiceAssistant': false,
         'voiceExternalEnabled': true,
         'voiceConnection': '{"privacyAccepted":true}',
         'voiceDailyLimit': 1,
@@ -1309,7 +1454,7 @@ void main() {
       await tap(find.text('Page switching'));
       await back();
       expect(find.text('Voice Assistant'), findsOneWidget);
-      expect(find.text('5 of 6 on'), findsOneWidget);
+      expect(find.text('3 of 4 on'), findsOneWidget);
       await tap(find.text(label));
       expect(preferences.value!.getString('voiceResponseSpeed'), value);
       await back();
@@ -1326,7 +1471,7 @@ void main() {
       await tap(find.text('Voice Assistant'));
       expect(listens.single['speed'], value);
       await tap(find.text('Family'));
-      expect(spoken.any((v) => v['text'] == 'Calling Family'), true);
+      expect(spoken.any((v) => v['text'] == 'Calling Family'), false);
     });
   }
   testWidgets('caregiver enables offline simulation and gets a spoken reply', (
@@ -1413,7 +1558,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Voice Assistant'), findsOneWidget);
     // Enable built-in local voice commands and simulate a command right from Voice Assistant.
-    final enableCmd = find.text('Enable voice commands');
+    final enableCmd = find.text('Enable local voice commands');
     await t.scrollUntilVisible(
       enableCmd,
       -250,
@@ -1437,7 +1582,7 @@ void main() {
     await t.ensureVisible(find.text('Run command'));
     await t.tap(find.text('Run command'));
     await t.pumpAndSettle();
-    expect(find.text('Local commands'), findsOneWidget);
+    expect(find.text('Local reply'), findsOneWidget);
     expect(find.text(spoken.single), findsOneWidget);
   });
 
