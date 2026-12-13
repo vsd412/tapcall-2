@@ -1,3 +1,6 @@
+import 'family_panel.dart';
+import 'family_popup.dart';
+import 'family_session.dart';
 import 'speech_subtitle.dart';
 import 'ui_sheets.dart';
 import 'ai_voice.dart'
@@ -147,11 +150,48 @@ class _HomeState extends State<Home>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    family.addListener(familyChanged);
     board.onVolume = (v) => hardware('volume', v);
     board.onFall = (score) => falls?.reportStandVisionFall(score);
     // PIR is paused pending hardware validation. Ignore wake and activity.
     board.onMotion = null;
     load();
+  }
+
+  void familyChanged() {
+    if (!mounted) return;
+    if (family.next != null) {
+      if (handsFreeListening) stopHandsFree();
+    } else {
+      scheduleHandsFree();
+    }
+    setState(() {});
+  }
+
+  bool get showFamily =>
+      family.next != null &&
+      !managing &&
+      items != null &&
+      !working &&
+      !launchingVideo &&
+      !handoff.isAnimating &&
+      directTile == null;
+
+  Future<bool> readFamily(String text) async {
+    final p = preferences.value!;
+    return await deviceTools.invokeMethod<bool>('speak', {
+          'text': text,
+          'waitForCompletion': true,
+          'language': localSpeechLanguage(Words(context)),
+          'voice': p.getString('voice') ?? '',
+          'pitch': p.getDouble('voicePitch') ?? builtInTonePresets.first.pitch,
+          'rate': p.getDouble('voiceRate') ?? builtInTonePresets.first.rate,
+        }) ??
+        false;
+  }
+
+  void stopFamily() {
+    unawaited(deviceTools.invokeMethod<void>('stop').catchError((_) {}));
   }
 
   late final board = widget.board ?? TapBoard();
@@ -172,6 +212,7 @@ class _HomeState extends State<Home>
 
   @override
   void dispose() {
+    family.removeListener(familyChanged);
     subtitleTimer?.cancel();
     handsFreeTimer?.cancel();
     if (handsFreeListening) {
@@ -724,6 +765,7 @@ class _HomeState extends State<Home>
       return;
     }
     deferredFall = null;
+    if (showFamily) stopFamily();
     final nav = Navigator.of(context);
     late final MaterialPageRoute<void> route;
     final at = DateTime.now();
@@ -856,6 +898,7 @@ class _HomeState extends State<Home>
       sos();
       return;
     }
+    if (showFamily) return;
     if (slot == 254 || slot == 255) {
       changePage(slot == 254 ? -1 : 1);
     } else if (slot >= 1 && slot <= 3) {
@@ -1673,6 +1716,7 @@ class _HomeState extends State<Home>
       !managing &&
       !working &&
       directTile == null &&
+      family.next == null &&
       !handsFreeSheetOpen &&
       !handsFreePaused &&
       handsFreeEnabled &&
@@ -2127,6 +2171,14 @@ class _HomeState extends State<Home>
         open: (value) => setState(() => section = value),
       );
     }
+    if (current == SettingsSection.family) {
+      return FamilyPanel(
+        protected:
+            guardian!.enabled ||
+            falls!.enabled ||
+            meds!.reminders.any((r) => r.enabled),
+      );
+    }
     if (current == SettingsSection.voiceAssistant) {
       return VoiceSettings(simulate: simulateVoiceCommand);
     }
@@ -2578,6 +2630,16 @@ class _HomeState extends State<Home>
               if (managing) settingsBody(w) else homeBody(w),
               if (captionsEnabled && subtitleReply.isNotEmpty)
                 subtitleOverlay(),
+              if (showFamily && ModalRoute.isCurrentOf(context) == true)
+                if (family.next case final message?)
+                  FamilyPopup(
+                    key: ValueKey(message.id),
+                    message: message,
+                    receipt: (key) => family.receipt(message, key),
+                    read: () => readFamily(message.text),
+                    stop: stopFamily,
+                    sos: sos,
+                  ),
               if (!managing && (launchingVideo || handoff.isAnimating))
                 BlockSemantics(
                   child: ColoredBox(

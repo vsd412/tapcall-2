@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /devices/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+    match /pairs/{pair}/messages/{id} {
+      function member(role) {
+        let link = get(/databases/$(database)/documents/devices/$(request.auth.uid)).data.link;
+        return link.pair == pair && (role == 'either' || link.role == role);
+      }
+      function firstReceipt(key) {
+        return key in request.resource.data && !(key in resource.data) && request.resource.data[key] == request.time;
+      }
+      allow read: if request.auth != null && member('either');
+      allow create: if request.auth != null && member('caregiver')
+        && id.matches('[a-zA-Z0-9]{20}')
+        && request.resource.data.keys().hasOnly(['body','sent'])
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 500
+        && request.resource.data.sent == request.time;
+      allow update: if request.auth != null && member('senior')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['received','shown','played','confirmed'])
+        && request.resource.data.diff(resource.data).affectedKeys().size() == 1
+        && (firstReceipt('received') || firstReceipt('shown') ||
+            ('shown' in resource.data && (firstReceipt('played') || firstReceipt('confirmed'))));
+    }
+  }
+}

@@ -6,7 +6,7 @@
 >
 > **Latest Android Installer:** Download [TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
 
-All contacts, photos, preferences, and SOS history stay locally on the phone.
+Contacts, photos and SOS history stay on the phone. The optional [family messaging experiment](cloud/README.md) pairs two phones over the internet. It shares message content and receipts, and stores device identifiers, pairing state and a notification language preference. A configured cloud project is required for remote delivery.
 
 ---
 

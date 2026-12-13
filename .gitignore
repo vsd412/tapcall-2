@@ -7,3 +7,10 @@ coverage/
 .DS_Store
 
 .pio/
+
+# Local cloud configuration and emulator output
+android/app/google-services.json
+cloud/functions/node_modules/
+cloud/.firebase/
+cloud/*-debug.log
+cloud/.firebaserc

@@ -1,14 +1,32 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'family_panel.dart';
+import 'family_session.dart';
+import 'words.dart';
 import 'calling.dart';
 import 'contacts.dart';
 import 'home.dart';
 import 'preferences.dart';
 import 'splash.dart';
 
-void main() => runApp(
-  TapCall(book: ContactBook(), provider: WhatsApp(), showSplash: true),
-);
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    preferences.value = await SharedPreferences.getInstance();
+  } catch (_) {
+    // Home retries loading preferences with its existing recovery screen.
+  }
+  final index = preferences.value?.getInt('language') ?? 0;
+  final locale = index == 0
+      ? WidgetsBinding.instance.platformDispatcher.locale
+      : locales[index - 1];
+  unawaited(
+    family.restore(Words.forLocale(locale).pick('en', 'zh-Hant', 'zh-Hans')),
+  );
+  runApp(TapCall(book: ContactBook(), provider: WhatsApp(), showSplash: true));
+}
 
 class TapCall extends StatelessWidget {
   const TapCall({
@@ -57,11 +75,13 @@ class TapCall extends StatelessWidget {
           enabled: showSplash,
           // Keep Home and its active speech when the startup overlay removes
           // its temporary Stack, including after a cold-start check-in.
-          child: Home(
-            key: GlobalObjectKey(book),
-            book: book,
-            provider: provider,
-          ),
+          child: caregiverMode
+              ? const CaregiverDashboard()
+              : Home(
+                  key: GlobalObjectKey(book),
+                  book: book,
+                  provider: provider,
+                ),
         ),
       );
     },
