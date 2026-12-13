@@ -65,3 +65,24 @@ The second display line shows the current peak model score and displays
 `NN REVIEW` for three seconds after a potential fall. The score is uncalibrated.
 Check for `UART OFF` before replaying clips. The default single-file script has
 no neural classifier weights and can send real rule alerts.
+
+## Camera test with motion review
+
+Follow [Motion during pose loss](URFD.md#motion-during-pose-loss) to generate
+`k230_motion_test.py`. Open that file in the IDE for live testing. Check that
+the second line shows `UART OFF`. The first line still shows the rule state.
+The second line shows `POSE REVIEW` for a model decision or `EDGE REVIEW`
+when the skeleton has disappeared after a rapid descent and movement has slowed
+near the bottom of the image. A review stays visible for three seconds.
+The NN score is for the current frame and can be zero after pose loss.
+
+Keep the camera stationary and include the floor and the full person in the
+frame when possible. For repeatable tests, use [onboard RGB replay](URFD.md#onboard-rgb-replay).
+It runs recorded frames through the installed pose model without sending alerts.
+Keep generated test scripts off the boot path.
+
+The live diagnostic stops after five minutes. Tap the top-left corner of the
+camera display to end it early. The loop checks for IDE interrupts on compatible
+firmware. During testing on firmware 0.4.0 the IDE sometimes lost the USB
+connection after Stop. Prefer the display control or let the timer expire.
+The normal script has no five-minute limit.

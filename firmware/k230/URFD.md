@@ -153,3 +153,89 @@ The four checks cover 353 frames at stride 2. Expected first reviews were
 The last case reproduces a false review. A pass means the two implementations
 agree, including their mistakes. Camera capture and onboard pose estimation
 are outside this replay check.
+
+## Motion during pose loss
+
+This experiment reuses the MLP without retraining. A second diagnostic samples
+a 32 by 24 grid from the green channel. When a rapidly descending track vanishes
+near the bottom of the frame, it looks for motion shifting down the image near
+that track, then slowing at the lower edge. A missing skeleton by itself cannot
+trigger it. A low MLP detection also needs recent nearby image motion. A large
+scene change, a track switch or a gap above 250 ms clears motion history.
+When several tracks are visible, the diagnostic relies on the per-track MLP
+alone until 550 ms after the last such frame. A global motion grid cannot tell
+which person moved. No review can enqueue an alert.
+
+Use the trained weights above. RGB replay needs OpenCV to read the original
+previews. The live test only includes weights and code.
+
+```sh
+work=../k230-eval
+out="$work/temporal"
+python3 -m unittest discover -s firmware/k230
+python3 firmware/k230/motion_eval.py "$work/clips" "$work/cache" "$out/shadow.json" "$out/motion.csv"
+python3 firmware/k230/build_standalone.py --test-dir "$out" --shadow-weights "$out/shadow.json" --motion
+```
+
+The scorer starts each clip at every possible offset within each stride.
+It reports the first review per clip and counts early reviews separately.
+The 840 rows represent 12 sampling schedules over the same 70 recordings.
+The MLP trained on 47 of those recordings. We inspected the earlier reserved
+cases to design the motion checks, so all results here are regression measurements.
+
+| Approximate FPS | First frame offsets, zero-based | MLP hits / 30 | Combined hits / 30 | Combined early | Combined false reviews / 40 |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 0 | 20 | 28 | 1 | 0 |
+| 15 | 0, 1 | 19, 16 | 29, 26 | 0, 0 | 0, 0 |
+| 10 | 0, 1, 2 | 14, 15, 15 | 21, 24, 22 | 1, 1, 0 | 0, 0, 0 |
+| 5 | 0 through 5 | 9, 6, 7, 5, 4, 6 | 11, 10, 11, 6, 5, 9 | all 0 | all 0 |
+
+At stride 2 and offset 0, 17 first reviews came from visible poses and 12
+from lower-edge motion. The median delay after landing was 167 ms among hits.
+The combined diagnostic missed fall-14 and filtered the MLP review on adl-33.
+At offset 1 it missed falls 09, 13, 14 and 17. A fixed camera, adequate coverage
+of the floor and sustained frame rate matter. Walking out of frame, occlusion,
+moving cameras and other people require further tests on new recordings.
+
+## Onboard RGB replay
+
+```sh
+work=../k230-eval
+out="$work/temporal"
+python3 firmware/k230/build_rgb_replay.py "$out" "$out/shadow.json" "$work/clips" "$work/cache" fall-18
+python3 firmware/k230/build_rgb_replay.py "$out" "$out/shadow.json" "$work/clips" "$work/cache" fall-03 --start 138
+python3 firmware/k230/build_rgb_replay.py "$out" "$out/shadow.json" "$work/clips" "$work/cache" adl-33 --start 54 --stop 154
+```
+
+Open each generated `rgb_*.py` in the IDE, connect and run. The screen shows
+progress and then the first signal times in the original recording. A value of
+`-1` means no signal. These files embed compressed video frames and model
+weights. Keep them local. Choose short windows for large clips to fit board
+memory. Frame ranges start at zero and exclude the stop index. Each replay
+starts with no tracking history. Stride defaults to 2.
+
+The cache supplies only timestamps. The board reconstructs the color pixels
+from lossless frame differences, verifies each image using SHA-256 and doubles
+each dimension by pixel replication. The resulting 640 by 480 input uses the
+same preprocessing, installed pose model, joint parsing, tracker and review
+logic as the live test. The script contains no UART driver or write path.
+The decoder and integrity checks slow down replay. All reported delays are on
+the video clock. Live camera exposure, perspective, frame drops and end-to-end
+response times remain untested by this method.
+
+### Board observations
+
+We ran these three selected windows at stride 2 on firmware 0.4.0. All 122
+sampled RGB frames passed the digest check. Counts refer to frames with at least
+one usable track. Signal times below are milliseconds from the video start.
+
+| Clip | Frames with tracks / checked | Landing | Rule | MLP | Combined |
+| --- | --- | --- | --- | --- | --- |
+| fall-18 | 18 / 33 | 1501 | none | none | 1534, edge |
+| fall-03 | 38 / 39 | 5949 | 6799 | 6459 | 6459, pose |
+| adl-33 | 23 / 50 | n/a | none | none | none |
+
+For the same windows the desktop model gave a combined review at 1534 ms for
+fall-18 and 6663 ms for fall-03. Its MLP alone flagged adl-33 at 3807 ms.
+The board MLP did not reproduce that false review. These spot checks demonstrate
+differences in the pose inputs and do not measure whole-dataset board accuracy.

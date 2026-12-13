@@ -3,6 +3,7 @@
 TEST_ONLY = False
 
 import gc
+import os
 import sys
 import time
 
@@ -285,6 +286,23 @@ class PoseApp(AIBase):
         return aidemo.person_kp_postprocess(results[0], [480,640], [320,320], 0.35, 0.40)
 
 
+def parse_people(res):
+    boxes = res[0] if res and len(res) >= 2 and res[0] else []
+    poses = res[1] if boxes else []
+    persons = []
+    for i in range(min(len(boxes), len(poses) if poses is not None else 0)):
+        try:
+            row = poses[i]
+            if len(row) == 17:
+                points = [[float(p[0]), float(p[1]), float(p[2])] for p in row]
+                if all(abs(x) < 1e7 and abs(y) < 1e7 and 0 <= c <= 1
+                       for x, y, c in points):
+                    persons.append(points)
+        except (TypeError, IndexError, KeyError, ValueError, OverflowError):
+            continue
+    return len(boxes), persons
+
+
 def draw(osd, persons, frame, fps, last, disp_size):
     osd.clear()
     dw, dh = disp_size[0], disp_size[1]
@@ -308,7 +326,9 @@ def draw(osd, persons, frame, fps, last, disp_size):
                              (frame["status"],fps,angle,speed,last),color=(255,255,255,255))
 
 
-def main(shadow=None):
+def main(shadow=None, motion=None):
+    if motion is not None and shadow is None:
+        raise ValueError("Motion review requires the shadow model")
     if shadow is not None and not TEST_ONLY:
         raise ValueError("Shadow diagnostics require UART-disabled test mode")
     pl = PipeLine(rgb888p_size=[640,480], display_size=[640,480], display_mode="lcd")
@@ -336,10 +356,18 @@ def main(shadow=None):
                 print("UART unavailable", exc)
         else:
             print("Camera test only. UART disabled.")
-        prev = time.ticks_ms()
+        # Let the IDE interrupt the loop even when the camera returns no frame.
+        exitpoint = getattr(os, "exitpoint", None)
+        if exitpoint and hasattr(os, "EXITPOINT_ENABLE"):
+            exitpoint(os.EXITPOINT_ENABLE)
+        start = prev = time.ticks_ms()
         elapsed = 0
         last = "TEST" if TEST_ONLY else "--"
         while True:
+            if exitpoint:
+                exitpoint()
+            if TEST_ONLY and time.ticks_diff(time.ticks_ms(), start) >= 300000:
+                break
             if touch:
                 hits = touch.read(1)
                 if hits and hits[0].event == TOUCH.EVENT_DOWN and hits[0].x < 100 and hits[0].y < 100:
@@ -348,19 +376,7 @@ def main(shadow=None):
             if img is None:
                 continue
             res = app.run(img)
-            boxes = res[0] if res and len(res) >= 2 and res[0] else []
-            poses = res[1] if boxes else []
-            persons = []
-            for i in range(min(len(boxes), len(poses) if poses is not None else 0)):
-                try:
-                    row = poses[i]
-                    if len(row) == 17:
-                        points = [[float(p[0]), float(p[1]), float(p[2])] for p in row]
-                        if all(abs(x) < 1e7 and abs(y) < 1e7 and 0 <= c <= 1
-                               for x, y, c in points):
-                            persons.append(points)
-                except (TypeError, IndexError, KeyError, ValueError, OverflowError):
-                    continue
+            box_count, persons = parse_people(res)
             now = time.ticks_ms()
             dt = max(1,time.ticks_diff(now,prev))
             prev = now
@@ -378,18 +394,27 @@ def main(shadow=None):
                     except Exception as exc:
                         print("UART write failed", exc)
             if TEST_ONLY:
-                print("TRACE", elapsed, dt, len(boxes), len(frame["tracks"]), frame["status"])
+                print("TRACE", elapsed, dt, box_count, len(frame["tracks"]), frame["status"])
             draw(pl.osd_img, persons, frame, 1000/dt, last, disp_size)
             if shadow is not None:
                 peak, last_hit = shadow.update(detector.tracks, frame["tracks"], elapsed)
-                notice = elapsed-last_hit < 3000
-                color = (255,255,215,0) if notice else (255,255,255,255)
-                label = "REVIEW" if notice else "TEST"
-                pl.osd_img.draw_rectangle(0,29,disp_size[0],29,color=(210,16,24,32),fill=True)
-                pl.osd_img.draw_string_advanced(5,31,17,"NN %s  %.2f  UART OFF" %
-                                               (label,peak),color=color)
                 if last_hit == elapsed:
                     print("SHADOW", elapsed, peak)
+                if motion is not None:
+                    source = motion.update(elapsed, detector.tracks, frame["tracks"],
+                                           sample_grid(img), last_hit == elapsed)
+                    if source:
+                        print("REVIEW", elapsed, source)
+                    notice = elapsed-motion.last_hit < 3000
+                    label = motion.source + " REVIEW" if notice else "TEST"
+                    text = "%s  NN %.2f  UART OFF" % (label,peak)
+                else:
+                    notice = elapsed-last_hit < 3000
+                    label = "REVIEW" if notice else "TEST"
+                    text = "NN %s  %.2f  UART OFF" % (label,peak)
+                color = (255,255,215,0) if notice else (255,255,255,255)
+                pl.osd_img.draw_rectangle(0,29,disp_size[0],29,color=(210,16,24,32),fill=True)
+                pl.osd_img.draw_string_advanced(5,31,17,text,color=color)
             pl.show_image()
             gc.collect()
     except KeyboardInterrupt:
