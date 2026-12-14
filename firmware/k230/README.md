@@ -19,6 +19,11 @@ the full view loses a person. Its reports show search windows, recovered
 keypoints and regressions. Temporary camera builds can also measure frame
 rates with UART disabled. Use a native input for this test.
 
+The [event recording experiment](RECORDING.md) keeps a rolling ten seconds
+of silent video in memory. A local confirmation saves a clip with ten more
+seconds on the card. It requires a separate, manually launched script.
+There is no automatic startup, messaging or video upload.
+
 ## Camera demo
 
 Use **one** of the following ways to run the on-demand crop test.

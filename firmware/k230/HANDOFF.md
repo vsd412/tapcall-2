@@ -8,6 +8,9 @@
 演示机只保留 `~/Applications/TapCall 摔倒检测.app`。桌面预览版仍使用原规则和落地复核。
 查看按需补查的结果请打开仓库同级的 `k230-eval/generalization/focus/native-external.html`。
 演示模块手动运行 `/sdcard/tapcall_focus_demo.py`，显示 UART OFF，三分钟后自动退出。
+要验证板端录像，另行手动运行 `/sdcard/tapcall_record_demo.py`。
+默认只在本地确认后保存前后各约 10 秒的无声视频，参见[录像实验](RECORDING.md)。
+不要将录像文件、个人画面或设备上的模型提交到仓库。
 演示结束后再安排新网络设计与云端训练，当前保留 64 → 12 → 1 时序模型。
 
 上一轮[相对姿态实验](CROSS_SCENE.md)可通过播放器的“检测脚本”单独加载。

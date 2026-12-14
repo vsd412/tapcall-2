@@ -115,19 +115,24 @@ def benchmark(app, records):
         print(name, 'tracks rule landing relative cost', mode.tracked, *mode.first, mode.cost)
 
 
-def live_window(pl, app, mode, seconds):
-    """Run one local diagnostic without recording or exporting camera frames."""
+def live_window(pl, app, mode, seconds, recorder=None):
+    """Run one camera diagnostic. Only a separate video build passes a recorder."""
     review = FocusReview()
     focus = PoseFocus(rescue_only=mode == 'rescue')
     size = pl.get_display_size()
     started = time.ticks_ms()
     count = attempts = tracked = accepted = 0
     event = -5000
+    prev = 0
+    gaps = []
     while time.ticks_diff(time.ticks_ms(), started) < seconds*1000:
         image = pl.get_frame()
         if image is None:
             continue
         t = time.ticks_diff(time.ticks_ms(), started)
+        if prev:
+            gaps.append(t-prev)
+        prev = t
         _, people = parse_people(app.run(image))
         grid = sample_grid(image)
         region = focus.plan(t, people, grid) if mode in ('rescue', 'focus') else None
@@ -153,13 +158,25 @@ def live_window(pl, app, mode, seconds):
             color = (255, 100, 255, 170) if chosen is not people else (255, 255, 220, 80)
             pl.osd_img.draw_rectangle(int(region[0]*w/640), int(region[1]*h/480),
                                       int(w/2), int(320*h/480), color=color, thickness=2)
-        pl.osd_img.draw_string_advanced(6, 32, 17, 'UART OFF   %s   %d/%d' %
-                                        (mode, accepted, attempts), color=(255, 255, 255, 255))
+        if recorder:
+            suspect = result['status'] == 'FALL_CANDIDATE' or review.motion.last_hit == t
+            state = recorder.update(t, review.confirmed, suspect)
+        else:
+            state = '%s   %d/%d' % (mode, accepted, attempts)
+        pl.osd_img.draw_string_advanced(6, 32, 17, 'UART OFF   ' + state,
+                                        color=(255, 255, 255, 255))
         pl.show_image()
-        gc.collect()
+        if not recorder or count % 5 == 0:
+            gc.collect()
     elapsed = time.ticks_diff(time.ticks_ms(), started)
     print('Live', mode, 'ms frames crops accepted tracked', elapsed, count, attempts,
           accepted, tracked)
+    if gaps:
+        gaps.sort()
+        print('Median p95 max heap', gaps[len(gaps)//2], gaps[len(gaps)*95//100],
+              gaps[-1], gc.mem_free())
+    if recorder:
+        recorder.end_window()
 
 
 def live(home, target, mode, seconds):
