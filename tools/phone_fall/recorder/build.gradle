@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application' version '9.3.1'
+}
+
+android {
+    namespace 'org.motionstudy.capture'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'org.motionstudy.capture'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+}

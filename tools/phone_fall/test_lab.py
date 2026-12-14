@@ -1,4 +1,7 @@
 import json
+import math
+import struct
+import zipfile
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,6 +15,9 @@ import evaluate as ev
 import records
 import lab
 import review
+import capture
+import external
+import validate
 from scenarios import G, generate, synthetic
 
 
@@ -112,6 +118,76 @@ class LabTests(unittest.TestCase):
         self.assertFalse(checked[6]["review"]["events"]["0.8"])
         self.assertTrue(any(len(f)>10 and f[10] == 1 for f in checked[6]["frames"]))
         self.assertFalse(checked[9]["review"]["events"]["0.8"])
+
+    def test_phase_and_identical_inputs(self):
+        # A brief rotation outside the feature subranges cannot be recovered by
+        # increasing hidden-layer capacity. The first two traces differ in XYZ.
+        def movement(turn, flip, rotate):
+            for i in range(150):
+                angle = 90 * min(1, max(0, (i-turn)/10))
+                if flip:
+                    angle += 150 * (min(1, max(0, (i-31)/7)) - min(1, max(0, (i-54)/7)))
+                a = math.radians(angle)
+                g = 1 + 1.6*math.exp(-0.5*((i-90)/4)**2) - (0.65 if 75 <= i <= 82 else 0)
+                y, z = G*g*math.sin(a), G*g*math.cos(a)
+                axes = (-y, z, 0) if rotate else (0, y, z)
+                yield i*20000000, i*20, *axes
+
+        cases = [records.save(str(i), {}, movement(*args)) for i, args in
+                 enumerate([(85, False, False), (85, True, False), (36, False, False),
+                            (85, True, True), (36, False, True)])]
+        rows = ev.replay(cases, trace=True, phase=True)
+        frames = [r["frames"][-1] for r in rows]
+        self.assertNotEqual(rows[0]["frames"][45], rows[1]["frames"][45])
+        self.assertEqual(frames[0][6:11], frames[1][6:11])
+        self.assertEqual([f[11] for f in frames], [0, 5, 4, 5, 4])
+        for i, row in enumerate(rows):
+            self.assertEqual(row["review"]["events"]["0.8"], [[2980, 2980]])
+            self.assertEqual(row["phase"]["events"]["0.8"], [] if i else [[2980, 2980]])
+
+    def test_capture_zip(self):
+        path = records.LIB / "trial.zip"
+        header = "time_ns,callback_ms,ax,ay,az\n"
+        data = header + "".join(f"{i*20000000},{i*20},0,0,{G}\n" for i in range(700))
+        def write(kind, activity):
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr(f"{kind}_p5_Phone-A_{activity}_4000_{'a'*36}.csv", data)
+        write("motion", "still")
+        a, = capture.read([path, path])
+        self.assertEqual((a["quality"], a["hz"], a["label"]), ("ok", 50, "adl"))
+        valid = ev.replay([a], phase=True)
+        for m in validate.groups(valid):
+            self.assertEqual((m["n"], m["TN"], m["excluded"]), (1, 1, 0))
+        quality = capture.quality
+        rows = records.parse_upload(data, "m/s2", "adl", "still", "p5")[2]
+        self.assertIn("clock", quality(rows[:200]+rows[230:], 4000, "still")["quality"])
+        self.assertIn("timing", quality(rows, 2000, "still")["quality"])
+        write("motion", "liesit")
+        b, = capture.read([path])
+        self.assertEqual((b["quality"], b["label"]), ("no_motion", "unknown"))
+        write("emulator", "still")
+        with self.assertRaises(ValueError):
+            capture.read([path])
+        row, = ev.replay(capture.read([path], emulator=True), phase=True)
+        for m in validate.groups([row]):
+            self.assertIsNone(m["FP"])
+            self.assertIsNone(m["TN"])
+            self.assertEqual(m["excluded"], 1)
+        with zipfile.ZipFile(path, "w") as z:
+            z.writestr("../outside.csv", data)
+        with self.assertRaises(ValueError):
+            capture.read([path])
+
+    def test_external_sessions(self):
+        raw = struct.pack("<8d", 1e15, 0, 0, G, 1e15+20000000, 0, G, 0)
+        head = b"(K\x01M\x02\x00K\x04\x86q\x0bh\x0f\x89B" + struct.pack("<I", len(raw))
+        data = head + raw + b"q\x12tq\x13b" + head + raw[:21]
+        session, = external.arrays(data)
+        self.assertEqual(list(external.phone_samples(session))[-1], (20000000, 20, 0, G, 0))
+        row = dict(id="trial", transitions=[("lie_stand", 0, 2000), ("lie_sit", 9000, 10000)])
+        for model in validate.MODELS:
+            row[model] = dict(events={"0.8": [[4980, 4980]]})
+        self.assertEqual([x["phase"] for x in validate.boundaries([row])], [1, 0])
 
     def test_review_pairing(self):
         self.assertEqual(review.split(dict(subject="ID12")), "held")

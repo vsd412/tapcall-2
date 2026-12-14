@@ -1,6 +1,7 @@
 package replay
 
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.sqrt
 
 // Offline shadow experiment. Uses only the current complete v2 window.
@@ -10,8 +11,50 @@ internal object Review {
     const val LOW_G = 1
     const val REBOUND = 2
     const val HANDLING = 3
+    const val EARLY_TURN = 4
+    const val SMOOTH_FLIP = 5
 
     private fun norm(v: DoubleArray) = sqrt(v.sumOf { it * it })
+
+    // Additional offline test after review B. These are patterns in phone motion,
+    // not observations of the user's posture. No device axis has a special role.
+    fun phase(samples: List<DoubleArray>, f: DoubleArray): Int {
+        val p = (25..100).maxBy { norm(samples[it]) }
+        fun mean(start: Int, length: Int) = DoubleArray(3) { axis ->
+            (start until start + length).sumOf { samples[it][axis] } / length
+        }
+        fun angle(a: DoubleArray, b: DoubleArray): Double {
+            val scale = norm(a) * norm(b)
+            if (scale == 0.0) return Double.NaN
+            val dot = a.indices.sumOf { a[it] * b[it] }
+            return Math.toDegrees(acos((dot / scale).coerceIn(-1.0, 1.0)))
+        }
+        var total = 0.0
+        var largest = 0.0
+        for (i in p-14..p+14) {
+            val step = sqrt((0..2).sumOf { axis ->
+                val d = samples[i][axis] - samples[i-1][axis]
+                d * d
+            })
+            total += step
+            largest = maxOf(largest, step)
+        }
+        // Did most of the tilt already occur before the peak?
+        if (f[1] < 3.0 && total / 29 < 0.40) {
+            val before = mean(p-25, 15)
+            if (norm(before) > 0.75 && angle(mean(0,25), before) >= 30 &&
+                angle(before, mean(110,40)) < 25) return EARLY_TURN
+        }
+        // Compare adjacent 400 ms means at 200 ms intervals. Ignore near-zero means.
+        if (largest < 1.0) {
+            for (start in 0..110 step 10) {
+                val a = mean(start,20)
+                val b = mean(start+20,20)
+                if (norm(a) > 0.5 && norm(b) > 0.5 && angle(a,b) > 120) return SMOOTH_FLIP
+            }
+        }
+        return PASS
+    }
 
     // null uses rotation-invariant statistics. A supplied axis runs the first,
     // placement-sensitive experiment for comparison only.

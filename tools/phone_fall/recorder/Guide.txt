@@ -1,0 +1,32 @@
+动作采集 1.0  /  動作採集 1.0  /  Motion recorder 1.0
+Android 8+  ·  Motion-Recorder.apk  ·  org.motionstudy.capture
+
+简体中文
+
+仅限自愿的日常动作研究。此工具不检测跌倒，不会呼救，无需网络、麦克风或电话权限。它与日常使用的应用独立，本地调试签名。请不要试摔、扔手机、真的打电话或让行动不便的人为了测试勉强起身。只在舒服、安全时做平时会做的动作。
+
+1. 各人使用不同的数字编号，同一人在两台手机上用同一编号。选一个动作。桌面拿起、从裤袋取出、举到耳旁分别录。举到耳旁从手持看屏开始，不拨号。起身时把手机放在裤袋中，分别录躺到坐、躺到站。可加坐到站和桌面静止作为对照。
+2. 点开始。有 10 秒准备，这部分不保存。到位后保持静止 4 秒，第一声再正常做一次动作，10 秒后第二声结束。提示音使用媒体音量，屏幕也会倒计时。收不到提示可让同伴读屏。锁屏或切后台将取消本次。若准备不足、提前移动、漏做、动作不符或被打断，选择丢弃。
+3. 确认后才保存。每个能安全完成的动作建议分两次各录 3 段，可分天进行。请保留失败案例，勿按分数筛选。先固定版本，最后一组新参与者的数据留到参数确定后再看。没有新参与者时可留出另一台手机或另一天，并说明仍为同一人。
+4. 点导出 ZIP，选择本机“下载”。每次含之前保存的全部片段，包含机型、编号、动作、相对时间和三轴加速度。选用不同文件名，私下复制到评测电脑的 phone-fall-eval/capture/inbox，保留 ZIP 内原文件名。不要公开上传。清除应用数据会移除本机私有记录，已导出副本需单独管理。
+5. 本项目 Mac 上双击“评测实机记录.command”。按机型和动作看 validation/device/metrics.csv 的 0.8 行。FP 为发生误报的有效片段数，TN 为未触发数。excluded 为未计分数，trials.csv 中的 quality 说明原因。每次统计文件夹内全部 ZIP，重复导出的同一段只计一次。无人为跌倒样本，不能用此结果计算检出率。
+
+繁體中文
+
+只供自願的日常動作研究。工具獨立安裝，本機除錯簽署，不偵測跌倒，不會呼救，無需網絡、麥克風或電話權限。請勿試摔、丟手機、真的打電話或要求行動不便的人勉強起身。只做舒適、安全的日常動作。
+
+1. 每人使用不同數字編號，同一人在兩部手機上用相同編號。桌面拿起、從褲袋取出、由手持看螢幕舉到耳旁分開錄，不撥號。起身時手機放在褲袋，躺到坐、躺到站分開錄。可加坐到站和桌面靜止作對照。
+2. 開始後有 10 秒準備，不儲存。到位後靜止 4 秒，第一聲自然做一次動作，10 秒後第二聲結束。提示音使用媒體音量，畫面亦有倒數，可讓同伴讀出。鎖定畫面或切到背景會取消。未準備好、提前移動、漏做、動作不符或被打斷請捨棄。
+3. 確認後才儲存。每個安全動作建議分兩次各錄 3 段，可分天進行。保留失敗案例，勿按分數篩選。先固定版本，最後一組新參與者的資料待參數確定後才看。若只能留出另一部手機或另一天，需註明是同一人。
+4. 匯出 ZIP 到本機「下載」，包括所有已儲存片段的機型、編號、動作、相對時間及三軸加速度。使用不同檔名，私下複製到評測電腦的 phone-fall-eval/capture/inbox，保留 ZIP 內原檔名。不要公開上傳。清除應用程式資料會移除本機私有記錄，匯出副本需另外管理。
+5. 在本專案 Mac 雙擊「评测实机记录.command」。按機型及動作查看 validation/device/metrics.csv 的 0.8 列。FP 是有誤報的有效片段數，TN 是未觸發數。excluded 為未計分數，trials.csv 的 quality 說明原因。每次統計整個資料夾，同一片段重複匯出只計一次。無跌倒樣本，不能估計檢出率。
+
+English
+
+Voluntary daily movement study only. This standalone debug-signed recorder cannot detect falls or call for help. It requests no network, microphone or phone permission. Do not stage falls, drop a phone, make a call or ask anyone to get up beyond their ability. Skip any activity that is uncomfortable or unsafe.
+
+1. Assign a different numeric code to each person. Reuse it across phones. Record table pickup, trouser-pocket removal and lifting a phone from reading position to the ear separately. Do not dial. Keep the phone in a trouser pocket for lie-to-sit and lie-to-stand. Use sit-to-stand and resting on a table as controls.
+2. Start with 10 seconds of preparation, which are discarded. Hold still for 4 seconds, move normally once at the first tone, and finish at the second tone 10 seconds later. Tones use media volume. A helper can read the display. Locking the screen or switching apps cancels the trial. Discard interrupted, early, missing or incorrect actions.
+3. Confirm to save. Aim for two sessions of three repetitions per safe action, optionally on different days. Keep failures. Never select trials by score. Reserve new participants until settings are fixed. If holding out a phone or day instead, report the shared person.
+4. Export ZIP to local Downloads. Each export contains all saved trials, with model, code, activity, relative timestamps and accelerometer XYZ. Give each ZIP a distinct name. Transfer privately to phone-fall-eval/capture/inbox on the evaluation Mac. Keep member names unchanged. Do not publish recordings. Clearing app storage deletes private originals. Manage exported copies separately.
+5. Double-click 评测实机记录.command on the project Mac. In validation/device/metrics.csv, check 0.8 by phone model and activity. FP counts valid trials with an alarm and TN counts those without. See excluded and the quality column of trials.csv. Each run includes all ZIPs in the folder and deduplicates repeated exports. This protocol cannot establish fall sensitivity.

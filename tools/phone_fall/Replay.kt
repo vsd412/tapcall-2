@@ -33,10 +33,11 @@ private class Detector(val name: String) {
 
 // Sensor timestamps define the 50 Hz grid. Delivery time governs cooldown and latency.
 // Each invocation represents one fresh Shadow Mode run, never a pending SOS.
-private class Replay(val trace: Boolean, review: Boolean) {
+private class Replay(val trace: Boolean, review: Boolean, phases: Boolean) {
     private val neural = Detector("neural")
     private val rule = Detector("rule")
-    private val checks = if (review) mapOf(
+    private val phase = if (phases) Detector("phase") else null
+    private val checks = if (phases) mapOf(Detector("review") to null) else if (review) mapOf(
         Detector("review") to null, Detector("axisX") to 0,
         Detector("axisY") to 1, Detector("axisZ") to 2
     ) else emptyMap()
@@ -113,6 +114,11 @@ private class Replay(val trace: Boolean, review: Boolean) {
                              else Review.reason(samples, f, axis)
                 if (reason == Review.PASS) model.score(time, now, nn.score)
                 if (trace && axis == null) detail.append(",$reason")
+                if (phase != null) {
+                    val checked = if (reason == Review.PASS) Review.phase(samples, f) else reason
+                    if (checked == Review.PASS) phase.score(time, now, nn.score)
+                    if (trace) detail.append(",$checked")
+                }
             }
         }
         if (trace) detail.append(']')
@@ -120,7 +126,7 @@ private class Replay(val trace: Boolean, review: Boolean) {
 
     fun summary(): String {
         val data = if (trace) ""","frames":[$detail]""" else ""
-        val models = (listOf(neural, rule) + checks.keys).joinToString(",") { it.summary() }
+        val models = (listOfNotNull(neural, rule, phase) + checks.keys).joinToString(",") { it.summary() }
         return """{"version":${FallModelWeights.version},"windows":$windows,"candidates":$candidates,"dropped":$skipped,"resets":$resets,"delay_ms":$maxDelay,"duration_ms":${last / 1_000_000},$models$data}"""
     }
 }
@@ -134,7 +140,7 @@ fun main(args: Array<String>) {
     }
     val writer = System.out.bufferedWriter()
     generateSequence(::readlnOrNull).forEach { path ->
-        val replay = Replay("--trace" in args, "--review" in args)
+        val replay = Replay("--trace" in args, "--review" in args, "--phase" in args)
         File(path).forEachLine { replay.accept(it) }
         writer.appendLine(replay.summary())
     }

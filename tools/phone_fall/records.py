@@ -21,6 +21,11 @@ if HOME == REPO or REPO in HOME.parents:
 RAW = HOME / "raw"
 LIB = HOME / "library"
 SOURCES = {
+    "HAR70": (
+        "HAR70.zip",
+        "https://archive.ics.uci.edu/static/public/780/har70.zip",
+        "5db89b85c1a4f494f51fcc6661eb2ad41dd7efbc4799c776e794c56fb439e5c3",
+    ),
     # Optional noncommercial external check only. Never included in the demo.
     "HAPT": (
         "HAPT.zip",

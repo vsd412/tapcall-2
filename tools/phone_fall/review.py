@@ -14,17 +14,17 @@ def split(row):
     return "held" if number % 3 == 0 else "dev"
 
 
-def paired(rows, model, threshold):
+def paired(rows, model, threshold, reference="neural"):
     delays, removed, lost, gained = [], 0, 0, 0
     for r in rows:
-        before = ev.outcome(r, "neural", threshold)[0]
+        before = ev.outcome(r, reference, threshold)[0]
         after = ev.outcome(r, model, threshold)[0]
         removed += before == "FP" and after == "TN"
         lost += before == "TP" and after == "FN"
         gained += before == "FN" and after == "TP"
         if before == after == "TP":
             delays.append(r[model]["events"][threshold][0][1] -
-                          r["neural"]["events"][threshold][0][1])
+                          r[reference]["events"][threshold][0][1])
     return dict(removed_fp=removed, lost_tp=lost, gained_tp=gained,
                 delayed_tp=sum(t > 0 for t in delays), max_added_ms=max(delays, default=None))
 
@@ -44,7 +44,7 @@ def comparisons(rows):
                            **paired(members, model, threshold))
 
 
-def report(rows):
+def check_cohort(rows):
     with (ev.HERE / "baseline.csv").open() as file:
         expected = len(list(csv.DictReader(file)))
     changes = list(ev.delta(rows, ev.groups(rows)))
@@ -53,6 +53,10 @@ def report(rows):
         for d in changes
     ):
         raise ValueError("Cohort or v2 counts changed. Check the frozen baseline before comparing.")
+
+
+def report(rows):
+    check_cohort(rows)
     out = ev.HOME / "review"
     out.mkdir(exist_ok=True)
     metrics = list(comparisons(rows))
@@ -77,7 +81,7 @@ def report(rows):
                                    "delayed_tp", "max_added_ms")))
 
 
-def hapt():
+def hapt_cases():
     """Continuous waist-worn ADL trials, kept separate from the frozen cohorts."""
     cases = []
     with records.archive("HAPT") as z:
@@ -97,6 +101,11 @@ def hapt():
                 cases.append(records.save("hapt-"+trial, meta, rows))
     if len(cases) != 61 or len({r["subject"] for r in cases}) != 30:
         raise ValueError("Unexpected HAPT recordings")
+    return cases, labels
+
+
+def hapt():
+    cases, labels = hapt_cases()
     rows = ev.replay(cases, review=True)
     metrics = []
     for t in ev.THRESHOLDS:

@@ -1,5 +1,13 @@
 # 手机 IMU 离线回放与评测
 
+[拿取与起身验证 / 拿取與起身驗證 / Handling and rising](PHASE.md) · [Android 采集指南 / Android 採集指南 / Android recording guide](recorder/Guide.txt) · [实机评测 / 實機評測 / Evaluate ZIPs](Validate.command)
+
+手机仍运行 v2。Mac 演示 1.2 使用复核 B，新增复核 C 仅在离线评测运行。
+
+手機仍執行 v2。Mac 示範 1.2 使用複核 B，新增複核 C 僅供離線評測。
+
+Phones still use v2. The Mac 1.2 demo shows review B. Review C runs only in the offline evaluation.
+
 ## 简体中文
 
 在 Mac 上双击 [Open.command](Open.command)。终端显示本机网址并打开浏览器，按 Control-C 退出。应用只监听 127.0.0.1，无需手机、ADB 或摄像头，不会发起电话、短信或 SOS。首次编译可能联网获取 Gradle 依赖。下载公开数据需显式使用下方命令。

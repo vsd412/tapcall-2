@@ -1,0 +1,30 @@
+<resources>
+    <string name="title">Motion recorder</string>
+    <string name="about">No falls or calls. Stay in this app. Saves motion, timing, model, activity and participant code locally.</string>
+    <string name="who">Participant code (1–9999)</string>
+    <string name="choose">Activity</string>
+    <string-array name="activities">
+        <item>Pick up from a table</item>
+        <item>Take out of trouser pocket</item>
+        <item>Raise to ear, no call</item>
+        <item>Lie to sit, trouser pocket</item>
+        <item>Lie to stand, trouser pocket</item>
+        <item>Sit to stand, trouser pocket</item>
+        <item>Keep still on a table</item>
+    </string-array>
+    <string name="guide">Take 10 s to get ready, then hold still for 4 s. Move normally at the beep and finish at the second beep. Skip any unsafe action.</string>
+    <string name="prep">Get ready · %1$d s</string>
+    <string name="hold">Hold still · %1$d s</string>
+    <string name="go">Move now · %1$d s</string>
+    <string name="start">Start</string>
+    <string name="cancel">Cancel</string>
+    <string name="keep">Save trial</string>
+    <string name="discard">Discard</string>
+    <string name="export">Export ZIP · Saved %1$d</string>
+    <string name="confirm">Samples collected %1$d. Save only if you did the selected activity after the cue.</string>
+    <string name="saved">Saved for this activity · %1$d</string>
+    <string name="fail">Recording interrupted. Please retry.</string>
+    <string name="unavailable">Accelerometer unavailable</string>
+    <string name="error">Unable to save</string>
+    <string name="done">Export complete</string>
+</resources>
