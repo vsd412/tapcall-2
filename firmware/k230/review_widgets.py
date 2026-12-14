@@ -1,0 +1,272 @@
+"""Desktop-only gallery and live diagnostics for local video review."""
+from PySide6.QtCore import QPointF, QRect, QSize, Qt
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QListView,
+                               QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
+
+from fall_logic import FallConfig as Limits
+from temporal_pose import THRESHOLD
+from video_library import results
+
+MINT, GOLD, CORAL = '#53e0c4', '#ffd288', '#ff887f'
+BLUE, PALE = '#86bbf9', '#bacde0'
+ROUTES = {'fast': '快速确认', 'normal': '常规确认'}
+BADGES = {**ROUTES, 'review': '仅疑似', 'none': '未触发', 'empty': '未追踪'}
+FEATURED = {
+    'fall-05': '快速确认示例', 'fall-03': '片尾观察不足', 'adl-33': '日常对照',
+    'A1-Fall-14': '站立后向后跌', 'fall-18': '画面下缘', 'A1-Fall-03': '从椅子侧跌',
+    'A3-Fall-03': '向后跌倒', 'A3-Fall-01': '追踪中断', 'A1-ADL-08': '室内走动',
+    'A2-ADL-04': '弯腰练习', 'A4-ADL-06': '俯卧撑', 'fall-14': '漏检复盘',
+}
+
+
+def ink(outcome):
+    if outcome in ROUTES:
+        return CORAL
+    return {'review': GOLD, 'none': MINT}.get(outcome, PALE)
+
+
+def draw_text(p, rect, text, color, size, bold=False, align=Qt.AlignLeft):
+    font = p.font()
+    font.setPixelSize(size)
+    font.setBold(bold)
+    p.setFont(font)
+    p.setPen(QColor(color))
+    p.drawText(rect, align | Qt.AlignVCenter, text)
+
+
+class Menu(QComboBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(QColor('#adc1d4'), 1.8))
+        p.translate(self.width()-15, self.height()/2)
+        p.drawPolyline(QPolygonF([QPointF(-4, -2), QPointF(0, 2), QPointF(4, -2)]))
+
+
+class Tile(QStyledItemDelegate):
+    def __init__(self, gallery):
+        super().__init__(gallery)
+        self.gallery = gallery
+
+    def sizeHint(self, option, index):
+        return QSize(223, 172)
+
+    def paint(self, p, option, index):
+        p.save()
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        entry = self.gallery.visible[index.row()]
+        outcome = self.gallery.outcomes.get(entry.key)
+        r = option.rect.adjusted(4, 4, -4, -4)
+        hover = option.state & (QStyle.State_MouseOver | QStyle.State_Selected)
+        p.setPen(QColor(MINT if hover else '#334456'))
+        p.setBrush(QColor('#23394a' if hover else '#172330'))
+        p.drawRoundedRect(r, 10, 10)
+        p.translate(r.x(), r.y())
+        thumb = QPixmap(str(self.gallery.home/'library'/(entry.key+'.jpg')))
+        area = QRect(6, 6, r.width()-12, 104)
+        p.fillRect(area, QColor('#080f17'))
+        if thumb.isNull():
+            draw_text(p, area, entry.key, PALE, 14, align=Qt.AlignCenter)
+        else:
+            h = area.height()
+            w = round(thumb.width()*h/thumb.height())
+            p.drawPixmap(QRect((r.width()-w)//2, 6, w, h), thumb)
+        draw_text(p, QRect(12, 114, 196, 20), entry.title, '#ffffff', 14, True)
+        draw_text(p, QRect(12, 135, 112, 20), FEATURED.get(entry.key, entry.key), PALE, 12)
+        draw_text(p, QRect(122, 135, 80, 20), BADGES.get(outcome, '待分析'),
+                  ink(outcome), 13, True, Qt.AlignRight)
+        p.restore()
+
+
+class Gallery(QDialog):
+    def __init__(self, parent, home, entries):
+        super().__init__(parent)
+        self.home, self.entries = home, entries
+        self.outcomes = results(home, entries)
+        self.chosen = None
+        self.setWindowTitle('演示片库')
+        self.resize(962, 680)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 14, 18, 14)
+        row = QHBoxLayout()
+        root.addLayout(row)
+        self.total = QLabel()
+        self.total.setObjectName('section')
+        row.addWidget(self.total)
+        row.addStretch()
+        self.group = Menu()
+        self.group.addItems(['演示精选', '全部视频', '摔倒样本', '日常样本'])
+        if self.outcomes:
+            self.group.addItems(['规则确认', '仅疑似', '未触发', '误报与漏检'])
+        if not any(e.key in FEATURED for e in entries):
+            self.group.setCurrentIndex(1)
+        self.source = Menu()
+        self.source.addItems(['全部来源', 'URFD', 'GMDCSA24'])
+        self.search = QLineEdit()
+        self.search.setPlaceholderText('搜索编号或场景，如 03')
+        self.search.setClearButtonEnabled(True)
+        self.search.setFixedWidth(208)
+        self.search.setStyleSheet('background:#172330;border:1px solid #435974;'
+                                  'border-radius:8px;padding:9px;')
+        for combo in (self.group, self.source):
+            row.addWidget(combo)
+            combo.setMinimumWidth(134)
+            combo.currentIndexChanged.connect(self.refresh)
+        row.addWidget(self.search)
+        self.search.textChanged.connect(self.search_changed)
+        self.listing = QListWidget()
+        self.listing.setViewMode(QListView.IconMode)
+        self.listing.setMovement(QListView.Static)
+        self.listing.setResizeMode(QListView.Adjust)
+        self.listing.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.listing.setUniformItemSizes(True)
+        self.listing.setMouseTracking(True)
+        self.listing.setItemDelegate(Tile(self))
+        self.listing.setCursor(Qt.PointingHandCursor)
+        self.listing.itemClicked.connect(self.select)
+        self.listing.itemActivated.connect(self.select)
+        root.addWidget(self.listing, 1)
+        self.note = QLabel('单击播放    标题为数据集标签，右下角为上次分析结果。URFD 仅限非商业学术用途。')
+        self.note.setObjectName('minor')
+        root.addWidget(self.note)
+        self.refresh()
+
+    def search_changed(self, text):
+        if text and self.group.currentIndex() == 0:
+            self.group.setCurrentIndex(1)
+        else:
+            self.refresh()
+
+    def refresh(self):
+        group = self.group.currentIndex()
+        source = self.source.currentIndex()
+        query = self.search.text().strip().lower()
+        self.listing.clear()
+        self.visible = []
+        for e in self.entries:
+            if source and not e.source.startswith(self.source.currentText()):
+                continue
+            if query and query not in f"{e.key} {e.title} {FEATURED.get(e.key, '')}".lower():
+                continue
+            out = self.outcomes.get(e.key)
+            hit = out in ROUTES or out == 'review'
+            # Error examples count either marker as a hit at the clip level.
+            filters = (e.key in FEATURED, True, e.fall, not e.fall, out in ROUTES,
+                       out == 'review', out in ('none', 'empty'), bool(out) and e.fall != hit)
+            if filters[group]:
+                self.visible.append(e)
+        if group == 0:
+            self.visible.sort(key=lambda e: list(FEATURED).index(e.key))
+        for e in self.visible:
+            item = QListWidgetItem(e.title)
+            item.setToolTip(e.key+'   '+BADGES.get(self.outcomes.get(e.key), '待分析'))
+            self.listing.addItem(item)
+        self.listing.scrollToTop()
+        self.total.setText(f'演示片库    {len(self.visible)} / {len(self.entries)}' if self.visible
+                           else '无匹配结果，请切换到全部视频')
+
+    def select(self, item):
+        self.chosen = self.visible[self.listing.row(item)]
+        self.accept()
+
+
+def explanation(clip):
+    """Whole-clip summary. Compare time spans within the same candidate only."""
+    event = next((f for f in clip.frames if f.rule), None)
+    if event:
+        route = ROUTES[event.route]
+        m = event.metrics
+        if not m or (event.route == 'normal' and m.motion_heights_s is None):
+            return f'{event.t/1000:.3f} 秒触发{route}，事件来自追踪 {event.event_track}。'
+        prefix = f'{event.t/1000:.3f} 秒触发{route}。'
+        if event.route == 'fast':
+            return (prefix+f'观察 {m.candidate_ms/1000:.3f} 秒，'
+                    f'{m.stable_samples} 次低位观察跨越 {m.stable_ms} 毫秒。')
+        return prefix+f'观察 {m.candidate_ms/1000:.3f} 秒，关节移动已降至 {m.motion_heights_s:.3f} 身高/秒。'
+    last = clip.frames[-1]
+    m = last.metrics
+    if m and m.candidate_ms is not None:
+        start = last.t-m.candidate_ms
+        peak = max(f.metrics.stable_ms for f in clip.frames if f.metrics
+                   and f.metrics.track_id == m.track_id and f.metrics.candidate_ms is not None
+                   and f.t-f.metrics.candidate_ms == start)
+        if m.candidate_ms < round(Limits.confirm_sec*1000):
+            return (f'常规观察 {m.candidate_ms/1000:.3f} / {Limits.confirm_sec:.3f} 秒，片尾仍在观察。\n'
+                    f'快速路径最长稳定 {peak} 毫秒，要求至少 180 毫秒。')
+        return '片尾仍在观察。常规路径还要求关节移动足够小，快速路径要求强下落后持续稳定。'
+    if clip.events:
+        return '仅触发复核提示。点击下方事件，查看该时刻的姿态与运动数据。'
+    return ('追踪不足，请检查取景和遮挡。' if sum(bool(f.poses) for f in clip.frames) < len(clip.frames)/2
+            else '未发现标记，仍可能漏检。')
+
+
+HELP = """先判断是否快速下落并进入低位，再观察同一个人。
+
+常规确认
+候选状态持续至少 1.8 秒，关节移动不超过 0.18 身高/秒。
+
+快速确认
+候选状态持续至少 0.70 秒，峰值速度至少 0.80 身高/秒，下落至少 0.36 身高，躯干倾角超过 50°。低位中心需在 0.40 秒内有至少 3 次相近观测，跨度至少 180 毫秒。
+
+如何读数
+倾角从竖直方向算起。速度和下落幅度取最近 1.8 秒的轨迹，按估算的直立身高换算。关节移动取最近 0.5 秒，越小越稳。稳定跨度可以归零。蓝条表示读数相对参考值的大小，填满一项不代表确认。
+
+黄色提示
+姿态、低位或画面运动可单独触发复核。时序分是当前帧各人的最高模型输出，达到 0.80 还需满足姿态与连续性条件。该分数不代表摔倒概率，也不直接触发红色确认。"""
+
+
+class Readings(QWidget):
+    """Measurements of the displayed frame. No interpolation of missing poses."""
+    def __init__(self):
+        super().__init__()
+        self.setMinimumHeight(238)
+        self.setMaximumHeight(336)
+        self.setAccessibleName('逐帧检测指标')
+        self.reset()
+
+    def reset(self):
+        self.display(None, False)
+
+    def display(self, frame, model):
+        m = frame.metrics if frame else None
+        elapsed = m.candidate_ms/1000 if m and m.candidate_ms is not None else None
+        self.rows = [
+            ('下落幅度', m.drop_heights if m else None, Limits.strong_drop, '.2f', '身高'),
+            ('峰值速度', m.peak_heights_s if m else None, Limits.strong_velocity, '.2f', '身高/秒'),
+            ('躯干倾角', m.torso_deg if m else None, 50, '.1f', '°'),
+            ('观察  ·  快 / 常', elapsed, Limits.confirm_sec, '.3f', '秒'),
+            ('关节移动', m.motion_heights_s if m else None, Limits.max_stillness, '.3f', '身高/秒'),
+            ('快速稳定'+(f'   {m.stable_samples} 次' if m else ''),
+             m.stable_ms if m else None, 180, 'd', '毫秒'),
+            ('时序分  ·  非概率', frame.score if frame and model and frame.poses else None,
+             THRESHOLD, '.2f', ''),
+        ]
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        w = self.width()
+        h = self.height()/len(self.rows)
+        for i, (name, val, limit, precision, unit) in enumerate(self.rows):
+            y = int(i*h)
+            amount = format(val, precision) if val is not None else '—'
+            ref = f'{limit:.2f}' if precision == '.2f' else str(limit)
+            symbol = ('≥', '≥', '>', '≥', '≤', '≥', '≥')[i]
+            if i == 3:
+                ref = f'{Limits.strong_confirm_sec:.2f} 或 {Limits.confirm_sec:.2f}'
+            text = f'{amount}  /  {symbol} {ref} {unit}'.strip()
+            draw_text(p, QRect(0, y, 130, 22), name, PALE, 13)
+            draw_text(p, QRect(105, y, w-105, 22), text, '#f2f7fc', 14, True, Qt.AlignRight)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor('#314458'))
+            p.drawRoundedRect(0, y+24, w, 4, 2, 2)
+            if val:
+                p.setBrush(QColor(BLUE))
+                p.drawRoundedRect(0, y+24, round(w*min(1, val/limit)), 4, 2, 2)
+            if i == 3:
+                p.setBrush(QColor('#f2f7fc'))
+                p.drawRoundedRect(round(w*Limits.strong_confirm_sec/limit), y+22, 2, 8, 1, 1)

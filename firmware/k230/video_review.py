@@ -1,6 +1,8 @@
 """Local video input for desktop review. No camera, network or alert transport."""
+from __future__ import annotations
+
 import csv
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, fields
 import hashlib
 import json
 import math
@@ -13,6 +15,7 @@ from build_standalone import shadow_source
 from fall_logic import PoseFallDetector
 from motion_review import MotionReview
 from temporal_pose import ShadowMonitor
+from video_library import digest, observations
 
 DEFAULT_HOME = Path(__file__).resolve().parents[3] / 'k230-eval'
 FRAME_BYTES = 320*240*3
@@ -119,29 +122,48 @@ class Engine:
         pose = home/'yolov8n-pose.pt'
         if not pose.is_file():
             raise ValueError('请先在本地模型目录中放入姿态模型 yolov8n-pose.pt')
+        self.pose, self.pose_sha = pose, digest(pose)
+        self.device, self.model = device, None
         self.params = next((p for p in (home/'temporal/shadow.json', home/'run2/shadow.json')
                             if p.is_file()), None)
         self.weights = None
         if self.params:
             shadow_source(Path(__file__).parent, self.params)
             spec = json.loads(self.params.read_text())
-            if spec['pose'] != hashlib.sha256(pose.read_bytes()).hexdigest():
+            if spec['pose'] != self.pose_sha:
                 raise ValueError('姿态模型与时序模型不匹配，请检查模型目录')
             self.weights = spec['weights']
+
+    def load_model(self):
         os.environ['YOLO_OFFLINE'] = 'true'
         os.environ['YOLO_AUTOINSTALL'] = 'false'
         os.environ['YOLO_TELEMETRY'] = 'false'
         import torch
         from ultralytics import YOLO
-        self.device = device or ('mps' if torch.backends.mps.is_available() else 'cpu')
-        self.model = YOLO(str(pose))
+        self.device = self.device or ('mps' if torch.backends.mps.is_available() else 'cpu')
+        self.model = YOLO(str(self.pose))
 
-    def extract(self, path, mode, info, cancel=lambda: False):
+    def extract(self, path, mode, info, cancel=lambda: False, entry=None):
         import cv2
+        cached = None
+        if entry and entry.path == path and mode == 'auto':
+            cached = observations(self.home, entry, self.pose_sha)
+        info['cached'] = bool(cached)
+        offset = 0
         frames = samples(path, self.home, mode, info, cancel)
         try:
             from itertools import islice
             while batch := list(islice(frames, 16)):
+                if cached:
+                    rows = cached[offset:offset+len(batch)]
+                    if [r[:2] for r in rows] != [[i, t] for i, t, _ in batch]:
+                        raise ScheduleMismatch
+                    for (i, t, img), (_, _, people) in zip(batch, rows):
+                        yield i, t, img, people, img[5::10, 5::10, 1].tobytes()
+                    offset += len(batch)
+                    continue
+                if self.model is None:
+                    self.load_model()
                 images = [cv2.copyMakeBorder(img, 40, 40, 0, 0, cv2.BORDER_CONSTANT)
                           for _, _, img in batch]
                 results = self.model.predict(images, imgsz=320, conf=0.35, iou=0.40,
@@ -153,8 +175,27 @@ class Engine:
                     points[..., :2] *= 2
                     points[..., 1] -= 80
                     yield i, t, img, points.tolist(), img[5::10, 5::10, 1].tobytes()
+            if cached and offset != len(cached):
+                raise ScheduleMismatch
         finally:
             frames.close()
+
+
+class ScheduleMismatch(Exception):
+    """The decoder supplied a different sampling clock. Reanalyze from scratch."""
+
+
+@dataclass
+class Metrics:
+    track_id: int
+    drop_heights: float
+    peak_heights_s: float
+    torso_deg: float
+    aspect: float
+    motion_heights_s: float | None
+    candidate_ms: int | None
+    stable_samples: int
+    stable_ms: int
 
 
 @dataclass
@@ -166,6 +207,9 @@ class Frame:
     rule: bool
     review: str
     score: float
+    metrics: Metrics | None = None
+    route: str = ''
+    event_track: int | None = None
 
 
 class Detector:
@@ -182,8 +226,22 @@ class Detector:
             score, hit = self.nn.update(self.rule.tracks, rows, t)
             review = self.motion.update(t, self.rule.tracks, rows, grid, hit == t)
         poses = [people[r['person_index']] for r in rows]
-        return Frame(i, t, result['status'], poses, bool(result['triggered_event']),
-                     review or '', score)
+        event = result['triggered_event']
+        frame = Frame(i, t, result['status'], poses, bool(event), review or '', score)
+        if event:
+            frame.route = 'fast' if event['fast'] else 'normal'
+            frame.event_track = event['track_id']
+        # Never combine the speed of one person with the posture of another.
+        key, value = ('track_id', frame.event_track) if event else ('state', frame.state)
+        row = next((r for r in rows if r[key] == value), None)
+        if row:
+            tr = next(tr for tr in self.rule.tracks if tr.id == row['track_id'])
+            elapsed = t-round(1000*tr.since) if event or tr.state == 'FALL_CANDIDATE' else None
+            stable = t-round(1000*tr.settled[0][0]) if tr.settled else 0
+            frame.metrics = Metrics(tr.id, row['drop_dist'], row['drop_vel'], row['torso_deg'],
+                                    row['aspect_ratio'], row['stillness'] if row['stillness'] < 1e6 else None,
+                                    elapsed, len(tr.settled), stable)
+        return frame
 
 
 class Clip:
@@ -217,12 +275,16 @@ class Clip:
     def report(self, path):
         with path.open('w', newline='', encoding='utf-8-sig') as out:
             writer = csv.writer(out)
+            columns = [field.name for field in fields(Metrics)]
             writer.writerow(['frame_index', 'time_ms', 'tracks', 'state', 'rule_event',
-                             'review', 'model_score', 'right_half', 'sync_csv'])
+                             'review', 'model_score', 'right_half', 'sync_csv', 'route',
+                             'event_track', *columns])
             for f in self.frames:
+                values = astuple(f.metrics) if f.metrics else ['']*len(columns)
                 writer.writerow([f.index, f.t, len(f.poses), f.state, int(f.rule), f.review,
                                  round(f.score, 5) if self.params else '',
-                                 int(self.info['right']), int(self.info['sync'])])
+                                 int(self.info['right']), int(self.info['sync']), f.route, f.event_track,
+                                 *(round(v, 5) if isinstance(v, float) else v for v in values)])
 
     def board(self, path, focus):
         from build_rgb_replay import pack_frames, write_replay
@@ -246,15 +308,21 @@ class Clip:
                     raise
 
 
-def analyze(engine, path, mode='auto', progress=lambda n: None, cancel=lambda: False):
+def analyze(engine, path, mode='auto', progress=lambda n: None, cancel=lambda: False, entry=None):
     clip = Clip(path, engine.params)
     detector = Detector(engine.weights)
     try:
-        for i, t, image, people, grid in engine.extract(path, mode, clip.info, cancel):
+        args = (entry,) if entry else ()
+        for i, t, image, people, grid in engine.extract(path, mode, clip.info, cancel, *args):
             clip.append(detector.update(i, t, people, grid), image)
             if len(clip.frames) % 16 == 0:
                 progress(min(99, int((i+1)*100/max(1, clip.info['total']))))
         return clip
+    except ScheduleMismatch:
+        clip.close()
+        if not entry:
+            raise
+        return analyze(engine, path, mode, progress, cancel)
     except BaseException:
         clip.close()
         raise

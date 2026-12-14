@@ -1,9 +1,46 @@
 # Local video review
 
 Open **TapCall 摔倒检测** and drop one MP4 onto the window. You can also click
-**选择视频** or **示例视频**. The viewer runs locally without a camera, a phone,
+**选择视频** or **演示片库**. The viewer runs locally without a camera, a phone,
 an account or an API. It never sends alerts. Use existing recordings for demos.
 Never ask anyone to fall for a test.
+
+## Demo library
+
+Press Command-L or click **演示片库**. Select a thumbnail to play it. **上一段**
+and **下一段** follow the current selection of clips. Search by number, source
+or scene. The title gives the dataset label. The lower right badge summarizes
+the last library build. Filters separate rule events, review-only clips and
+recordings with no marker. The error filter counts either kind of marker as
+a hit anywhere in a recording. This differs from measuring delay after landing.
+
+Enable **遇到事件暂停** to stop on each marker. Press Space to continue.
+The first four featured tiles illustrate the following cases on the tested Mac.
+
+| Recording | What to show |
+| --- | --- |
+| URFD fall 05 | Pose review at 3.807 s, fast rule event at 4.079 s. The candidate lasted 809 ms and four nearby low observations spanned 204 ms. |
+| URFD fall 03 | Low-posture review at 6.391 s. The candidate began at 5.779 s and ended with the clip at 7.207 s. The observed 1.428 s is 372 ms short of the normal minimum. The longest qualifying fast span was 136 ms. Extra footage could change the result. No frames were repeated to extend it. |
+| URFD daily 33 | No event. Use as a daily activity comparison. |
+| GMDCSA24 actor 1 fall 14 | Normal rule event at 3.952 s. Compare the lower joint motion with the fast event above. |
+
+The desktop library contains 70 [URFD camera 0 previews](https://fenix.ur.edu.pl/mkepski/ds/uf.html)
+and 150 [GMDCSA24 v1.1.0 recordings](https://zenodo.org/records/11216408) when
+both collections are installed. URFD specifies non-commercial academic use
+under CC BY-NC-SA 4.0. See the [dataset credit](URFD.md) and retain the terms
+and attribution for each collection. Videos, previews, pose caches and models
+stay on the workstation. The repository contains the player and preparation code.
+
+| Local playback by clip | Fast rule | Normal rule | Review only | No marker |
+| --- | ---: | ---: | ---: | ---: |
+| URFD falls | 8 | 0 | 21 | 1 |
+| URFD daily | 0 | 0 | 0 | 40 |
+| GMDCSA24 falls | 12 | 3 | 35 | 17 |
+| GMDCSA24 daily | 0 | 1 | 1 | 81 |
+
+Each clip appears once. A rule takes priority over earlier review markers.
+These are development results on staged recordings. Do not interpret them as
+field accuracy or camera alert performance.
 
 ## Reading the result
 
@@ -12,6 +49,20 @@ Select an event to pause at its timestamp. The playback bar stays outside the im
 Click the image or press Space to play or pause. Use Left and Right for adjacent
 analyzed frames, or select a slower playback speed. Hide the skeleton to inspect
 the source. The frame number in the window is one-based.
+
+**判定说明** shows the rules. Each blue bar compares the current value with a
+reference. One full bar alone cannot confirm a fall. Measurements follow one
+track, prioritizing an event or the highest-priority visible state. Missing
+measurements show a dash. The temporal score is the maximum across tracks.
+
+| Live measurement | Meaning |
+| --- | --- |
+| 下落幅度 and 峰值速度 | Downward displacement and peak descent speed in a trailing 1.8 s window, normalized by estimated upright height. Strong descent requires at least 0.36 heights and 0.80 heights/s. |
+| 躯干倾角 | Tilt from vertical. The fast path requires over 50 degrees and a collapsed pose. |
+| 观察 | Time since the current low, rapid-descent candidate began. Fast and normal paths require at least 0.70 and 1.80 seconds respectively. |
+| 关节移动 | Mean joint displacement per second over up to 0.5 s. Normal confirmation requires at most 0.18 heights/s. |
+| 快速稳定 | The fast path also needs at least three qualifying low centers spanning 180 ms within 0.40 s, each within 0.10 heights of the latest center. Loss of qualifying evidence resets the span. |
+| 时序分 | An uncalibrated diagnostic score. A pose review also requires tilt, motion and repeated evidence. Other reviews can fire independently. |
 
 | Display | Interpretation |
 | --- | --- |
@@ -23,7 +74,7 @@ the source. The frame number in the window is one-based.
 The event list groups reviews no more than 1.2 seconds apart. CSV export records
 every analyzed frame, including zero-based source index, timestamp in milliseconds,
 track count, rule state, rule event, diagnostic source, raw model score and input
-options. The score is uncalibrated. A low or zero score can coincide with a motion
+options, confirmation route, event track and the live measurements. A low or zero score can coincide with a motion
 review after pose loss.
 
 - **POSE** uses the temporal pose model with local motion checks.
@@ -41,7 +92,8 @@ review after pose loss.
 MP4, MOV and M4V clips up to ten minutes are supported when decodable by the
 local video backend. Try H.264 MP4 if a recording fails to open. Audio is ignored.
 Long clips may require about 2.1 GB of local temporary space. Opening another
-clip or closing the window releases the cache. Exported files persist.
+clip or closing the window releases the temporary frame buffer. Exported files
+and prepared library files persist.
 
 Auto mode uses the right color half only for 640 by 240 previews named like
 `fall-03-cam0.mp4` or `adl-33-cam0.mp4`. Choose **仅右半幅** after renaming a
@@ -99,8 +151,24 @@ following commands. The older `run2/shadow.json` layout is also recognized.
 ```
 
 Use `--device cpu` for extraction or playback when GPU acceleration is unavailable.
-The examples menu appears only for available local recordings. For the desktop
-launcher on macOS, choose a new application name on each build.
+The library appears when local recordings are available. Place the original
+URFD camera 0 MP4 and time CSV files in `$work/clips` and the second dataset in
+`$work/external/Actor 1/Fall`, `$work/external/Actor 1/ADL` and similarly for
+actors 2 through 4. Either dataset can be used alone. Prepare thumbnails,
+measured poses and result badges with the same environment as the viewer.
+
+```sh
+"$py" -B firmware/k230/prepare_library.py --home "$work"
+```
+
+Rerun after changes. Use `--rebuild` to recompute all poses. Playback verifies
+the cached data, model and recording hashes, any sync CSV and the frame clock.
+It decodes the original pixels and runs a fresh detector each time. Neither
+the dataset label nor the result badge enters the decision. **重新分析** skips
+the pose cache. An imported file always gets fresh pose inference. The viewer
+does not add personal imports to the library.
+
+For the desktop launcher on macOS, choose a new application name on each build.
 
 ```sh
 mkdir -p "$HOME/Applications"
