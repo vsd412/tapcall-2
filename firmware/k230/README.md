@@ -19,11 +19,21 @@ the full view loses a person. Its reports show search windows, recovered
 keypoints and regressions. Temporary camera builds can also measure frame
 rates with UART disabled. Use a native input for this test.
 
-For live camera diagnostics, follow the [temporary build instructions](HANDOFF.md)
-to generate `k230_landing_test.py` with local weights and `--landing`.
-Run it in the IDE and check for **UART OFF**. It shows the original rule and
-the optional landing check, then exits after five minutes. Keep it off the
-boot path. Imported desktop comparison scripts stay on the workstation.
+## Camera demo
+
+Use **one** of the following ways to run the on-demand crop test.
+
+- On the prepared demo module, open `/sdcard/tapcall_focus_demo.py` in the
+  device file browser and run it in the IDE. A power cycle leaves the demo
+  on the card. It requires a manual start.
+- On another device, follow the [build instructions](FOCUS.md#复现步骤)
+  to generate `k230_focus_test.py` with local weights and run it from the IDE.
+
+Check for **UART OFF** on the display. Yellow outlines mark a local search.
+Green outlines mean the detector accepted the local pose. **TEST FALL** is
+a local indication only. The three-minute run stops automatically. Use the
+IDE stop button to end it early. Do not change `boot.py` or `main.py`.
+The regular camera entry point below can send alerts.
 
 ## Run on the camera
 
@@ -40,6 +50,11 @@ python3 firmware/k230/sim_test.py --html /tmp/sim_report.html
 open /tmp/sim_report.html
 python3 firmware/k230/build_standalone.py
 ```
+
+The [animated example](vision-motion.gif) compares two deterministic simulator
+traces. To reproduce it, install `rsvg-convert` and FFmpeg and run
+`python3 -B firmware/k230/build_motion_demo.py /tmp/vision-motion.gif`
+with a new output path. The graphic contains no camera or dataset footage.
 
 The simulator exits with a failure status for a missed or unexpected event. Select a scenario and track, pause, or scrub the timeline to compare posture and descent speed. The default report path is beside the simulator. Rebuild the single-file IDE script after editing the runtime or detector.
 

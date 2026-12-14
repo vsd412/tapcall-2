@@ -1,14 +1,19 @@
 # TapCall 视觉检测交接
 
-本分支 `experimental/k230-cross-scene` 最新结果见[局部补查实验](FOCUS.md)。
+视觉检测的最新结果见[局部补查实验](FOCUS.md)。
 按需补查后，桌面实验版在两组分别检出 80/97 和 16/50，各误报一段。
 设备 166 帧回放中找回 30 帧，四个摔倒窗口仍漏掉两个。保留现有演示版和正式告警。
 优先复核补查后丢失的四段检出和板端 FallRightS9。现场测速目前仅覆盖空场景和强制双推理。
 
+演示机只保留 `~/Applications/TapCall 摔倒检测.app`。桌面预览版仍使用原规则和落地复核。
+查看按需补查的结果请打开仓库同级的 `k230-eval/generalization/focus/native-external.html`。
+演示模块手动运行 `/sdcard/tapcall_focus_demo.py`，显示 UART OFF，三分钟后自动退出。
+演示结束后再安排新网络设计与云端训练，当前保留 64 → 12 → 1 时序模型。
+
 上一轮[相对姿态实验](CROSS_SCENE.md)可通过播放器的“检测脚本”单独加载。
 局部补查需要原片像素，请用独立报告或临时相机脚本验证。
 
-从 `main` 接手，对应桌面预览版 `review-mac-v1.0.0-beta.2`，应用构建号 7。
+从 `main` 接手，当前桌面预览版为 `review-mac-v1.0.0-beta.2`，应用构建号 7。
 先看[落地复核实验与复现步骤](LANDING.md)。本机安装的落地复核版已接入实验算法，
 正式告警和早期发布的预览版仍走原规则。
 本阶段用于离线演示和验证。桌面回放工具不会向手机或底座发警报。
@@ -97,5 +102,5 @@ mkdir -p ../k230-eval
 ## 新对话可用的开场白
 
 > 继续开发 TapCall 的视觉摔倒检测。先读 firmware/k230/HANDOFF.md 和
-> firmware/k230/FOCUS.md。在 experimental/k230-cross-scene 继续验证按需补查。
+> firmware/k230/FOCUS.md。从 main 新开一个实验分支。演示结束后再设计和训练新的时序网络。
 > 保留原有开发规范，临时测试关闭 UART，不写板端启动脚本。用简体中文沟通。

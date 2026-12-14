@@ -203,6 +203,10 @@ the app directly. Switching chat accounts leaves this local installation intact.
 If upgrading from beta.1 with a populated library, rebuild the index with
 `prepare_library.py` as described below.
 
+Once setup finishes, move the single app into `~/Applications`. Remove duplicate
+extracted launchers after checking that the installed one opens your library.
+Keep the setup files or the original zip for reinstalling.
+
 For a new macOS user, install native Python 3.13 and review the setup script
 before running it. It installs the pinned packages in a dedicated environment,
 fetches the [pose checkpoint](https://github.com/ultralytics/assets/releases/tag/v8.4.0)
@@ -258,7 +262,11 @@ the dataset label nor the result badge enters the decision. **重新分析** ski
 the pose cache. An imported file always gets fresh pose inference. The viewer
 does not add personal imports to the library.
 
-For the desktop launcher on macOS, choose a new application name on each build.
+Keep one launcher in `~/Applications` so desktop search opens the tested build.
+The command below is for a first installation. For an upgrade, build and check
+the app in a temporary directory ending in `.noindex`, then quit the old app
+and replace that single launcher. Keep the data folder intact. Store previous
+builds as compressed archives, since unpacked copies can appear in search.
 
 ```sh
 mkdir -p "$HOME/Applications"

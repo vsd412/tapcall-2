@@ -1,34 +1,87 @@
 # TapCall
 
-**TapCall** is a senior-friendly Android calling app designed for one-tap WhatsApp video calls, with optional Bluetooth support for a dedicated **ESP32-S3 Call Stand** hardware board.
+**TapCall** gives older adults one-tap video calling on an Android phone. An optional Bluetooth Call Stand adds physical buttons and an edge AI camera for experimental fall detection.
 
-> **Interactive Showcase & Team Handoff Hub:** Open [docs/index.html](docs/index.html) (or enable GitHub Pages on `main` → `/docs` to view live at `https://vsd412.github.io/tapcall-2/`) for interactive UI previews, links to experimental feature branches, and the ESP32-S3 hardware test checklist.
+> Open the [showcase and handoff guide](docs/index.html) for UI previews, experimental branches and the Call Stand hardware checklist.
 >
-> **Latest Android Installer:** Download [TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
+> Download the [Android preview installer](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
 
 Contacts, photos and SOS history stay on the phone.
 
 ## Local video demo
 
-[Download the desktop preview for macOS arm64](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2).
-The archive includes the app and setup script. A fresh setup needs Python 3.13
-and internet access to install dependencies and retrieve the pose model.
-Recordings and the optional temporal weights stay on the workstation.
+[Download the Mac preview (arm64)](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2) · [Set up the viewer](firmware/k230/VIDEO_REVIEW.md#set-up-another-workstation) · [Run the camera demo](firmware/k230/README.md#camera-demo)
 
-[Open the video review guide](firmware/k230/VIDEO_REVIEW.md) to test a local MP4
-without filming a screen. Loop selected falls and daily activities, build a
-[custom rotation](firmware/k230/VIDEO_REVIEW.md#custom-rotation) in list order
-or shuffle mode, or inspect individual events in the [offline demo library](firmware/k230/VIDEO_REVIEW.md#demo-library).
-The gallery reports results across all indexed clips, including false alerts and misses.
-Use **检测脚本** to [compare a local Python detector](firmware/k230/VIDEO_REVIEW.md#compare-a-python-script)
-with the built-in results on the same poses. The [landing review](firmware/k230/LANDING.md)
-confirmed 71 of 97 staged falls and flagged 1 of 123 daily clips on the development Mac.
-This optional review runs in the viewer and in a temporary camera test with UART disabled.
-The normal camera alert path still uses the original rules.
-The viewer exports a frame log and creates short, alert-free replays for the edge AI camera.
-[Measurements and next experiments](firmware/k230/VIDEO_REVIEW.md#measured-behavior)
-separate diagnostic markers from rule events. See the
-[developer handoff](firmware/k230/HANDOFF.md) to resume the experiment.
+Drag a local MP4 into **TapCall 摔倒检测**. With the demonstration library installed,
+choose **开始演示** for a loop of falls and everyday activities or **自选轮播**
+to [choose the clips and order](firmware/k230/VIDEO_REVIEW.md#custom-rotation).
+In **演示片库**, open fall 03 and jump to 6.391 seconds to inspect the landing
+check. Compare it with daily activity 33, which has no marker. Playback stays local.
+
+![Synthetic pose replay showing a rapid side fall confirmed at 2.07 seconds and a slow lie-down without a fall event](firmware/k230/vision-motion.gif)
+
+Both poses end up horizontal. The [rule simulator](firmware/k230/sim_test.py)
+checks how the person got there. The fast descent becomes a candidate at
+1.33 seconds and is confirmed after a sustained low posture at 2.07 seconds.
+The slow movement never triggers a fall. This illustration uses synthetic joints
+and exercises the rules directly. [Replay all 13 scenarios](firmware/k230/README.md#run-on-the-mac).
+
+### What runs on the vision module
+
+```mermaid
+flowchart TD
+    A["640 × 480 camera frame"] --> B["320 × 320 pose CNN"]
+    B --> C["17 joints per person · confidence and position"]
+    C --> D["Track the person over time"]
+    C -. "Lost track in the demo" .-> R["Try one native 320 × 320 crop"]
+    R -. "Same CNN, restore frame coordinates" .-> D
+    D --> E["Rules · descent, posture and stillness"]
+    E --> F["Normal firmware · Call Stand alert"]
+    D --> G["Demo · 8 time bins × 8 features"]
+    G --> H["64 inputs → 12 ReLU units → 1 sigmoid score"]
+    A --> I["32 × 24 motion grid"]
+    H --> J["Motion and landing review"]
+    I --> J
+    D --> J
+    D --> K["Relative posture review"]
+    I --> K
+    E --> L["Demo display · UART off"]
+    J --> L
+    K --> L
+    classDef model fill:#183653,stroke:#537fa9,color:#ffffff
+    classDef review fill:#dbf5ed,stroke:#12816a,color:#08483a
+    classDef output fill:#fff2d5,stroke:#ac6d11,color:#5b390e
+    class B,G,H model
+    class R,J,K,L review
+    class F output
+```
+
+The [pose network](firmware/k230/k230_fall_stand.py) runs on the camera accelerator.
+When full-frame tracking fails, the [demo](firmware/k230/pose_focus.py) can look
+again near the last person or recent motion. The [temporal network](firmware/k230/temporal_pose.py)
+uses eight 150 ms intervals covering 1.2 seconds. Its score is a diagnostic cue.
+Only the [original rules](firmware/k230/fall_logic.py) can send an alert in normal firmware.
+The camera demo disables that connection. Phone motion detection uses a separate model.
+
+### Results on staged recordings
+
+| Desktop configuration | Falls detected | Daily clips flagged |
+| --- | ---: | ---: |
+| [Installed preview with local review weights](firmware/k230/LANDING.md) · original collection | 71 / 97 | 1 / 123 |
+| [Relative posture and on-demand crop](firmware/k230/FOCUS.md) · original collection | 80 / 97 | 1 / 123 |
+| Same crop experiment · high-angle collection | 16 / 50 | 1 / 50 |
+
+The collections were used during development. The viewer download omits recordings
+and temporal weights. The crop experiment needs the original pixels and runs
+separately from the preview. The [device replay](firmware/k230/FOCUS.md#设备复测)
+recovered 30 tracked frames across six selected windows. Two of four falls were
+still missed. These results cannot establish reliability in a home.
+
+**After the demonstration**, freeze this baseline and reserve unseen people and rooms.
+Compare a new temporal model with the current rules, including missed falls,
+false alerts per hour, confirmation delay and on-device speed.
+See the [evaluation notes](firmware/k230/VIDEO_REVIEW.md#next-experiments) and
+[handoff](firmware/k230/HANDOFF.md).
 
 ## Family messaging demo and remote rollout
 
@@ -105,7 +158,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
   - Carried-mode fall detection continues running in the background and with the screen locked or off, firing the alarm notification/countdown when a fall is detected. However, **Android lock-screen security blocks automatically placing a third-party video call (such as WhatsApp) while the device is locked / on a black screen** — the phone must be unlocked for the video call to go through.
 - **Fall detection is experimental (not clinically validated):** The carried `v2` neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
 - **Standby battery & OEM background restrictions (Carried fall detection):** On phones whose accelerometer is `non-wakeUp`, TapCall holds a scoped `PARTIAL_WAKE_LOCK` while fall monitoring is armed so 50 Hz sampling does not drop during sleep. Aggressive OEM battery savers may still restrict background monitoring unless battery optimization exemption and background autostart are enabled.
-- **Call Stand Vision (K230 edge AI camera) is an experimental prototype with field-of-view limits:** The two-stage K230 pose-based fall detector (`yolov8n-pose.kmodel` + temporal state machine in `firmware/k230/`) bridged over UART1 → ESP32-S3 BLE → TapCall has been verified end-to-end alongside dual independent switches (**Phone carried detection** and **Call Stand vision detection**). Known limitations remain: if part or all of the body falls outside the camera's field of view or behind furniture, detection is unreliable or unavailable; physical Call Stand button/knob/PIR wiring and standalone K230 `main.py` packaging also remain to be finalized. *(Note: the K230 module boots exclusively from a healthy, writable 16 GB or 32 GB Class 10 TF card; 64 GB SDXC cards may fail K230 SDIO initialization.)*
+- **Call Stand vision is experimental.** The normal edge AI camera sends rule events to the Call Stand microcontroller, which relays them to the phone over Bluetooth. Furniture, an incomplete view of the person and steep camera angles can hide falls. Use the [UART-disabled demo](firmware/k230/FOCUS.md) for rehearsals. The test script leaves the camera startup files unchanged. Standalone startup packaging is still pending. The prototype uses a writable 16 GB or 32 GB Class 10 card. Some 64 GB cards failed to initialize in earlier tests.
 - **Voice Assistant speech recognition & TTS voice quality depend on Android's system speech engines:** TapCall uses Android's built-in speech recognizer and offline system TTS to stay lightweight and avoid extra RAM usage on entry-level phones. As a result, speech-to-text accuracy varies by language pack/device service and built-in TTS voices sound synthetic compared to neural cloud/local voices. External LLM chat requires a user-provided API key or private LAN server; spoken text sent to an external endpoint is handled directly by that provider, not by the TapCall team.
 
 ---
