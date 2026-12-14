@@ -26,10 +26,10 @@ internal class Impacts {
 internal class LiveDetector {
     data class Frame(val number: Long, val axes: DoubleArray, val reading: FallClassifier.Reading?,
                      val rule: Double?, val gate: Boolean, val reason: Int, val trigger: Trigger?) {
-        fun wire(tone: Boolean, help: Boolean, threshold: Double): String {
+        fun wire(tone: Boolean, silent: Boolean, sync: Int, threshold: Double): String {
             val values = if (reading == null) "null,null,null,null"
                 else "${reading.score},$rule,$gate,${reading.features.contentToString()}"
-            return "[$number,$tone,$help,$threshold,$reason,${trigger?.wire()},[${axes[0]},${axes[1]},${axes[2]},$values]]"
+            return "[$number,$tone,$silent,$sync,$threshold,$reason,${trigger?.wire()},[${axes[0]},${axes[1]},${axes[2]},$values]]"
         }
     }
 

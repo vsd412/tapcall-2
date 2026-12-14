@@ -226,6 +226,14 @@ $("close").onclick = () => {
 $("overlay").onclick = e => { if (e.target === $("overlay")) $("close").click(); };
 document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!$("confirmOff").hidden) {
+    if (e.key==="Escape") $("keepSilent").click();
+    if (e.key==="Tab") {
+      e.preventDefault();
+      ($("keepSilent")===document.activeElement ? $("disableSilent") : $("keepSilent")).focus();
+    }
+    return;
+  }
   if (!$("overlay").hidden) {
     if (e.key === "Escape") $("close").click();
     if (e.key === "Tab") { e.preventDefault(); $("close").focus(); }

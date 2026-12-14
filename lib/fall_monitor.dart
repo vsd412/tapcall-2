@@ -64,7 +64,50 @@ extension FallPreferences on SharedPreferences {
 }
 
 class FallMonitor extends ChangeNotifier {
-  FallMonitor(this.prefs, this.alert);
+  FallMonitor(this.prefs, this.alert) {
+    if (kDebugMode &&
+        !kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      unawaited(_watchDesktop());
+    }
+  }
+
+  static const _usb = MethodChannel('tapcall/usbShadow');
+  int _syncGeneration = 0;
+  bool _watching = false;
+  Future<void> _watchDesktop() async {
+    _watching = true;
+    _usb.setMethodCallHandler((call) async {
+      if (call.method == 'changed') await _syncShadow(call.arguments as bool?);
+    });
+    try {
+      final current = await _usb.invokeMethod<bool>('read');
+      if (current != null && _syncGeneration == 0) await _syncShadow(current);
+    } on MissingPluginException {
+      // Hosts without the optional demo bridge retain the local preference.
+    } on PlatformException {
+      return;
+    }
+  }
+
+  bool? _desktopShadow;
+  bool get desktopControlled => _desktopShadow != null;
+
+  Future<void> _syncShadow(bool? value) async {
+    if (_closed) return;
+    final revision = ++_syncGeneration;
+    if (value is bool) {
+      _desktopShadow = value;
+      notifyListeners();
+    }
+    // Native writes the existing preference even when Flutter is backgrounded.
+    // Retain the most recent setting when the USB owner releases the control.
+    await prefs.reload();
+    if (_closed || revision != _syncGeneration) return;
+    if (value == null) _desktopShadow = null;
+    notifyListeners();
+  }
+
   final SharedPreferences prefs;
   final void Function(FallReading, bool) alert;
   final classifier = FallNeuralClassifier();
@@ -98,7 +141,8 @@ class FallMonitor extends ChangeNotifier {
       ? prefs.getInt('fall.seconds')!
       : 30;
   static const device = MethodChannel('tapcall/device');
-  bool get shadowMode => prefs.getBool('fall.shadow') ?? false;
+  bool get shadowMode =>
+      _desktopShadow ?? prefs.getBool('fall.shadow') ?? false;
   String? eventId;
   Duration? remaining;
   bool polling = false;
@@ -351,6 +395,7 @@ class FallMonitor extends ChangeNotifier {
   void dispose() {
     standConnected = false;
     _closed = true;
+    if (_watching) _usb.setMethodCallHandler(null);
     _generation++;
     _source?.cancel();
     super.dispose();

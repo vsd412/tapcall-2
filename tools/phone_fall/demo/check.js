@@ -71,11 +71,11 @@ assert(warm && blocked && evaluated);
 console.log({warm,blocked,evaluated,largestError});
 
 // Exercise the live protocol using the public and synthetic replays only.
-const first=[1,false,false,.8,-1,null,[0,0,1,null,null,null,null]];
+const first=[1,false,false,1,.8,-1,null,[0,0,1,null,null,null,null]];
 const malformed=new LiveBuffer(orientation);
 for (const bad of [null,[],[1,true,.8,0,0],[2,...first.slice(1)],
-    [1,true,false,.8,-1,null,[0,0,NaN,null,null,null,null]],
-    [1,false,false,.8,0,[1,.9,2,80],first[6]]])
+    [1,true,false,1,.8,-1,null,[0,0,NaN,null,null,null,null]],
+    [1,false,false,1,.8,0,[1,.9,2,80],first[7]]])
   assert.equal(malformed.push(bad),false);
 let liveFrames=0,events=0,vetoes=0;
 for (const {frames} of clips) {
@@ -91,16 +91,17 @@ for (const {frames} of clips) {
       events++;
     }
     if (reason>0) {
-      assert(!stream.push([i+1,false,false,.8,reason,[1,f[3],f[6][1],f[6][4]],f.slice(0,7)]));
+      assert(!stream.push([i+1,false,false,1,.8,reason,[1,f[3],f[6][1],f[6][4]],f.slice(0,7)]));
       vetoes++;
     }
     previous=hit;
-    const packet=[i+1,i%2===0,i%3===0,.8,reason,update,f.slice(0,7)];
+    const packet=[i+1,i%2===0,i%3===0,i%5,.8,reason,update,f.slice(0,7)];
     assert(stream.push(packet));
     assert.equal(stream.frames.length,Math.min(i+1,300));
     assert.deepEqual(stream.last,event);
     assert.equal(stream.tone,packet[1]);
-    assert.equal(stream.help,packet[2]);
+    assert.equal(stream.silent,packet[2]);
+    assert.equal(stream.sync,packet[3]);
     assert.equal(stream.reason,reason);
     assert(!stream.pose.includes("NaN"));
     liveFrames++;
@@ -113,3 +114,52 @@ for (const {frames} of clips) {
 assert(events>0 && vetoes>0);
 assert.equal(new LiveBuffer(orientation).last,null);
 console.log({liveFrames,events,vetoes});
+// Simulate the web view without a device, including delayed phone ACKs.
+const controls = {}, sent = [];
+const element = id => controls[id] ??= {
+  focus(){}, querySelector(){ return {}; }, setAttribute(){}, classList:{toggle(){}}, style:{}
+};
+const mock = {
+  native:{postMessage:v=>sent.push(v)}, window:{}, $:element, orientation,
+  document:{body:{classList:{add(){},remove(){}}},documentElement:{style:{setProperty(){}}}},
+  t:x=>x, time:()=>"", wave:()=>()=>{}, inspecting:()=>true, network:{display(){}},
+  requestAnimationFrame:()=>1, step(){}, view(){}, showTitle(){}, compare(){}, resize(){},
+  playLabel(){}, clearTimeout(){}, setTimeout(){}, cancelAnimationFrame(){}
+};
+require("node:vm").runInNewContext(readFileSync(__dirname+"/live.js","utf8"),mock);
+mock.setupUSB();
+const handshake = () => {
+  controls.usb.onclick();
+  mock.receiveMotion([["motion-v3","Test",2]]);
+  return sent.at(-1);
+};
+function ack(n,silent,status=1) {
+  mock.receiveMotion([[n,false,silent,status,.8,-1,null,first[7]]]);
+  mock.paintLive();
+  return controls.syncState.textContent;
+}
+assert.equal(handshake(),"S");
+assert.equal(ack(1,false),"sync0");
+assert.equal(controls.silent.checked,true);
+assert.equal(ack(2,true),"sync1");
+controls.silent.checked=false;
+controls.silent.onchange();
+assert.equal(controls.confirmOff.hidden,false);
+controls.keepSilent.onclick();
+assert.equal(controls.silent.checked,true);
+assert(!sent.includes("s"));
+controls.silent.checked=false;
+controls.silent.onchange();
+controls.disableSilent.onclick();
+assert.equal(sent.at(-1),"s");
+assert.equal(ack(3,true),"sync0");
+assert.equal(controls.silent.checked,false);
+assert.equal(ack(4,false),"syncOff");
+controls.disconnect.onclick();
+assert.equal(handshake(),"s");
+assert.equal(ack(1,true),"sync0");
+controls.silent.checked=true;
+controls.silent.onchange();
+assert.equal(sent.at(-1),"S");
+[2,3,4,1].forEach((status,i)=>assert.equal(ack(i+2,true,status),"sync"+status));
+console.log("Mac priority, confirmation, reconnect and phone ACKs passed");

@@ -2,14 +2,10 @@ package org.motionstudy.live
 
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.*
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -21,8 +17,8 @@ class LiveActivity : Activity() {
     private lateinit var detail: TextView
     private lateinit var info: TextView
     private lateinit var tone: Switch
-    private lateinit var help: Switch
-    private lateinit var options: LinearLayout
+    private lateinit var silent: Switch
+    private lateinit var sync: TextView
     private var autoHide = false
     private var painting = false
     private val mint = 0xff56e8c5.toInt()
@@ -57,14 +53,14 @@ class LiveActivity : Activity() {
                 setPadding(0, dp(4), 0, dp(4))
                 container.addView(this, -1, -2)
             }
-        fun button(title: Int, bright: Boolean, parent: LinearLayout = stack, action: () -> Unit) = Button(this).apply {
+        fun button(title: Int, bright: Boolean, action: () -> Unit) = Button(this).apply {
             setText(title)
             isAllCaps = false
             textSize = 18f
             setTextColor(if (bright) ink else light)
             background = panel(if (bright) mint else 0xff233649.toInt())
             setOnClickListener { action() }
-            parent.addView(this, LinearLayout.LayoutParams(-1,dp(52)).apply { topMargin=dp(9) })
+            stack.addView(this, LinearLayout.LayoutParams(-1,dp(52)).apply { topMargin=dp(9) })
         }
         status = label(16, mint, bold=true)
         label(28, light, bold=true).setText(R.string.head)
@@ -81,52 +77,25 @@ class LiveActivity : Activity() {
         reading = label(20,light,card,true)
         detail = label(16,soft,card)
         info = label(16,soft,card)
-        fun toggle(title: Int, on: Char, off: Char) = Switch(this).apply {
+        fun toggle(title: Int) = Switch(this).apply {
             setText(title)
             setTextColor(light)
             textSize = 18f
-            setOnCheckedChangeListener { _, checked ->
-                if (!painting) {
-                    LiveService.current?.control(if (checked) on else off)
-                    if (checked && on == 'A' && Build.VERSION.SDK_INT >= 33 &&
-                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                            != PackageManager.PERMISSION_GRANTED)
-                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1)
-                }
-            }
-            stack.addView(this, -1, dp(50))
+            stack.addView(this,-1,dp(50))
         }
-        tone = toggle(R.string.tone,'T','t')
-        help = toggle(R.string.help,'A','a')
-        label(14,soft).setText(R.string.manual)
-        options = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        stack.addView(options,-1,-2)
-        button(R.string.dial,false,options) { offer(Intent(Intent.ACTION_DIAL,Uri.parse("tel:"))) }
-        button(R.string.sms,false,options) {
-            offer(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"))
-                .putExtra("sms_body",getString(R.string.message)))
+        tone = toggle(R.string.tone)
+        tone.setOnCheckedChangeListener { _, checked ->
+            if (!painting) LiveService.current?.control(if (checked) 'T' else 't')
         }
-        button(R.string.sos,false,options) {
-            val share = Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT,getString(R.string.message))
-            offer(Intent.createChooser(share,getString(R.string.sos)))
-        }
+        silent = toggle(R.string.silent)
+        silent.isEnabled = false
+        sync = label(15,soft)
         button(R.string.back,true) { moveTaskToBack(true) }
         button(R.string.stop,false) {
             stopService(Intent(this,LiveService::class.java))
             finish()
         }
         setContentView(scroll)
-    }
-
-    // The socket has no command for placing a call or sending a message.
-    private fun offer(intent: Intent) {
-        val service = LiveService.current ?: return
-        if (!service.connected || !service.help || service.last == null) return
-        try { startActivity(intent) }
-        catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(this,R.string.unavailable,Toast.LENGTH_LONG).show()
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -160,11 +129,16 @@ class LiveActivity : Activity() {
         val readingNow = f?.reading
         painting = true
         tone.isEnabled = service != null
-        help.isEnabled = service != null
         tone.isChecked = service?.tone == true
-        help.isChecked = service?.help == true
+        silent.isChecked = service?.shadow?.silent ?: true
         painting = false
-        options.visibility = if (help.isChecked && hit != null) View.VISIBLE else View.GONE
+        sync.setText(when (service?.shadow?.status) {
+            1 -> if (silent.isChecked) R.string.synced else R.string.armed
+            2 -> R.string.local_only
+            3 -> R.string.unavailable
+            4 -> R.string.pending
+            else -> R.string.syncing
+        })
         status.setText(if (service != null) R.string.connected else R.string.usb)
         val accepted = f?.reason == 0
         verdict.setTextColor(if (accepted) 0xffffb77c.toInt() else mint)

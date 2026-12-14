@@ -91,7 +91,7 @@ def compile_app(app, work, html):
     info = dict(CFBundleDisplayName=NAME, CFBundleName=NAME,
                 CFBundleIdentifier="org.motionreplay.imu.demo",
                 CFBundleExecutable=executable.name, CFBundlePackageType="APPL",
-                CFBundleShortVersionString="1.4", CFBundleVersion="5",
+                CFBundleShortVersionString="1.5", CFBundleVersion="6",
                 CFBundleIconFile="Replay.icns", LSMinimumSystemVersion="12.0",
                 NSHighResolutionCapable=True, NSPrincipalClass="NSApplication",
                 CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"])

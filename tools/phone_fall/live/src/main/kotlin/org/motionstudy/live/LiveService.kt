@@ -32,8 +32,7 @@ class LiveService : Service(), SensorEventListener {
     internal val threshold get() = engine.threshold
     internal var tone = false
         private set
-    internal var help = false
-        private set
+    internal val shadow = ShadowLink(this)
     internal var frame: LiveDetector.Frame? = null
         private set
     internal var last: Trigger? = null
@@ -48,7 +47,7 @@ class LiveService : Service(), SensorEventListener {
             .setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this,CHANNEL)
             .setContentTitle(getString(R.string.head))
-            .setContentText(getString(if (help && last != null) R.string.options else R.string.background))
+            .setContentText(getString(R.string.background))
             .setContentIntent(show).setSmallIcon(R.drawable.motion)
             .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,
@@ -92,7 +91,6 @@ class LiveService : Service(), SensorEventListener {
         engine = LiveDetector()
         clockOffset = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         tone = false
-        help = false
         last = null
         frame = null
         nextPaint = 0
@@ -106,6 +104,7 @@ class LiveService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         UsbStream.leave(this)
+        shadow.close()
         main.removeCallbacks(timeout)
         sensors.unregisterListener(this)
         client?.close()
@@ -131,10 +130,7 @@ class LiveService : Service(), SensorEventListener {
                 tone = code == 'T'
                 if (!tone) sound?.stopTone()
             }
-            'A', 'a' -> {
-                help = code == 'A'
-                notifications.notify(NOTICE, notification())
-            }
+            'S', 's' -> shadow.select(code == 'S')
         }
         observer?.invoke()
     }
@@ -145,14 +141,13 @@ class LiveService : Service(), SensorEventListener {
         val now = SystemClock.elapsedRealtime()
         engine.accept(e.timestamp,clockOffset + e.timestamp/1_000_000,e.values) { f ->
             frame = f
-            target.send(f.wire(tone,help,threshold))
+            target.send(f.wire(tone,shadow.silent,shadow.status,threshold))
             if (f.trigger != null && target.open) {
                 last = f.trigger
                 if (tone) runCatching {
                     if (sound == null) sound = ToneGenerator(AudioManager.STREAM_MUSIC,85)
                     sound?.startTone(ToneGenerator.TONE_PROP_ACK,400)
                 }
-                if (help) notifications.notify(NOTICE,notification())
             }
             if (f.trigger != null || f.number == 1L || now >= nextPaint) {
                 nextPaint = now + 100

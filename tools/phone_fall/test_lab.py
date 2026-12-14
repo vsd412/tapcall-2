@@ -39,7 +39,7 @@ class LabTests(unittest.TestCase):
         # Flag service changes that might require a corresponding replay update.
         self.assertEqual(
             ev.hashes()["FallMonitorService.kt"],
-            "c954b6770ef28d803e1655d98db93e000a0564523f1ac88b328efef774c588cd",
+            "7bb661cfe9edb68b15aa97324e45cfbc015d718d0a0f7a167a4daf3423c16c9b",
         )
         series = [
             (t * 10**6, t, 0, 0, z * G)

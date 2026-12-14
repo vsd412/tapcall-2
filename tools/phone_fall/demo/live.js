@@ -8,10 +8,11 @@ class LiveBuffer {
     this.last = null;
   }
   push(packet) {
-    if (!Array.isArray(packet) || packet.length!==7) return false;
-    const [number,tone,help,limit,reason,event,f] = packet;
+    if (!Array.isArray(packet) || packet.length!==8) return false;
+    const [number,tone,silent,sync,limit,reason,event,f] = packet;
     if (!Number.isSafeInteger(number) || number < 1 ||
-        typeof tone !== "boolean" || typeof help !== "boolean" ||
+        typeof tone !== "boolean" || typeof silent !== "boolean" ||
+        ![0,1,2,3,4].includes(sync) ||
         ![.65,.8,.9].includes(limit) || !Number.isInteger(reason) || reason< -1 || reason>5 ||
         !Array.isArray(f) || f.length !== 7 || !f.slice(0,3).every(Number.isFinite)) return false;
     if (number<150 ? f.slice(3).some(v=>v!==null) :
@@ -31,7 +32,7 @@ class LiveBuffer {
     this.frames.push(f);
     if (this.frames.length>300) this.frames.shift();
     this.pose=this.tilt(f);
-    Object.assign(this,{number,tone,help,limit,reason});
+    Object.assign(this,{number,tone,silent,sync,limit,reason});
     return true;
   }
 }
@@ -45,6 +46,8 @@ function stamp(ms) {
 
 if (typeof module !== "undefined") module.exports = {LiveBuffer,stamp};
 
+// Desktop choice survives USB reconnects. Every fresh app launch starts in silent test.
+let macSilent=true;
 let session=null, usbError="", watchdog, renderLive=0;
 
 function setupUSB() {
@@ -56,13 +59,28 @@ function setupUSB() {
   $("disconnect").onclick=() => leaveUSB();
   $("retry").onclick=connectUSB;
   $("dismiss").onclick=() => { usbError=""; $("usbBanner").hidden=true; };
-  for (const [id,on,off] of [["tone","T","t"],["help","A","a"]]) {
-    $(id).onchange=() => {
-      $(id).disabled=true;
-      native.postMessage($(id).checked ? on : off);
-    };
-  }
+  $("tone").onchange=() => native.postMessage($("tone").checked ? "T" : "t");
+  $("silent").onchange=() => {
+    if (!$("silent").checked) {
+      $("silent").checked=true;
+      $("confirmOff").hidden=false;
+      $("keepSilent").focus();
+      return;
+    }
+    setSilent(true);
+  };
+  $("keepSilent").onclick=() => { $("confirmOff").hidden=true; $("silent").focus(); };
+  $("disableSilent").onclick=() => {
+    $("confirmOff").hidden=true;
+    if (session?.buffer.number) setSilent(false);
+  };
   window.receiveMotion=receiveMotion;
+}
+
+function setSilent(value) {
+  macSilent=value;
+  $("silent").checked=value;
+  native.postMessage(value ? "S" : "s");
 }
 
 function usbLabels() {
@@ -100,7 +118,8 @@ function leaveUSB(error="") {
   session=null;
   usbError=error;
   document.body.classList.remove("stream");
-  $("tone").checked=$("help").checked=false;
+  $("tone").checked=false;
+  $("confirmOff").hidden=true;
   $("lastTime").textContent=$("lastStats").textContent="";
   usbLabels();
   compare();
@@ -114,7 +133,8 @@ function receiveMotion(batch) {
   const {buffer}=session;
   for (const packet of batch) {
     if (["noADB","noUSB","noApp","lostUSB"].includes(packet[0])) return leaveUSB(packet[0]);
-    if (packet[0]==="motion-v2") {
+    if (packet[0]==="motion-v3") {
+      setSilent(macSilent);
       session.model = packet[1].slice(0,40);
       continue;
     }
@@ -145,9 +165,13 @@ function paintLive() {
   document.documentElement.style.setProperty("--threshold",limit*100+"%");
   $("threshold").disabled=false;
   $("threshold").value=limit.toFixed(2);
-  for (const id of ["tone","help"]) {
-    $(id).checked=live[id];
-    $(id).disabled=false;
+  $("tone").checked=live.tone;
+  // A delayed packet may acknowledge an earlier setting. It must not flip the Mac control.
+  const state=live.silent===macSilent ? live.sync : 0;
+  const syncText=t(state===1 && !macSilent ? "syncOff" : "sync"+state);
+  if ($("syncState").textContent!==syncText) {
+    $("syncState").textContent=syncText;
+    $("syncState").classList.toggle("warning",state!==1 || !macSilent);
   }
   $("phone").style.transform=pose;
   $("time").textContent=time(number-1);
@@ -175,5 +199,5 @@ function paintLive() {
     $(key+"Alert").textContent=warm ? "" : t(hit ? (j===0 ? result : "yes") : "no");
     $(key+"Alert").classList.toggle("hit",hit);
   }
-  $("caption").textContent=t(live.help?"helpHint":"liveTip");
+  $("caption").textContent=state===1 && macSilent ? t("liveTip") : syncText;
 }

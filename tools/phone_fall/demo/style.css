@@ -238,3 +238,10 @@ body:not(.inspect) #network,.inspect .analysis{display:none}
  .usbToggle{padding:.45em;font-size:.9em}
  .stream #time{display:none}
 }
+#syncState{display:block;font-size:.75em;margin-top:.15em;color:var(--mint)}
+#syncState.warning{color:var(--amber)}
+#confirmOff{position:fixed;inset:0;background:#020712cf;display:grid;place-items:center;z-index:4}
+#confirmOff article{width:min(86vw,540px)}
+#confirmOff p{line-height:1.6;color:var(--quiet)}
+#disableSilent{color:var(--amber);margin-left:.5em}
+#keepSilent{background:var(--mint);color:var(--base)}

@@ -166,6 +166,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/usbShadow")
+            channel.setMethodCallHandler { call, reply ->
+                if (call.method == "read") reply.success(UsbShadow.forced) else reply.notImplemented()
+            }
+            UsbShadow.channel = channel
+            usbShadow = channel
+        }
         io.flutter.plugin.common.EventChannel(engine.dartExecutor.binaryMessenger, "tapcall/fall").setStreamHandler(fallSensors)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             when (call.method) {
@@ -530,7 +538,10 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private var usbShadow: MethodChannel? = null
     override fun onDestroy() {
+        if (UsbShadow.channel === usbShadow) UsbShadow.channel = null
+        usbShadow?.setMethodCallHandler(null)
         cancelLaunch()
         if (sosLocation.isInitialized()) sosLocation.value.close()
         locationReply?.success(false)

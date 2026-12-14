@@ -3,7 +3,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="com.tapcall.permission.DEMO_SHADOW" />
+    <uses-permission android:name="com.tapcall.two.permission.DEMO_SHADOW" />
+    <queries>
+        <package android:name="com.tapcall" />
+        <package android:name="com.tapcall.two" />
+    </queries>
     <application android:label="@string/title" android:allowBackup="false"
         android:icon="@drawable/motion" android:localeConfig="@xml/locales"
         android:theme="@android:style/Theme.Material.NoActionBar">

@@ -123,7 +123,7 @@
     <span id="lastStats"></span>
    </div>
    <label class="usbToggle" data-tip="toneHint"><input type="checkbox" role="switch" id="tone"><i></i><span data-t="tone"></span></label>
-   <label class="usbToggle" data-tip="helpHint"><input type="checkbox" role="switch" id="help"><i></i><span data-t="help"></span></label>
+   <label class="usbToggle" data-tip="silentHint"><input type="checkbox" role="switch" id="silent" checked><i></i><span><span data-t="silent"></span><small id="syncState" role="status"></small></span></label>
    <button id="disconnect" data-t="disconnect"></button>
   </footer>
  </section>
@@ -132,6 +132,14 @@
  <span id="usbHint"></span>
  <button id="retry" data-t="retry"></button>
  <button id="dismiss" data-tip="close"><svg><use href="#x"/></svg></button>
+</div>
+<div id="confirmOff" hidden>
+ <article role="alertdialog" aria-modal="true" aria-labelledby="offTitle" aria-describedby="offWarning">
+  <h2 data-t="offTitle" id="offTitle"></h2>
+  <p data-t="offWarning" id="offWarning"></p>
+  <button id="keepSilent" data-t="keepSilent"></button>
+  <button id="disableSilent" data-t="disableSilent"></button>
+ </article>
 </div>
 <div id="overlay" hidden>
  <article role="dialog" aria-modal="true" aria-labelledby="guideTitle">

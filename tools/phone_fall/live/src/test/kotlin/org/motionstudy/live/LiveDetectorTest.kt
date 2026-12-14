@@ -34,7 +34,7 @@ class LiveDetectorTest {
                 assertNull(f.reading)
                 assertNull(f.rule)
                 assertNull(f.trigger)
-                assertTrue(f.wire(false,false,.8).endsWith(",null,null,null,null]]"))
+                assertTrue(f.wire(false,true,1,.8).endsWith(",null,null,null,null]]"))
             } else {
                 val window = axes.subList(i-149, i+1)
                 val nn = FallClassifier.classify(window)
@@ -68,8 +68,8 @@ class LiveDetectorTest {
         movement(7000)
         assertEquals(1L,frames[300].number)
         assertEquals(9980L,frames.last().trigger!!.at)
-        assertTrue(frames.last().wire(false,false,engine.threshold)
-            .startsWith("[150,false,false,0.9,0,[9980,"))
+        assertTrue(frames.last().wire(false,true,1,engine.threshold)
+            .startsWith("[150,false,true,1,0.9,0,[9980,"))
     }
 
     @Test fun smoothFlipVetoPreservesTheNetworkScore() {

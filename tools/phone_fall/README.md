@@ -50,7 +50,7 @@ cd tools/phone_fall
 
 ## Mac 演示包 / Mac 示範套件 / Mac demo
 
-1.4 · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
+[Motion Replay 1.5](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay-Mac.zip) · [MP4](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay.mp4) · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
 
 默认展示 8 → 8 → 1 神经网络。点输入看定义，点隐藏节点看贡献。P 定位峰值帧，N 切换动作对比。安装了 Node.js 时，打包会逐窗核对演示与 Kotlin 的输出。
 
@@ -64,11 +64,37 @@ The 8 → 8 → 1 diagram opens by default. Select an input for its definition o
 
 Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open `Replay.html` for offline playback. Click Play and press F to loop eight clips full screen in about 68 seconds.
 
-安装 ADB 和配套的新版 `Motion-Live.apk`。选「USB 实时」后可使用其他手机应用。提示音和手动求助入口各自默认关闭。最近触发只保留在内存。正式版报警配置独立。
+安装 ADB 和配套的 `Motion-Live.apk`，选「USB 实时」。演示应用会退到后台。每次打开 Mac 应用时「静默测试」默认开启，「演示提示音」独立且默认关闭。首次连接和重连均以 Mac 为准。请确认显示「手机已同步」。断开后手机保留最后同步的值。关闭静默可能让已开启的跌倒监测发出真实求助。同步不会启动监测或取消已有警报。
 
-安裝 ADB 及配套的新版 `Motion-Live.apk`。點選「USB 即時」後可使用其他手機應用程式。提示音及手動求助入口各自預設關閉。最近觸發只保留於記憶體。正式版警報設定獨立。
+安裝 ADB 及配套的 `Motion-Live.apk`，選取「USB 即時」。示範程式會退到背景。每次開啟 Mac 應用程式時「靜默測試」預設開啟，「示範提示音」獨立且預設關閉。首次連線及重新連線均以 Mac 為準。請確認顯示「手機已同步」。中斷連線後手機保留最後同步的值。關閉靜默可能使已啟用的跌倒監測發出真實求救。同步不會啟用監測或取消已有警報。
 
-Install ADB and the matching Motion-Live.apk update. Select USB Live, then continue using other apps. Tone and manual outreach start off. The latest event stays in memory. Production alerts have independent settings.
+Install ADB and the matching `Motion-Live.apk`, then select **USB Live**. Motion Live moves to the background. Silent test starts on every Mac launch. Demo tone is independent and starts off. The Mac takes priority on connection and reconnection. Look for **Phone synced**. The phone retains the setting after disconnect. Turning silent test off may let an enabled monitor send a real SOS. Sync neither starts monitoring nor cancels pending alerts.
+
+### Pairing
+
+同步需使用同一签名的 TapCall 和 Motion Live 调试版。普通发布版没有同步接口。手机上只有 Motion Live 时仍可演示。若出现「仅演示应用」「未同步」或待处理警报，请先在手机上检查。下列命令从仓库根目录构建配套版本。
+
+同步需使用相同簽署金鑰的 TapCall 及 Motion Live 偵錯版。一般發行版沒有同步介面。手機上只有 Motion Live 時仍可示範。若出現「僅示範程式」「未同步」或待處理警報，請先在手機檢查。以下指令從儲存庫根目錄建置配套版本。
+
+For a standalone visualization, install just the companion from the kit. To sync the TapCall setting, use one compatible TapCall debug build and the companion signed with the same key. The release app has no sync service. **Demo only**, **Not synced** and pending-alert warnings require checking the phone. To build a matched pair on another Mac, run both builds under one account with Flutter, JDK 21 and the Android SDK from the root of this branch.
+
+```sh
+export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+flutter pub get
+flutter build apk --debug
+(cd tools/phone_fall/live && ../../../android/gradlew -q testDebugUnitTest assembleDebug)
+```
+
+Install the pair on a dedicated demo phone with USB debugging enabled. Use the locally built companion with your locally built TapCall. If an existing installation uses a different key, keep its data intact and use a separate demo phone.
+
+```sh
+adb -d install -r build/app/outputs/flutter-apk/app-debug.apk
+adb -d install -r tools/phone_fall/live/build/outputs/apk/debug/MotionLive-debug.apk
+```
+
+[TapCall sync service](../../android/app/src/debug/kotlin/com/tapcall/DemoShadowService.kt) · [Android companion](live/src/main/kotlin/org/motionstudy/live/ShadowLink.kt) · [Mac controls](demo/live.js)
+
+### USB 复测与打包 / USB 複測與打包 / Evaluation and packaging
 
 [USB 复测 / USB 複測 / USB evaluation](LIVE.md) · `python3 check_live.py`
 
@@ -87,6 +113,12 @@ cd tools/phone_fall
 只封裝六段實測模擬動作與兩段合成訊號。建置時以原始 Kotlin 分類器計算分數，並按三組閾值核對兩個演算法的首次觸發。分類器版本變動後須重新檢查片段及說明。
 
 The build embeds six recorded exercises and two synthetic signals. It computes scores with the original Kotlin classifier and checks first alerts for both models at all three thresholds. Review the clips and captions when the classifier changes.
+
+Optional · [Regenerate the README animation](demo/diagram.js) with Node.js, `rsvg-convert` and FFmpeg. Run from `tools/phone_fall` after packaging.
+
+```sh
+node demo/diagram.js "${PHONE_FALL_HOME:-../../../phone-fall-eval}/demo/Replay.html"
+```
 
 ## 导入 / 匯入 / Import
 

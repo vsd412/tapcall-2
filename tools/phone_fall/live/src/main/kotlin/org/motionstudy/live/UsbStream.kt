@@ -26,7 +26,7 @@ internal object UsbStream {
         listening = true
         thread(isDaemon = true, name = "Motion USB") {
             try {
-                val server = LocalServerSocket("org.motionstudy.live.v2")
+                val server = LocalServerSocket("org.motionstudy.live.v3")
                 try {
                     while (true) {
                         server.accept().use { socket ->
@@ -75,7 +75,7 @@ internal object UsbStream {
 
         fun write() {
             val out = socket.outputStream.bufferedWriter()
-            out.write("[\"motion-v2\",${JSONObject.quote(Build.MODEL)},${FallModelWeights.version}]\n")
+            out.write("[\"motion-v3\",${JSONObject.quote(Build.MODEL)},${FallModelWeights.version}]\n")
             out.flush()
             while (open) {
                 val line = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
@@ -96,7 +96,7 @@ internal object UsbStream {
                     val input = client.input()
                     while (client.open) {
                         val code = input.read()
-                        if (code < 0 || code.toChar() !in "LMHTtAa") break
+                        if (code < 0 || code.toChar() !in "LMHTtSs") break
                         main.post { if (client.open) screen.command(client, code.toChar()) }
                     }
                 } catch (_: IOException) { /* USB disconnected */ }

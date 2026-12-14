@@ -8,6 +8,35 @@
 
 Contacts, photos and SOS history stay on the phone.
 
+## Phone IMU demo · Motion Replay 1.5
+
+[Download the Mac kit](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay-Mac.zip) · [Download the 10-second video](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay.mp4) · [简体中文 / 繁體中文 / English](tools/phone_fall/demo/Guide.txt)
+
+**Why can picking up a phone look like a fall?** In these two pocket recordings, taking a call scores **0.9998**, higher than the staged forward fall at **0.9738**. Both exceed 0.80. The demo checks the motion around the impact and filters the pickup. A high score alone cannot tell you the probability someone fell.
+
+![A sliding window over a phone accelerometer trace feeds eight features into eight ReLU units and one score. Review C accepts the staged forward fall and filters the call.](tools/phone_fall/demo/network.gif)
+
+*Animated excerpts from [UMAFall v8](https://doi.org/10.6084/m9.figshare.4214283.v8) by E. Casilari and J. A. Santoyo-Ramón, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to g and resampled at 50 Hz. The [animation](tools/phone_fall/demo/diagram.js) slows the replay and holds each peak.*
+
+### Try it on a Mac
+
+1. **Offline tour**. Unzip the kit on macOS 12 or later. Open `Motion Replay.app` on Apple silicon or Intel. The build is locally signed without Apple notarization. If macOS blocks it, open `Replay.html` for the offline tour. Play the eight clips continuously or select 01 and 06 and press **P** for their peak scores. Click any input or hidden unit for details.
+2. **USB Live**. Install Android Platform Tools and the included `Motion-Live.apk` on an Android 8+ phone with an accelerometer. Follow the [USB guide](tools/phone_fall/demo/Guide.txt) and select **USB Live** in the Mac app. Guests can explore TapCall while Motion Live runs in the background. The Mac displays the latest accepted event and its timestamp. The demo keeps live samples in memory.
+3. **Silent test**. Every Mac launch starts with silent test on and demo tone off. With a [matching TapCall debug build](tools/phone_fall/README.md#pairing), the Mac sets the phone preference on connection, reconnection and every change. Wait for **Phone synced**. The phone keeps the setting after disconnect. **Demo only** or **Not synced** means you must check any phone monitor separately. Turning silent test off can allow an enabled monitor to send a real SOS. Sync does not start monitoring or cancel an existing alert.
+
+### How the phone decides
+
+At 50 Hz, the first window uses **samples 1–150**. After 20 ms it uses **2–151**. Each window yields eight features. When the initial movement check passes, v2 standardizes the features, applies **8 ReLU units → 1 sigmoid score**, then the demo reviews candidates at or above the threshold for low gravity, rebounds, handling and turns. Both USB Live and replay use [review C](tools/phone_fall/PHASE.md). TapCall’s own carried monitor retains its original v2 classifier and alert logic.
+
+| Public recordings at 0.80 | Raw v2 | Demo with review C |
+| --- | ---: | ---: |
+| UMAFall daily activities with a false alarm | 38 / 538 | 16 / 538 |
+| IPqM daily activities with a false alarm | 13 / 496 | 1 / 496 |
+| UMAFall staged falls detected | 203 / 208 | 203 / 208 |
+| IPqM staged falls detected | 329 / 339 | 329 / 339 |
+
+Each recording counts once. Review delayed 11 detections by up to 1.32 seconds. UMAFall overlaps training and some recordings informed the checks. These results describe the [public-data replay](tools/phone_fall/LIVE.md). Performance during natural falls remains unknown.
+
 ## Local video demo
 
 [Download the Mac preview (arm64)](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2) · [Set up the viewer](firmware/k230/VIDEO_REVIEW.md#set-up-another-workstation) · [Run the camera demo](firmware/k230/README.md#camera-demo)
@@ -290,6 +319,7 @@ The original [morning briefing experiment](https://github.com/vsd412/tapcall-2/t
 
 | Branch | Feature | Guide |
 | --- | --- | --- |
+| [`experimental/phone-fall-detection-v3`](https://github.com/vsd412/tapcall-2/tree/experimental/phone-fall-detection-v3) | Motion Replay, USB Live and phone IMU evaluation | [Guide](tools/phone_fall/README.md) |
 | [`experimental/smartwatch-companion`](https://github.com/vsd412/tapcall-2/tree/experimental/smartwatch-companion) | Universal smartwatch notification actions (check-in, ring phone, opt-in SOS) | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/smartwatch-companion/EXPERIMENTAL_SMARTWATCH.md) |
 | [`experimental/caregiver-web-dashboard`](https://github.com/vsd412/tapcall-2/tree/experimental/caregiver-web-dashboard) | Built-in LAN Caregiver Web Dashboard with 6-digit PIN | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/caregiver-web-dashboard/EXPERIMENTAL_WEB_DASHBOARD.md) |
 | [`experimental/photo-memory-frame`](https://github.com/vsd412/tapcall-2/tree/experimental/photo-memory-frame) | Standby family photo frame + giant clock & weather | [Guide](https://github.com/vsd412/tapcall-2/blob/experimental/photo-memory-frame/EXPERIMENTAL_PHOTO_FRAME.md) |

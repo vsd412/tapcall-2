@@ -15,6 +15,42 @@ import 'board_test.dart' show FakeBoard, RecordingCalls;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('USB shadow follows the Mac, then releases the local control', () async {
+    const channel = MethodChannel('tapcall/usbShadow');
+    final bus =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    bus.setMockMethodCallHandler(channel, (call) async => true);
+    addTearDown(() => bus.setMockMethodCallHandler(channel, null));
+    SharedPreferences.setMockInitialValues({'fall.shadow': false});
+    final prefs = await SharedPreferences.getInstance();
+    final monitor = FallMonitor(prefs, (_, _) => fail('Unexpected alert'));
+    addTearDown(monitor.dispose);
+    await Future<void>.delayed(Duration.zero);
+    expect(monitor.desktopControlled, isTrue);
+    expect(monitor.shadowMode, isTrue);
+    Future<void> update(bool? silent) async {
+      if (silent != null) await prefs.setBool('fall.shadow', silent);
+      await bus.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('changed', silent),
+        ),
+        null,
+      );
+    }
+
+    await update(false);
+    expect(monitor.shadowMode, isFalse);
+    expect(monitor.desktopControlled, isTrue);
+    await update(true);
+    expect(monitor.shadowMode, isTrue);
+    await update(null);
+    expect(monitor.desktopControlled, isFalse);
+    expect(monitor.shadowMode, isTrue);
+    await prefs.setBool('fall.shadow', false);
+    expect(monitor.shadowMode, isFalse);
+    expect(monitor.carriedEnabled, isFalse);
+  });
   for (final carried in [false, true]) {
     test(
       'stand scores use the shared threshold and cooldown with carried enabled: $carried',

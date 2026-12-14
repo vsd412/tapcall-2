@@ -10,16 +10,15 @@
     <string name="filtered">複核已攔截</string>
     <string name="score">分數 %1$s · 閾值 %2$s</string>
     <string name="last">最近觸發   %1$s</string>
-    <string name="tone">觸發提示音</string>
-    <string name="help">電話、簡訊、SOS</string>
-    <string name="manual">觸發後開啟求助，可選擇撥號、簡訊草稿或分享 SOS。需手動選擇聯絡人並確認。</string>
-    <string name="dial">開啟撥號盤</string>
-    <string name="sms">編寫簡訊</string>
-    <string name="sos">分享 SOS 求助</string>
-    <string name="message">我可能跌倒了，請聯絡我確認是否需要協助。</string>
     <string name="back">返回其他應用程式</string>
     <string name="stop">結束示範</string>
-    <string name="unavailable">找不到相容的應用程式</string>
     <string name="background">切換應用程式後，USB 示範會繼續運作。</string>
-    <string name="options">開啟動作示範選擇求助方式</string>
+    <string name="tone">示範提示音</string>
+    <string name="silent">靜默測試</string>
+    <string name="synced">由 Mac 控制。跌倒警報與自動求救已靜默。</string>
+    <string name="armed">由 Mac 控制。已啟動的監測可能發出真實求救。</string>
+    <string name="syncing">等待 Mac 同步</string>
+    <string name="local_only">僅示範應用程式，未安裝配套監測程式。</string>
+    <string name="pending">請檢查手機上既有的警報。同步不會取消它。</string>
+    <string name="unavailable">同步失敗，請先檢查手機監測的靜默設定。</string>
 </resources>
