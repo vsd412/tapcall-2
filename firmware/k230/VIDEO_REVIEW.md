@@ -18,6 +18,23 @@ choose clips, then runs the detector again. If a result no longer matches, the
 loop ends and the new result is shown. A partial installation uses available
 pairs. Rebuild the library index after changing the detector or models.
 
+### Custom rotation
+
+Choose **自选轮播**. Select thumbnails to add or remove clips across searches
+and filters. Use **添加本机视频** to include personal files, even with no
+installed dataset. Move the selected row with **上移** or **下移**. Choose
+list order or shuffle and click **保存并播放**. Each shuffle round plays every
+selection once. With multiple clips the next round starts with a different clip
+from the one that just ended. A single selection repeats.
+
+Custom rotation accepts any outcome, including false positives and missed
+falls. A private local file gets fresh inference. The editor stores IDs, local
+paths and the shuffle setting in `playlist.json` under the app data directory.
+Missing files are skipped when reopening the editor. **清空** followed by
+**保存空列表** clears the saved selection without removing any videos.
+
+### Browse and inspect
+
 Press Command-L or click **演示片库**. Select a thumbnail to play it. **上一段**
 and **下一段** follow the current selection of clips. Search by number, source
 or scene. The title gives the dataset label. The lower right badge summarizes
@@ -134,6 +151,24 @@ an incomplete frame count make a run inconclusive. See the
 
 ## Set up another workstation
 
+### Download the desktop preview
+
+The [macOS arm64 preview](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.1)
+contains the app, setup instructions, a requirements file and an optional
+`Setup.command`. The preview is unsigned and has no notarization. Keep the
+extracted folder together during setup. On a configured Mac account, launch
+the app directly. Switching chat accounts leaves this local installation intact.
+
+For a new macOS user, install native Python 3.13 and review the setup script
+before running it. It installs the pinned packages in a dedicated environment,
+fetches the [pose checkpoint](https://github.com/ultralytics/assets/releases/tag/v8.4.0)
+and checks its SHA-256. It refuses to replace a different existing model.
+After setup, drop in a local recording to run the rules offline. The separate
+datasets, temporal model and library index described below are needed to
+reproduce the full demonstration. Consult their original terms before use.
+
+### Source installation
+
 Use Python 3.13 and a separate environment. The pinned packages were tested on
 an arm64 Mac. Start from the repository root. Keep the virtual environment,
 media, caches and weights outside the checkout. Only load trusted model files.
@@ -189,6 +224,14 @@ mkdir -p "$HOME/Applications"
 The launcher takes a snapshot of the source files and references that user's
 interpreter, dependencies and local data. Rebuild it after changing the code or
 moving the environment. Use a separate setup when switching Mac users.
+
+To reproduce the release archive on a native arm64 Mac, use a new output
+path. The packaged launcher resolves the current user's home at runtime.
+It omits personal paths, installed packages, checkpoints, recordings and caches.
+
+```sh
+"$py" -B firmware/k230/build_viewer.py "$work/TapCall-Review-macOS-arm64.zip"
+```
 
 ## Measured behavior
 

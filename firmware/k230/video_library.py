@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
+import random
 from tempfile import NamedTemporaryFile
 
 # Bump when changing pose extraction or sampling.
@@ -26,7 +27,63 @@ class Example:
 
     @property
     def title(self):
+        if self.local:
+            return self.path.name
         return f"{self.source}   {'摔倒' if self.fall else '日常'} {self.number}"
+
+    @property
+    def local(self):
+        return self.key.startswith('local-')
+
+
+def local_video(path):
+    if not path.is_absolute() or path.suffix.lower() not in ('.mov', '.mp4', '.m4v') or not path.is_file():
+        return None
+    path = path.resolve()
+    key = 'local-'+sha256(bytes(path)).hexdigest()
+    return Example(key, path, '本机视频', False, '')
+
+
+def save_playlist(home, entries, shuffle):
+    # Only the explicitly saved selection persists, never pixels or predictions.
+    data = dict(shuffle=shuffle, clips=[{'path': str(e.path)} if e.local else {'key': e.key}
+                                        for e in entries])
+    atomic_write(home/'playlist.json', encode(data))
+
+
+def load_playlist(home, library):
+    by_key = {e.key: e for e in library}
+    by_path = {e.path: e for e in library}
+    try:
+        data = json.loads((home/'playlist.json').read_text())
+        if not isinstance(data, dict) or not isinstance(data.get('clips'), list):
+            return [], False
+    except (OSError, ValueError):
+        return [], False
+    choices = {}
+    for item in data['clips']:
+        if not isinstance(item, dict):
+            continue
+        try:
+            if 'path' in item:
+                path = Path(item['path'])
+                entry = by_path.get(path) or local_video(path)
+            else:
+                entry = by_key.get(item.get('key'))
+            if entry:
+                choices[entry.key] = entry
+        except (OSError, TypeError, ValueError):
+            continue
+    return list(choices.values()), data.get('shuffle') is True
+
+
+def shuffled_round(entries, last=None):
+    order = list(entries)
+    random.shuffle(order)
+    if len(order) > 1 and order[0] == last:
+        index = random.randrange(1, len(order))
+        order[0], order[index] = order[index], order[0]
+    return order
 
 
 def discover(home):

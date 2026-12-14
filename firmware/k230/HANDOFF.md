@@ -1,18 +1,24 @@
 # TapCall 视觉检测交接
 
-当前工作在 `experimental/k230-urfd-evaluation`，从 `main` 的 `2d461af` 开始。
+本版基线已并入 `main`，对应桌面预览版 `review-mac-v1.0.0-beta.1`。
+此前的实验分支为 `experimental/k230-urfd-evaluation`。下一轮请从最新 `main` 新建实验分支。
 本阶段用于离线演示和验证。桌面回放工具不会向手机或底座发警报。
 新加的复核判断只用于诊断。不要把复核信号接到自动求助流程。
 
 ## 接手后先做什么
 
-1. 使用自己的账号取得仓库访问权限，检出实验分支。先看
+1. 检查 `git status -sb` 和 `git log -1 --oneline`，保留本机未跟踪文件。先看
    [回放说明](VIDEO_REVIEW.md)、[早期评测记录](URFD.md) 和 [设备说明](README.md)。
 2. 已安装工具的本机用户可以双击 `~/Applications/TapCall 摔倒检测.app`。
-   切换系统用户后，请按[独立环境安装步骤](VIDEO_REVIEW.md#set-up-another-workstation)
+   同一 macOS 用户只切换对话账号时，可复用现有工作区和
+   `~/Library/Application Support/TapCall Review` 下的环境、模型与片库。
+   在新对话中指定仓库和本交接文件即可。切换系统用户后，请按[独立环境安装步骤](VIDEO_REVIEW.md#set-up-another-workstation)
    建立自己的环境。不要共享账号、密钥或整个会话目录。
 3. 点“开始演示”可循环播放 8 段规则确认的摔倒和 8 段没有标记的日常活动。
    演示按时间揭示事件。按空格暂停或继续，按 Esc 结束轮播。
+   点“自选轮播”可混排片库和本机视频。可上移、下移或选择每轮随机播放。
+   “保存并播放”将编号、文件路径和模式保存到本机应用数据下的 `playlist.json`。
+   列表中允许出现误报、漏检和仅疑似的片段。修改选择不会改变检测判断。
    点“演示片库”可单独复盘。片库底部统计全部已评测视频，和精选轮播分开。
    当前 Mac 用户的应用数据中有 220 段视频。片库首行可用来对比以下样本。
    URFD 摔倒 05 在 3.807 秒提示复核，4.079 秒快速确认。摔倒 03 在
@@ -30,6 +36,31 @@
    公开样本已经用于调试。应另留未参与调参的录像，记录俯卧撑等误报场景，
    并分开统计规则确认和疑似事件。
 
+## 需要保留的对照结果
+
+桌面完整回放共 220 段。97 段摔倒中，23 段红色确认，56 段仅黄色，18 段无标记。
+123 段日常活动中，1 段红色误报，1 段仅黄色，均为俯卧撑。规则检出率为 23.7%，
+任一标记检出率为 81.4%。这些数字来自开发用视频，不能推算实际设备的告警率。
+精选轮播只用于展示。请优先分析 56 段疑似与 18 段漏检，分别记录可观察片尾长度、
+关键点中断、低帧率和运动变化。保留俯卧撑、主动躺下、弯腰等对照。
+
+## 桌面和设备各自运行什么
+
+桌面工具从本地 `yolov8n-pose.pt` 或校验过的姿态缓存取得关键点。K230 由
+KPU 加载卡上的 `/sdcard/kmodel/yolov8n-pose.kmodel`，输出 17 个关键点。
+两端使用 `fall_logic.py` 提供的时序规则做最终确认。另行训练的时序 MLP 和
+画面运动分析只用于复核。常规 `k230_fall_stand_ide.py` 可能经 UART 发出真实事件。
+
+同一工作区的 `../k230-eval/k230_motion_test.py` 可供临时测试。下列命令可在仓库根目录
+重新生成与当前源码一致的测试文件。用 IDE 临时运行它，验证屏幕显示 `UART OFF`。
+测试脚本约五分钟自动退出。无需修改启动脚本，桌面更新也不会自动更新板端。
+
+```sh
+work="$HOME/Library/Application Support/TapCall Review"
+mkdir -p ../k230-eval
+"$work/env/bin/python" -B firmware/k230/build_standalone.py --test-dir ../k230-eval --shadow-weights "$work/temporal/shadow.json" --motion
+```
+
 ## 开发约定
 
 - 简体中文沟通。代码、界面、日志和文档不使用表情符号。用户文案保持品牌中立。
@@ -46,6 +77,7 @@
 
 ## 新对话可用的开场白
 
-> 继续开发 TapCall 的视觉摔倒检测。在 experimental/k230-urfd-evaluation 分支，
-> 请先读 firmware/k230/HANDOFF.md 和 VIDEO_REVIEW.md。优先复测关闭 UART
-> 的板端回放，检查 18 号及广角样本，保留原有开发规范。用简体中文沟通。
+> 继续开发 TapCall 的视觉摔倒检测。先读 firmware/k230/HANDOFF.md 和
+> firmware/k230/VIDEO_REVIEW.md。从最新 main 新建实验分支，复现完整片库基线，
+> 检查 56 段仅疑似和 18 段漏检，再比较关闭 UART 的板端回放。保留原有开发规范，
+> 不写板端启动脚本。用简体中文沟通。

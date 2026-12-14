@@ -10,9 +10,15 @@ Contacts, photos and SOS history stay on the phone.
 
 ## Local video demo
 
+[Download the desktop preview for macOS arm64](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.1).
+The archive includes the app and setup script. A fresh setup needs Python 3.13
+and internet access to install dependencies and retrieve the pose model.
+Recordings and the optional temporal weights stay on the workstation.
+
 [Open the video review guide](firmware/k230/VIDEO_REVIEW.md) to test a local MP4
-without filming a screen. Start a continuous loop of selected falls and daily
-activities or inspect individual events in the [offline demo library](firmware/k230/VIDEO_REVIEW.md#demo-library).
+without filming a screen. Loop selected falls and daily activities, build a
+[custom rotation](firmware/k230/VIDEO_REVIEW.md#custom-rotation) in list order
+or shuffle mode, or inspect individual events in the [offline demo library](firmware/k230/VIDEO_REVIEW.md#demo-library).
 The gallery reports results across all indexed clips, including false alerts and misses.
 The viewer exports a frame log and creates short, alert-free replays for the edge AI camera.
 [Measurements and next experiments](firmware/k230/VIDEO_REVIEW.md#measured-behavior)

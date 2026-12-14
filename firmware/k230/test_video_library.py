@@ -9,8 +9,9 @@ from unittest.mock import patch
 
 from sim_test import skeleton
 from video_library import (DEMO_DAILY, DEMO_FALLS, Example, atomic_write, demo_matches,
-                           demo_playlist, discover, encode, file_times, observations,
-                           outcome_counts, results, revision, save_observations)
+                           demo_playlist, discover, encode, file_times, load_playlist,
+                           local_video, observations, outcome_counts, results, revision,
+                           save_observations, save_playlist, shuffled_round)
 from video_review import Clip, Detector, Engine, Frame, analyze
 
 
@@ -67,6 +68,35 @@ class LibraryTests(unittest.TestCase):
         frame.rule = True
         self.assertTrue(demo_matches(self.entry, clip))
 
+    def test_custom_queue_persists_order_and_skips_missing_or_duplicate_videos(self):
+        local = self.home/'my clip.MOV'
+        local.write_bytes(b'test video')
+        personal = local_video(local)
+        self.assertTrue(personal.local)
+        self.assertEqual(personal.title, local.name)
+        save_playlist(self.home, [personal, self.entry, personal], True)
+        self.assertEqual(load_playlist(self.home, [self.entry]), ([personal, self.entry], True))
+        local.rename(self.home/'elsewhere.MOV')
+        self.assertEqual(load_playlist(self.home, [self.entry]), ([self.entry], True))
+        save_playlist(self.home, [], False)
+        self.assertEqual(load_playlist(self.home, [self.entry]), ([], False))
+        (self.home/'playlist.json').write_text('{')
+        self.assertEqual(load_playlist(self.home, [self.entry]), ([], False))
+        (self.home/'playlist.json').write_text('{"clips":[null,{"key":[]},{"path":5}]}')
+        self.assertEqual(load_playlist(self.home, [self.entry]), ([], False))
+
+    def test_shuffle_covers_every_clip_and_avoids_repeats_across_rounds(self):
+        for size in range(1, 9):
+            original = list(range(size))
+            last = None
+            for _ in range(16):
+                order = shuffled_round(original, last)
+                if size > 1:
+                    self.assertNotEqual(order[0], last)
+                self.assertEqual(sorted(order), list(range(size)))
+                self.assertEqual(original, list(range(size)))
+                last = order[-1]
+
     def test_playback_reveals_events_in_order_and_loops_without_pausing(self):
         import os
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -120,6 +150,22 @@ class LibraryTests(unittest.TestCase):
             viewer.buffered()
             self.assertFalse(viewer.timer.isActive())
             self.assertEqual(len(viewer.timeline.marks), 2)
+            viewer.custom = viewer.demo_active = viewer.shuffle = True
+            viewer.stage.clip.close()
+            viewer.stage.clip = recording(False)
+            viewer.present()
+            self.assertTrue(viewer.demo_active)
+            viewer.toggle()
+            for _ in range(5):
+                old = viewer.entry
+                viewer.buffer.clip = recording(False)
+                viewer.buffered()
+                viewer.start -= 4
+                viewer.tick()
+                self.assertNotEqual(viewer.entry, old)
+                self.assertTrue(viewer.demo_active)
+            viewer.stop_demo()
+            viewer.buffered()
         viewer.close()
         app.processEvents()
 

@@ -2,6 +2,7 @@
 import argparse
 from bisect import bisect_right
 from itertools import accumulate
+import os
 from pathlib import Path
 import sys
 import time
@@ -13,8 +14,9 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame,
                                QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from video_review import DEFAULT_HOME, Engine, analyze
-from video_library import demo_matches, demo_playlist, discover, results
-from review_widgets import CORAL, GOLD, HELP, MINT, ROUTES, Gallery, Menu, Readings, explanation
+from video_library import demo_matches, demo_playlist, discover, results, shuffled_round
+from review_widgets import (CORAL, GOLD, HELP, MINT, ROUTES, Gallery, Menu, PlaylistEditor,
+                            Readings, explanation)
 
 LINKS = ((0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6), (5, 6), (5, 7),
          (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13),
@@ -89,10 +91,12 @@ class Worker(QThread):
 
     def run(self):
         try:
+            os.environ['YOLO_VERBOSE'] = 'false'
             if not self.engine:
                 self.engine = Engine(self.home, self.device)
             self.clip = analyze(self.engine, self.path, 'auto',
-                                self.progress.emit, self.isInterruptionRequested, self.entry)
+                                self.progress.emit, self.isInterruptionRequested,
+                                self.entry if self.entry and not self.entry.local else None)
         except InterruptedError:
             pass
         except Exception as exc:
@@ -211,6 +215,8 @@ class Viewer(QWidget):
         self.buffer = Worker(home, device)
         self.buffer.finished.connect(self.buffered)
         self.prefetching = self.demo_active = False
+        self.custom = self.shuffle = False
+        self.next_round = None
         self.timer = QTimer(self)
         self.timer.setInterval(16)
         self.timer.timeout.connect(self.tick)
@@ -226,10 +232,11 @@ class Viewer(QWidget):
         self.demo = button('开始演示', self.toggle_demo, True)
         self.demo.setVisible(bool(self.library))
         self.demo.setToolTip('循环播放精选摔倒与日常片段，按 Esc 结束')
+        self.playlist = button('自选轮播', self.customize)
         self.examples = button(f'演示片库   {len(self.library)}', self.browse)
         self.examples.setVisible(bool(self.library))
         self.choose = button('选择视频', self.pick, not self.library)
-        for item in (self.demo, self.examples, self.choose):
+        for item in (self.demo, self.playlist, self.examples, self.choose):
             header.addWidget(item)
         body = QHBoxLayout()
         body.setSpacing(16)
@@ -291,6 +298,8 @@ class Viewer(QWidget):
         line.addWidget(self.summary_title)
         line.addStretch()
         self.coverage = label('打开视频后自动检测')
+        self.coverage.setMinimumWidth(186)
+        self.coverage.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         line.addWidget(self.coverage)
         self.verdict = label('等待分析', 'value')
         summary.addWidget(self.verdict)
@@ -385,19 +394,42 @@ class Viewer(QWidget):
             self.pause()
             QMessageBox.information(self, '演示片库', '缺少已验证的摔倒和日常片段，请重新生成本地片库索引。')
             return
-        self.queue = playlist
+        self.begin_demo(playlist)
+
+    def customize(self):
+        if self.stage.busy or self.prefetching:
+            return
+        playing = self.timer.isActive()
+        self.pause()
+        editor = PlaylistEditor(self, self.worker.home, self.library)
+        if editor.exec():
+            self.stop_demo()
+            self.begin_demo(editor.selected, custom=True, shuffle=editor.random_order())
+        elif playing:
+            self.toggle()
+        editor.deleteLater()
+
+    def begin_demo(self, playlist, custom=False, shuffle=False):
+        self.custom, self.shuffle = custom, shuffle
+        self.next_round = None
+        self.queue = shuffled_round(playlist) if shuffle else list(playlist)
         self.demo_active = True
+        self.demo.show()
         self.demo.setText('结束演示')
-        self.example(playlist[0])
+        self.demo.setToolTip('停止循环并查看当前视频的整段结果')
+        self.example(self.queue[0])
 
     def stop_demo(self):
         if not self.demo_active:
             return
         self.pause()
         self.demo_active = False
+        self.demo.setVisible(bool(self.library))
         self.demo.setText('开始演示')
+        self.demo.setToolTip('循环播放精选摔倒与日常片段，按 Esc 结束')
         if self.prefetching:
             self.demo.setEnabled(False)
+            self.playlist.setEnabled(False)
             self.buffer.requestInterruption()
         else:
             self.release_buffer()
@@ -411,6 +443,7 @@ class Viewer(QWidget):
 
     def buffered(self):
         self.prefetching = False
+        self.playlist.setEnabled(not self.stage.busy)
         if not self.demo_active:
             self.release_buffer()
             self.demo.setEnabled(not self.stage.busy)
@@ -423,6 +456,8 @@ class Viewer(QWidget):
             self.footer.setText('下一段无法读取，轮播已结束。请检查本地片库。')
             return
         self.stage.clip.close()
+        if self.next_round is not None:
+            self.queue, self.next_round = self.next_round, None
         self.entry = self.buffer.entry
         self.stage.clip, self.buffer.clip = self.buffer.clip, None
         self.present()
@@ -432,7 +467,7 @@ class Viewer(QWidget):
         # Only reveal events reached on the video clock, including after a seek.
         n = self.stage.index+1
         tracked = self.tracked[self.stage.index]
-        self.coverage.setText(f'追踪 {tracked} / {n} 帧   {tracked/n:.0%}')
+        self.coverage.setText(f'追踪 {tracked}/{n} 帧  {tracked/n:.0%}')
         self.reveal(count)
         self.hint.setText('点击定位' if count else '等待事件')
         if any(kind == 'RULE' for _, kind in self.timeline.marks):
@@ -506,6 +541,7 @@ class Viewer(QWidget):
         self.progress.show()
         self.choose.setText('取消分析')
         self.demo.setEnabled(False)
+        self.playlist.setEnabled(False)
         self.examples.setEnabled(False)
         self.stage.busy = True
         self.stage.update()
@@ -536,6 +572,7 @@ class Viewer(QWidget):
             return
         self.progress.hide()
         self.demo.setEnabled(not self.prefetching)
+        self.playlist.setEnabled(not self.prefetching)
         self.examples.setEnabled(True)
         self.choose.setText('选择视频')
         self.stage.update()
@@ -554,7 +591,7 @@ class Viewer(QWidget):
 
     def present(self, index=0):
         clip = self.stage.clip
-        if self.demo_active and not demo_matches(self.entry, clip):
+        if self.demo_active and not self.custom and not demo_matches(self.entry, clip):
             self.demo_active = False
             self.demo.setText('开始演示')
             self.present(index)
@@ -564,7 +601,7 @@ class Viewer(QWidget):
         self.items.clear()
         self.summary_title.setText('当前判断' if self.demo_active else '整段结果')
         if self.entry:
-            self.filename.setText(self.entry.title)
+            self.filename.setText(self.filename.fontMetrics().elidedText(self.entry.title, Qt.ElideMiddle, 315))
             self.filename.setToolTip(str(self.entry.path))
         self.times = [f.t for f in clip.frames]
         self.timeline.end = self.times[-1]
@@ -572,13 +609,17 @@ class Viewer(QWidget):
         self.timeline.marks = []
         if self.demo_active:
             position = self.queue.index(self.entry)
-            self.filename.setText(f'精选轮播    {position+1:02d} / {len(self.queue):02d}     {self.entry.source}  {self.entry.number}')
+            name = '随机轮播' if self.shuffle else '自选轮播' if self.custom else '精选轮播'
+            self.filename.setText(f'{name}    {position+1:02d} / {len(self.queue):02d}     {self.entry.source}  {self.entry.number}')
             self.filename.setToolTip('按视频时间显示检测结果')
             self.tracked = list(accumulate(int(bool(frame.poses)) for frame in clip.frames))
             self.hint.setText('等待事件')
-            self.footer.setText('精选片段循环播放      空格播放或暂停      Esc 结束演示      完整评测见演示片库')
+            self.footer.setText(f'{name}      空格播放或暂停      Esc 结束演示      当前判断按视频进度显示')
             self.prefetching = True
-            self.buffer.entry = self.queue[(position+1) % len(self.queue)]
+            self.playlist.setEnabled(False)
+            if self.shuffle and position == len(self.queue)-1:
+                self.next_round = shuffled_round(self.queue, last=self.entry)
+            self.buffer.entry = (self.next_round or self.queue)[(position+1) % len(self.queue)]
             self.buffer.path = self.buffer.entry.path
             self.buffer.error = self.buffer.clip = None
             self.buffer.start()
@@ -596,7 +637,7 @@ class Viewer(QWidget):
             text, color = '未触发检测', MINT
         self.verdict.setText(text)
         self.verdict.setStyleSheet('color:'+color)
-        self.coverage.setText(f'追踪 {tracked} / {len(self.times)} 帧   {tracked/len(self.times):.0%}')
+        self.coverage.setText(f'追踪 {tracked}/{len(self.times)} 帧  {tracked/len(self.times):.0%}')
         self.detail.setText(explanation(clip))
         self.reveal(len(clip.events))
         self.hint.setText('点击定位' if clip.events else '本段没有标记')

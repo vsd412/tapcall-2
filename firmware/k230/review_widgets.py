@@ -1,13 +1,15 @@
 """Desktop-only gallery and live diagnostics for local video review."""
+from pathlib import Path
 from PySide6.QtCore import QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout,
-                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QListView,
+                               QFileDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListView,
+                               QMessageBox, QPushButton,
                                QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 from fall_logic import FallConfig as Limits
 from temporal_pose import THRESHOLD
-from video_library import outcome_counts, results
+from video_library import load_playlist, local_video, outcome_counts, results, save_playlist
 
 MINT, GOLD, CORAL = '#53e0c4', '#ffd288', '#ff887f'
 BLUE, PALE = '#86bbf9', '#bacde0'
@@ -72,7 +74,8 @@ class Tile(QStyledItemDelegate):
         outcome = self.gallery.outcomes.get(entry.key)
         r = option.rect.adjusted(4, 4, -4, -4)
         hover = option.state & (QStyle.State_MouseOver | QStyle.State_Selected)
-        p.setPen(QColor(MINT if hover else '#334456'))
+        number = self.gallery.numbers.get(entry.key)
+        p.setPen(QColor(MINT if hover or number else '#334456'))
         p.setBrush(QColor('#23394a' if hover else '#172330'))
         p.drawRoundedRect(r, 10, 10)
         p.translate(r.x(), r.y())
@@ -85,6 +88,12 @@ class Tile(QStyledItemDelegate):
             h = area.height()
             w = round(thumb.width()*h/thumb.height())
             p.drawPixmap(QRect((r.width()-w)//2, 6, w, h), thumb)
+        if number:
+            badge = QRect(10, 10, 36, 26)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(MINT))
+            p.drawRoundedRect(badge, 7, 7)
+            draw_text(p, badge, str(number), '#082522', 14, True, Qt.AlignCenter)
         draw_text(p, QRect(12, 114, 196, 20), entry.title, '#ffffff', 14, True)
         draw_text(p, QRect(12, 135, 112, 20), FEATURED.get(entry.key, entry.key), PALE, 12)
         draw_text(p, QRect(122, 135, 80, 20), BADGES.get(outcome, '待分析'),
@@ -96,6 +105,7 @@ class Gallery(QDialog):
     def __init__(self, parent, home, entries):
         super().__init__(parent)
         self.home, self.entries = home, entries
+        self.numbers = {}
         self.outcomes = results(home, entries)
         self.chosen = None
         self.setWindowTitle('演示片库')
@@ -139,7 +149,9 @@ class Gallery(QDialog):
         self.listing.setCursor(Qt.PointingHandCursor)
         self.listing.itemClicked.connect(self.select)
         self.listing.itemActivated.connect(self.select)
-        root.addWidget(self.listing, 1)
+        self.content = QHBoxLayout()
+        root.addLayout(self.content, 1)
+        self.content.addWidget(self.listing, 1)
         if self.outcomes:
             root.addWidget(QLabel(gallery_summary(entries, self.outcomes)))
         self.note = QLabel('单击播放    标题为数据集标签，右下角为上次分析结果。')
@@ -184,6 +196,144 @@ class Gallery(QDialog):
     def select(self, item):
         self.chosen = self.visible[self.listing.row(item)]
         self.accept()
+
+
+class PlaylistEditor(Gallery):
+    """Build the rotation separately from the one-click gallery and its filters."""
+    def __init__(self, parent, home, entries):
+        super().__init__(parent, home, entries)
+        self.setWindowTitle('自选轮播')
+        self.resize(1050, 700)
+        self.listing.itemActivated.disconnect(self.select)
+        self.selected, shuffle = load_playlist(home, entries)
+        self.had_playlist = (home/'playlist.json').is_file()
+        self.note.setText('点缩略图添加或取消。按编号播放，每轮可重新打乱。仅在本机保存选择和文件路径。')
+        self.panel = QWidget()
+        self.panel.setFixedWidth(300)
+        self.panel.setObjectName('queue')
+        self.panel.setStyleSheet('QWidget#queue {background:#172330; border-radius:12px;}')
+        self.content.addWidget(self.panel)
+        side = QVBoxLayout(self.panel)
+        side.setContentsMargins(12, 12, 12, 12)
+        side.setSpacing(10)
+
+        def action(title, func, primary=False):
+            btn = QPushButton(title)
+            btn.setAutoDefault(False)
+            btn.setObjectName('primary' if primary else 'button')
+            btn.clicked.connect(func)
+            btn.setCursor(Qt.PointingHandCursor)
+            return btn
+
+        self.count = QLabel()
+        self.count.setObjectName('section')
+        top = QHBoxLayout()
+        top.addWidget(self.count, 1)
+        self.clear = action('清空', self.clear_all)
+        self.clear.setObjectName('link')
+        top.addWidget(self.clear)
+        side.addLayout(top)
+        self.order = QListWidget()
+        self.order.setTextElideMode(Qt.ElideMiddle)
+        self.order.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.order.setStyleSheet('QListWidget::item {padding:8px; margin-bottom:3px;}'
+                                 'QListWidget::item:selected {background:#35516b;}')
+        side.addWidget(self.order, 1)
+        edit = QHBoxLayout()
+        self.up = action('上移', lambda: self.move_item(-1))
+        self.down = action('下移', lambda: self.move_item(1))
+        self.remove = action('移除', self.remove_item)
+        for widget in (self.up, self.down, self.remove):
+            edit.addWidget(widget)
+        side.addLayout(edit)
+        side.addWidget(action('添加本机视频', self.add_files))
+        self.mode = Menu()
+        self.mode.addItems(['按列表顺序循环', '每轮随机播放'])
+        self.mode.setCurrentIndex(int(shuffle))
+        side.addWidget(self.mode)
+        self.start = action('保存并播放', self.save_selection, True)
+        side.addWidget(self.start)
+        self.order.currentRowChanged.connect(self.buttons)
+        self.update_selection(0)
+        if not entries:
+            self.listing.hide()
+            self.group.hide()
+            self.source.hide()
+            self.search.hide()
+            self.total.setText('自选轮播')
+            self.note.setText('可多选 MP4、MOV 或 M4V。仅在本机保存文件路径。')
+            self.resize(430, 540)
+
+    def random_order(self):
+        return self.mode.currentIndex() == 1
+
+    def buttons(self, i):
+        self.up.setEnabled(i > 0)
+        self.down.setEnabled(0 <= i < len(self.selected)-1)
+        self.remove.setEnabled(i >= 0)
+        self.clear.setEnabled(bool(self.selected))
+        self.start.setText('保存并播放' if self.selected or not self.had_playlist else '保存空列表')
+        self.start.setEnabled(bool(self.selected) or self.had_playlist)
+
+    def update_selection(self, index):
+        self.order.clear()
+        self.numbers = {}
+        for number, entry in enumerate(self.selected, 1):
+            self.numbers[entry.key] = number
+            item = QListWidgetItem(f'{number:02d}    {entry.title}')
+            item.setToolTip(str(entry.path))
+            self.order.addItem(item)
+        self.count.setText(f'播放列表   {len(self.selected)} 段')
+        self.order.setCurrentRow(min(index, len(self.selected)-1))
+        self.buttons(self.order.currentRow())
+        self.listing.viewport().update()
+
+    def select(self, item):
+        entry = self.visible[self.listing.row(item)]
+        if entry in self.selected:
+            index = self.selected.index(entry)
+            self.selected.pop(index)
+        else:
+            index = len(self.selected)
+            self.selected.append(entry)
+        self.update_selection(index)
+
+    def add_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, '添加本机视频', str(Path.home()/'Downloads'),
+                                                 '视频 (*.mp4 *.mov *.m4v *.MP4 *.MOV *.M4V)')
+        known = {e.path: e for e in self.entries}
+        for path in paths:
+            entry = known.get(Path(path)) or local_video(Path(path))
+            if entry and entry not in self.selected:
+                self.selected.append(entry)
+        self.update_selection(len(self.selected)-1)
+
+    def move_item(self, delta):
+        i = self.order.currentRow()
+        if i >= 0 and 0 <= i+delta < len(self.selected):
+            self.selected.insert(i+delta, self.selected.pop(i))
+            self.update_selection(i+delta)
+
+    def remove_item(self):
+        i = self.order.currentRow()
+        if i >= 0:
+            self.selected.pop(i)
+            self.update_selection(i)
+
+    def clear_all(self):
+        self.selected.clear()
+        self.update_selection(-1)
+
+    def save_selection(self):
+        try:
+            save_playlist(self.home, self.selected, self.random_order())
+        except OSError as exc:
+            QMessageBox.warning(self, '无法保存播放列表', str(exc))
+            return
+        if self.selected:
+            self.accept()
+        else:
+            self.reject()
 
 
 def explanation(clip):

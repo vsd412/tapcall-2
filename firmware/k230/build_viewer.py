@@ -6,12 +6,14 @@ import plistlib
 import shlex
 import shutil
 import sys
+import tempfile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from video_review import DEFAULT_HOME
 
 MODULES = ('review_app', 'video_review', 'video_library', 'review_widgets',
            'fall_logic', 'temporal_pose', 'motion_review',
-           'build_rgb_replay', 'build_standalone', 'k230_fall_stand')
+           'build_rgb_replay', 'build_standalone', 'k230_fall_stand', 'prepare_library')
 
 
 def build(home, app):
@@ -28,24 +30,55 @@ def build(home, app):
     if arch not in ('arm64', 'x86_64'):
         raise ValueError('Build with the Python installation used on the target Mac')
     info = dict(CFBundleExecutable='review', CFBundlePackageType='APPL',
-                CFBundleIdentifier='com.tapcall.video-review', CFBundleVersion='4',
+                CFBundleIdentifier='com.tapcall.video-review', CFBundleVersion='5',
                 CFBundleName=app.stem, NSHighResolutionCapable=True,
                 LSArchitecturePriority=[arch],
                 NSDocumentsFolderUsageDescription='读取你选择的本地视频和导出检测结果。',
                 NSDownloadsFolderUsageDescription='读取你选择的本地视频和导出检测结果。')
     (contents/'Info.plist').write_bytes(plistlib.dumps(info))
     launcher = contents/'MacOS/review'
-    launcher.write_text(
-        '#!/bin/sh\nset -eu\ncd "$(dirname "$0")/../Resources"\n'
-        f'exec /usr/bin/arch -{arch} {shlex.quote(sys.executable)} -B review_app.py '
-        f'--home {shlex.quote(str(home.resolve()))} "$@"\n')
+    header = '#!/bin/sh\nset -eu\ncd "$(dirname "$0")/../Resources"\n'
+    if home is None:
+        shutil.copyfile(Path(__file__).with_name('viewer-install.txt'), resources/'INSTALL.txt')
+        header += ('work="$HOME/Library/Application Support/TapCall Review"\n'
+                   'py="$work/env/bin/python"\n'
+                   'if [ ! -x "$py" ] || [ ! -f "$work/yolov8n-pose.pt" ]; then\n'
+                   '  exec /usr/bin/open -t "$PWD/INSTALL.txt"\n'
+                   'fi\n')
+    else:
+        header += f'work={shlex.quote(str(home.resolve()))}\npy={shlex.quote(sys.executable)}\n'
+    launcher.write_text(header + f'exec /usr/bin/arch -{arch} "$py" -B review_app.py --home "$work" "$@"\n')
     launcher.chmod(0o755)
-    print(app)
+
+
+def package(archive):
+    """Assemble only the reviewed files in a fresh directory, never the local environment."""
+    if archive.suffix != '.zip':
+        raise ValueError('Choose a new .zip path')
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)/'TapCall Review'
+        folder.mkdir()
+        build(None, folder/'TapCall 摔倒检测.app')
+        for source, name in (('viewer-install.txt', 'INSTALL.txt'),
+                             ('setup_viewer.sh', 'Setup.command'),
+                             ('review-requirements.txt', 'review-requirements.txt')):
+            shutil.copyfile(Path(__file__).with_name(source), folder/name)
+        (folder/'Setup.command').chmod(0o755)
+        with ZipFile(archive, 'x', compression=ZIP_DEFLATED) as out:
+            for path in sorted(folder.rglob('*')):
+                if path.is_file():
+                    out.write(path, path.relative_to(tmp))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('app', type=Path)
-    parser.add_argument('--home', type=Path, default=DEFAULT_HOME)
+    parser.add_argument('output', type=Path, help='New local .app or distributable macOS .zip')
+    parser.add_argument('--home', type=Path, help='Override the data directory for a local .app')
     args = parser.parse_args()
-    build(args.home, args.app)
+    if args.output.suffix == '.zip':
+        if args.home:
+            parser.error('A release archive always uses the current Mac user at launch')
+        package(args.output)
+    else:
+        build(args.home or DEFAULT_HOME, args.output)
+    print(args.output)
