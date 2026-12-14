@@ -1,0 +1,13 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.4.20'
+    id 'application'
+}
+
+repositories { mavenCentral() }
+
+// Compile only the pure classifier. No Android runtime, permissions or alert code.
+kotlin.sourceSets.main.kotlin {
+    setSrcDirs(['.', '../../android/app/src/main/kotlin/com/tapcall'])
+    include 'Replay.kt', 'FallClassifier.kt'
+}
+application { mainClass = 'replay.ReplayKt' }

@@ -1,0 +1,165 @@
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+import threading
+from urllib.request import Request, urlopen
+from unittest.mock import patch
+
+import evaluate as ev
+import records
+import lab
+from scenarios import G, generate, synthetic
+
+
+class LabTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        ev.build()
+
+    def setUp(self):
+        storage = tempfile.TemporaryDirectory()
+        self.addCleanup(storage.cleanup)
+        for module in (records, ev):
+            self.enterContext(patch.object(module, "LIB", Path(storage.name)))
+
+    def trace(self, rows):
+        return ev.replay([records.save("case", {}, rows)], trace=True)[0]
+
+    def test_service_contract(self):
+        # Flag service changes that might require a corresponding replay update.
+        self.assertEqual(
+            ev.hashes()["FallMonitorService.kt"],
+            "c954b6770ef28d803e1655d98db93e000a0564523f1ac88b328efef774c588cd",
+        )
+        series = [
+            (t * 10**6, t, 0, 0, z * G)
+            for t, z in [(0, 1), (40, 3), (40, 0), (20, 0), (290, 1), (541, 1)]
+        ]
+        row = self.trace(series)
+        self.assertEqual((row["dropped"], row["resets"], row["windows"]), (2, 1, 0))
+        self.assertEqual([f[0] for f in row["frames"]], list(range(0, 281, 20)) + [541])
+        self.assertAlmostEqual(row["frames"][1][4], 2, places=6)
+        self.assertEqual(row["frames"][1][1], 40)
+
+    def test_cooldown_uses_callback_time_and_survives_gaps(self):
+        def bursts():
+            for offset in (0, 15000, 60000):
+                for ns, ms, *xyz in generate("forward", 0):
+                    yield ns + offset * 10**6, ms + offset, *xyz
+
+        row = self.trace(bursts())
+        self.assertEqual(row["resets"], 2)
+        for model in ev.MODELS:
+            events = row[model]["events"]["0.8"]
+            self.assertEqual(len(events), 2)
+            self.assertEqual(events[1][1] - events[0][1], 60000)
+        batched = self.trace(generate("forward", 0, batch=500))
+        ts, now = batched["neural"]["events"]["0.8"][0]
+        self.assertEqual(ts, row["neural"]["events"]["0.8"][0][0])
+        self.assertEqual(now % 500, 0)
+        self.assertTrue(ts <= now < ts + 500)
+
+    def test_dart_classifier_parity(self):
+        dart = shutil.which("dart") or str(Path.home() / "Documents/flutter/bin/dart")
+        cases = [
+            records.save(*case)
+            for case in synthetic()
+            if case[1]["subject"] == "seed0" and case[1]["profile"] in ("50Hz", "jitter", "gap", "gyro")
+        ]
+        traces = ev.replay(cases, trace=True)
+        for trace in traces:
+            self.assertEqual(
+                trace["candidates"], sum(1 for f in trace["frames"] if len(f) > 6 and f[6] > 0)
+            )
+        result = subprocess.run(
+            [dart, ev.HERE / "parity.dart"],
+            check=True,
+            text=True,
+            input="".join(json.dumps(t) + "\n" for t in traces),
+            stdout=subprocess.PIPE,
+        )
+        self.assertEqual(int(result.stdout), sum(r["windows"] for r in traces))
+        print("JVM and Dart windows checked", result.stdout.strip())
+
+    def test_upload(self):
+        args = dict(label="adl", activity="walking", subject="test")
+        rows = records.parse_upload("time_ms,ax,ay,az\n10,0,0,1\n30,0,0,1", "g", **args)[2]
+        self.assertEqual(rows[-1], (20000000, 20, 0, 0, G))
+        data = [dict(time_ns=10000000000000000 + i * 20000000, ax=0, ay=0, az=G) for i in range(2)]
+        self.assertEqual(records.parse_upload(json.dumps(data), "m/s2", **args)[2], rows)
+        for bad in (
+            "",
+            "time_ms,ax,ay,az\n0,0,0,1\n20,0,0,nan",
+            "time_ms,ax,ay,az\n0,0,0,1\n3600001,0,0,1",
+        ):
+            with self.assertRaises(ValueError):
+                records.parse_upload(bad, "g", **args)
+
+    def test_baseline_and_mismatch(self):
+        cohort = [records.save(*case) for case in synthetic() if case[1]["profile"] == "50Hz"]
+        rows = ev.replay(cohort)
+        diff = list(ev.delta(rows, ev.groups(rows)))
+        self.assertEqual(len(diff), 6)
+        for d in diff:
+            self.assertTrue(d["matched"])
+            self.assertEqual(d["delta_FN"], 0)
+            self.assertEqual(d["delta_FP"], 0)
+        rows[0]["label"] = "unknown"
+        changed = next(ev.delta(rows, ev.groups(rows)))
+        self.assertFalse(changed["matched"])
+        self.assertIsNone(changed["delta_FN"])
+
+    def test_local_import_and_export(self):
+        home = records.LIB
+        for module in (lab, ev, records):
+            self.enterContext(patch.object(module, "HOME", home))
+        server = self.enterContext(lab.ThreadingHTTPServer(("127.0.0.1", 0), lab.Handler))
+        server.host = f"127.0.0.1:{server.server_port}"
+        server.lock = threading.Lock()
+        server.rows = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        url = "http://" + server.host
+        samples = "time_ms,ax,ay,az\n" + "".join(f"{i*20},0,0,1\n" for i in range(250))
+        data = dict(content=samples, unit="g", label="adl", activity="still", subject="S01")
+        headers = {"Origin": url, "Content-Type": "application/json"}
+        for _ in range(2):
+            req = Request(url + "/import", json.dumps(data).encode(), headers)
+            with urlopen(req) as response:
+                key = json.load(response)
+        self.assertEqual(len(lab.catalog()), 1)
+        with urlopen(url + "/trace/" + key) as response:
+            self.assertEqual(json.load(response)["windows"], 101)
+        req = Request(url + "/batch", json.dumps({"ids": [key]}).encode(), headers)
+        with urlopen(req) as response:
+            self.assertEqual(json.load(response)[0]["TN"], 1)
+        with urlopen(url + "/metrics.csv") as response:
+            self.assertIn(b"Local,clip", response.read())
+
+    def test_metrics(self):
+        adl = dict(
+            windows=180000,
+            profile="continuous",
+            label="adl",
+            neural=dict(events={"0.8": [[100, 100], [61000, 61100]]}),
+        )
+        metrics = ev.summarize([adl], "neural", "0.8")
+        self.assertEqual((metrics["FP"], metrics["false_alarms_per_hour"]), (1, 2))
+        self.assertIsNone(metrics["recall"])
+        fall = dict(adl, profile="clip", label="fall", onset_ms=60000, candidates=2)
+        metrics = ev.summarize([fall], "neural", "0.8")
+        self.assertEqual(
+            (metrics["TP"], metrics["unmatched"], metrics["median_latency_ms"]), (1, 1, 1100)
+        )
+        self.assertIsNone(metrics["false_alarms_per_hour"])
+        self.assertEqual(ev.outcome(dict(fall, onset_ms=30000), "neural", "0.8")[0], "FN")
+        for row in (dict(adl, windows=0), dict(adl, label="unknown")):
+            self.assertEqual(ev.outcome(row, "neural", "0.8")[0], "NA")
+
+
+if __name__ == "__main__":
+    unittest.main()

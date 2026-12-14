@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>IMU</title>
+  <link rel="stylesheet" href="/lab.css">
+  <script src="/words.js" defer></script><script src="/lab.js" defer></script>
+</head>
+<body>
+<header><div class="wrap flex">
+  <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="11" fill="#006c60"/><path d="M5 22h8l5-12 6 22 5-14 3 4h5" fill="none" stroke="white" stroke-width="2.8" stroke-linejoin="round"/></svg>
+  <h1 data-t="title"></h1><span class="badge" data-t="safe"></span>
+  <select id="lang" aria-label="Language"><option>简体中文</option><option>繁體中文</option><option>English</option></select>
+  <button id="upload" data-t="import"></button>
+</div></header>
+<main class="wrap">
+<div id="error" role="alert" hidden></div>
+<section class="filters flex">
+  <label><span data-t="dataset"></span><select id="dataset"></select></label>
+  <label><span data-t="profile"></span><select id="profile"></select></label>
+  <label><span data-t="activity"></span><select id="activity"></select></label>
+  <label><span data-t="subject"></span><select id="subject"></select></label>
+  <label><span data-t="result"></span><select id="result"></select></label>
+  <label><span data-t="threshold"></span><select id="limit"><option>0.65</option><option selected>0.8</option><option>0.9</option></select></label>
+</section>
+<div class="grid">
+<section class="plot">
+  <div class="flex">
+    <select id="item" data-label="trial"></select><button id="prev" data-t="prev"></button><button id="next" data-t="next"></button>
+  </div>
+  <p id="note"></p>
+  <div class="flex legend"><strong data-t="accel"></strong><b class="x">X</b><b class="y">Y</b><b class="z">Z</b><b data-t="norm"></b><span id="axes"></span></div>
+  <canvas id="acc"></canvas>
+  <div class="flex legend"><strong data-t="score"></strong><b class="nn" id="nn"></b><b class="rule" id="rule"></b><span id="flag"></span></div>
+  <canvas id="scores"></canvas>
+  <div class="flex time"><output id="time"></output><input type="range" min="0" value="0" id="seek" data-label="trial"><output id="duration"></output></div>
+  <div class="flex">
+    <button class="primary" id="play" data-t="play"></button>
+    <button id="back" data-t="back"></button><button id="forward" data-t="step"></button>
+    <select id="speed" data-label="speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option><option>10×</option></select>
+    <label class="check"><input id="repeat" type="checkbox"><span data-t="loop"></span></label>
+    <button id="peak" data-t="peak"></button>
+  </div>
+</section>
+<section class="side">
+  <div class="flex"><h2 data-t="features"></h2><span id="state" class="badge"></span></div>
+  <div class="tilt">
+    <div class="scene"><div id="phone"></div></div>
+    <div><strong id="angle"></strong><p data-t="estimate"></p></div>
+  </div>
+  <dl id="features"></dl>
+  <p id="health"></p>
+  <p id="gyro"></p>
+</section>
+</div>
+<section class="batch">
+  <div class="flex"><h2 data-t="summary"></h2><span class="badge" id="count"></span>
+    <button id="run" data-t="run"></button>
+    <a href="/metrics.csv" download data-t="csv"></a>
+    <a href="/trials.csv" download data-t="trials"></a>
+    <a href="/delta.csv" download data-t="delta"></a>
+    <a href="/results.json" download data-t="json"></a>
+  </div>
+  <p id="method"></p>
+  <div class="scroll"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+  <p data-t="missing"></p>
+</section>
+<footer>
+  <span data-t="credit"></span>
+  Casilari, Santoyo-Ramón &amp; Cano-García (2017) · <a href="https://doi.org/10.6084/m9.figshare.4214283.v8" target="_blank" rel="noreferrer">UMAFall v8</a> ·
+  Torkst et al. · <a href="https://doi.org/10.5281/zenodo.24654271" target="_blank" rel="noreferrer">IPqM-Fall</a> ·
+  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+</footer>
+</main>
+<dialog id="dialog">
+  <form id="form">
+    <h2 data-t="import"></h2><p data-t="schema"></p>
+    <code>time_ms,ax,ay,az[,gx,gy,gz][,callback_ms]</code>
+    <input type="file" required accept=".csv,.json" id="file">
+    <div class="flex">
+      <label><span data-t="unit"></span><select name="unit"><option>g</option><option value="m/s2">m/s²</option></select></label>
+      <label><span data-t="label"></span><select name="label"><option value="unknown" data-t="unknown"></option><option value="adl" data-t="adl"></option><option value="fall" data-t="fall"></option></select></label>
+      <label><span data-t="activity"></span><input name="activity" required maxlength="64"></label>
+      <label><span data-t="subject"></span><input name="subject" required maxlength="64"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="continuous"><span data-t="continuous"></span></label>
+    <p data-t="privacy"></p><p id="invalid" role="alert"></p>
+    <div class="flex"><button type="submit" class="primary" data-t="save"></button><button id="close" type="button" data-t="cancel"></button></div>
+  </form>
+</dialog>
+</body></html>
