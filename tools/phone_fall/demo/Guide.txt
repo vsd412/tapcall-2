@@ -1,37 +1,77 @@
-Motion Replay 1.2  |  手机跌倒检测  |  手機跌倒偵測
+Motion Replay 1.3  |  手机跌倒检测  |  手機跌倒偵測
 
 简体中文
 解压后双击 Motion Replay.app。适用于 macOS 12 或更新版本，包含 Intel 和 Apple 芯片两种架构。本地构建未获 Apple 公证。如果系统限制打开，双击同目录的 Replay.html，在浏览器中离线演示。无需更改系统安全设置。
 
+USB 实时 · 仅限 Mac 应用
+1. Mac 需要 Android SDK Platform Tools。已有 Android Studio 可使用默认 SDK 目录，或用 Homebrew 安装。命令见下方。手机需要 Android 8 或更新版本及加速度计。
+2. 只连接一部手机，使用支持数据传输的 USB 线。保持解锁，开启 USB 调试并仅授权可信的演示电脑。首次使用时，用下方命令安装同目录的 Motion-Live.apk。已安装的手机可跳过安装。
+3. 在 Mac 点「USB 实时」，让手机保持「动作演示」在前台。看到型号后等约 3 秒。请来宾握稳手机轻轻转动。大屏展示最近 6 秒，绿色区域为最近 3 秒。无需抛掷手机或模拟跌倒。需要展示触发时可用第 1 段回放。
+4. 轻微动作通常未通过初筛，此时 v2 返回 0。勾选「教学试算」后，Mac 用同一组特征和权重演示网络计算。虚线与橙色分数表示试算，不计入触发次数。手机负责实时判断，默认阈值 0.80。
+5. 「静默测试」每次连接默认开启，两端同步。开启时仅显示结果，关闭后触发会尝试播放一次短音，音量跟随手机媒体设置。两种模式均不拨号、不发短信、不启动 SOS。此开关只管演示，其他应用的报警设置独立。
+6. 触发后冷却 60 秒，底栏保留触发时的分数。点「下一位」或切换阈值清空本轮并重新采样。点击回放片段、断开或让手机应用退到后台即可停止。断线后解锁并重试。演示只在内存中处理实时数据，不录制、不上传、不用于训练。
+
+离线回放
 打开后停在前摔得分最高的一帧。点「播放全段」，按 F 全屏。自动轮播八段，原速约 68 秒。空格暂停或继续，左右键切换片段，逗号和句号逐帧查看。按 N 切换视图，按 P 看峰值帧。「查看结果」跳至动作对比页的片段结尾。
 
 网络页从左至右为 8 项输入、8 个 ReLU 隐藏节点和 1 个 Sigmoid 输出。绿色区域标出当前使用的采样点。第 150 个点到达时，用第 1–150 点算出 8 项特征。20 毫秒后改用第 2–151 点，依次向前移动。z 为减去均值后除以标准差的输入。点击输入看定义，点 H1 至 H8 看偏置、输出权重及对加权和的贡献。青线为正权重，橙线为负权重。初筛未通过时不会计算网络。轮播连续播放。按 P 可暂停在峰值帧，全程未通过时定位到最强冲击帧。
 
 第 6 段按 P。拿起手机通话，v2 误报，实验复核将其拦下。按 N 比较原始结果。复核只用于离线实验，在其他记录上仍有误报，也可能增加延迟或漏报。
 
-建议先讲前摔与跑步，再展示拿手机通话时的误报。最后选择后摔，比较 0.80 和 0.65。分数是判断依据，不能当作确诊概率。展示的是预先计算的回放，无法实时采集手机运动，不会拨号、发短信或触发 SOS。
+建议先讲前摔与跑步，再展示拿手机通话时的误报。最后选择后摔，比较 0.80 和 0.65。分数不能当作跌倒概率。回放使用预先计算的结果。
 
 繁體中文
 解壓後雙擊 Motion Replay.app。適用於 macOS 12 或更新版本，包含 Intel 和 Apple 晶片兩種架構。此版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 Replay.html，以瀏覽器離線示範。無需更改系統安全設定。
 
+USB 即時 · 僅限 Mac 應用程式
+1. Mac 需要 Android SDK Platform Tools。已有 Android Studio 可沿用預設 SDK 目錄，或用 Homebrew 安裝。指令見下方。手機需要 Android 8 或更新版本及加速度計。
+2. 只連接一部手機，使用支援資料傳輸的 USB 線。保持解鎖，開啟 USB 偵錯並僅授權可信的示範電腦。首次使用時，以下方指令安裝同一資料夾內的 Motion-Live.apk。已安裝的手機可略過安裝。
+3. 在 Mac 點選「USB 即時」，讓手機保持「動作示範」在前景。看到型號後等約 3 秒。請來賓握穩手機輕輕轉動。大螢幕顯示最近 6 秒，綠色區域為最近 3 秒。無需拋擲手機或模擬跌倒。需要展示觸發時可用第 1 段回放。
+4. 輕微動作通常未通過初篩，此時 v2 回傳 0。勾選「教學試算」後，Mac 用同一組特徵與權重示範網路計算。虛線與橙色分數代表試算，不計入觸發次數。手機負責即時判斷，預設閾值 0.80。
+5. 「靜默測試」每次連接預設開啟，兩端同步。開啟時僅顯示結果，關閉後觸發會嘗試播放一次短音，音量跟隨手機媒體設定。兩種模式均不撥號、不發簡訊、不啟動 SOS。此開關只管示範，其他應用程式的警報設定獨立。
+6. 觸發後冷卻 60 秒，底欄保留觸發時的分數。點選「下一位」或切換閾值清空本輪並重新取樣。點選回放片段、中斷連線或讓手機應用程式退到背景即可停止。斷線後解鎖並重試。示範只在記憶體處理即時資料，不錄製、不上傳、不用於訓練。
+
+離線回放
 開啟後停在前摔得分最高的一幀。按「播放全段」，按 F 全螢幕。自動輪播八段，原速約 68 秒。空白鍵暫停或繼續，左右鍵切換片段，逗號及句號逐幀查看。按 N 切換檢視，按 P 看峰值幀。「查看結果」跳至動作比較頁的片段結尾。
 
 網路頁由左至右為 8 項輸入、8 個 ReLU 隱藏節點及 1 個 Sigmoid 輸出。綠色區域標出目前使用的取樣點。第 150 個點到達時，用第 1–150 點算出 8 項特徵。20 毫秒後改用第 2–151 點，依次向前移動。z 為減去平均值再除以標準差的輸入。點輸入看定義，點 H1 至 H8 看偏置、輸出權重及對加權和的貢獻。青線為正權重，橙線為負權重。初篩未通過時不會計算網路。輪播連續播放。按 P 可暫停在峰值幀，全程未通過時定位到最強衝擊幀。
 
 第 6 段按 P。拿起手機通話，v2 誤報，實驗複核將其攔下。按 N 比較原始結果。複核僅供離線實驗，其他記錄仍有誤報，也可能增加延遲或漏報。
 
-先介紹前摔與跑步，再展示拿手機通話時的誤報。最後選擇後摔，比較 0.80 和 0.65。分數不代表確診機率。示範使用預先計算的回放，不會即時收集手機動作、撥號、發送簡訊或啟動 SOS。
+先介紹前摔與跑步，再展示拿手機通話時的誤報。最後選擇後摔，比較 0.80 和 0.65。分數不代表跌倒機率。回放使用預先計算的結果。
 
 English
 Unzip and double-click Motion Replay.app on macOS 12 or later. Both Apple silicon and Intel builds are included. This local build is not Apple-notarized. If macOS blocks it, open Replay.html in the same folder for the identical offline demo. No changes to security settings are needed.
 
+USB Live · Mac application only
+1. You need Android SDK Platform Tools on the Mac. Use Android Studio's default SDK location or Homebrew. Commands are below. Use an Android 8 or newer phone with an accelerometer.
+2. Connect one unlocked phone with a USB data cable. Enable USB debugging and authorize only a trusted demo Mac. Install the included Motion-Live.apk once using the command below.
+3. Select USB Live on the Mac. Keep Motion Live in the foreground on the phone. Wait about 3 seconds after the model name appears. Have guests hold the phone securely and tilt it gently. The chart shows six seconds and highlights the last three. Use clip 1 for a positive example. Avoid drops and staged falls.
+4. Gentle motion often fails the gate, so v2 returns zero. Select Preview to see the Mac calculate a hypothetical score from the same features and weights. Dashed links and an amber score mark this calculation. Only the phone can trigger a demo alert. Its default threshold is 0.80.
+5. Silent test starts on with every connection. Change it on either device. On gives visual feedback only. Off requests one short tone per alert at the phone's media volume. Neither mode initiates calls, texts or SOS. The switch affects only the demo. Other apps have independent alarm settings.
+6. The footer retains the trigger score during a 60-second cooldown. Next guest or changing the threshold clears the round and restarts sampling. Select a replay, disconnect or leave the phone app to stop. Unlock and retry if the link drops. Live samples stay in memory. The demo does not record, upload or train on them.
+
+Offline replay
 The demo opens at the peak score of the forward fall. Click Play clip and press F for full screen. Auto tour takes about 68 seconds. Space pauses or resumes, arrows switch clips, and comma or period step one frame. N switches views. P shows the peak frame. Show result jumps to the end in Motion comparison.
 
 The diagram connects eight inputs to eight ReLU nodes and one sigmoid output. The shaded window contains samples 1–150 for the first eight features. After 20 ms it covers samples 2–151, and so on. Subtract its mean and divide by its standard deviation to get z. Select an input for its definition or H1–H8 for bias, output weight and logit contribution. Teal lines show positive weights, orange negative. A blocked gate skips the network. Auto tour plays continuously. Press P to pause at the peak. If all windows are blocked, P shows the strongest impact.
 
 Press P on clip 6. Taking a call triggers a false alarm in v2. Trial review holds it back. Press N to compare. This offline experiment still produces false alarms and may delay or miss a fall.
 
-Start with the forward fall and running. Show the false alarm when taking a call. Finish with the backward fall and compare 0.80 to 0.65. Scores are not diagnostic probabilities. The demo replays precomputed scores. It never reads a live phone or initiates a call, SMS or SOS.
+Start with the forward fall and running. Show the false alarm when taking a call. Finish with the backward fall and compare 0.80 to 0.65. Scores are not fall probabilities. Replay uses precomputed scores.
+
+安装 / 安裝 / Setup
+Homebrew · 可选 / 可選 / optional
+    brew install --cask android-platform-tools
+
+在解压后的 Motion Replay 文件夹中打开终端 / 在解壓後的 Motion Replay 資料夾中開啟終端機 / Open Terminal in the extracted Motion Replay folder
+    adb -d install -r Motion-Live.apk
+
+或使用 Android Studio 默认路径 / 或使用 Android Studio 預設路徑 / Or use the Android Studio default
+    ~/Library/Android/sdk/platform-tools/adb -d install -r Motion-Live.apk
+
+ADB · /opt/homebrew/bin/adb · /usr/local/bin/adb · ~/Library/Android/sdk/platform-tools/adb
+Motion-Live.apk · Android debug build · org.motionstudy.live
 
 Data / 数据 / 資料
 UMAFall v8 · E. Casilari & J. A. Santoyo-Ramón

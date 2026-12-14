@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.sensor.accelerometer" />
+    <application android:label="@string/title" android:allowBackup="false"
+        android:icon="@drawable/motion" android:localeConfig="@xml/locales"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".LiveActivity" android:exported="true"
+            android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

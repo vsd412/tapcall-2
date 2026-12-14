@@ -1,5 +1,6 @@
 """Build a self-contained demo using the frozen phone classifier and local cases."""
 import json
+import os
 from pathlib import Path
 import plistlib
 import shutil
@@ -66,6 +67,17 @@ def run(*args, **opts):
     subprocess.run(args, check=True, **opts)
 
 
+def phone_app(package):
+    live = HERE.parent / "live"
+    env = os.environ.copy()
+    env.setdefault("ANDROID_HOME", env.get("ANDROID_SDK_ROOT", str(Path.home() / "Library/Android/sdk")))
+    run(evaluate.REPO / "android/gradlew", "-q", "testDebugUnitTest", "assembleDebug",
+        cwd=live, env=env)
+    if (live / "build/generated/v2/FallClassifier.kt").read_bytes() != evaluate.CLASSIFIER.read_bytes():
+        raise RuntimeError("The live classifier differs from the replay classifier")
+    shutil.copyfile(live / "build/outputs/apk/debug/MotionLive-debug.apk", package / "Motion-Live.apk")
+
+
 def compile_app(app, work, html):
     contents = app / "Contents"
     resources = contents / "Resources"
@@ -76,7 +88,7 @@ def compile_app(app, work, html):
     info = dict(CFBundleDisplayName=NAME, CFBundleName=NAME,
                 CFBundleIdentifier="org.motionreplay.imu.demo",
                 CFBundleExecutable=executable.name, CFBundlePackageType="APPL",
-                CFBundleShortVersionString="1.2", CFBundleVersion="3",
+                CFBundleShortVersionString="1.3", CFBundleVersion="4",
                 CFBundleIconFile="Replay.icns", LSMinimumSystemVersion="12.0",
                 NSHighResolutionCapable=True, NSPrincipalClass="NSApplication",
                 CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"])
@@ -89,7 +101,7 @@ def compile_app(app, work, html):
     run(work / "icon", icons)
     run("iconutil", "-c", "icns", icons, "-o", resources / "Replay.icns")
     run("xcrun", "clang", *flags, "-framework", "WebKit", "-mmacosx-version-min=12.0",
-        "-arch", "arm64", "-arch", "x86_64", HERE / "main.m", "-o", executable)
+        "-arch", "arm64", "-arch", "x86_64", HERE / "main.m", HERE / "USB.m", "-o", executable)
     archs = subprocess.check_output(["lipo", "-archs", executable], text=True).split()
     if set(archs) != {"arm64", "x86_64"}:
         raise RuntimeError(f"Unexpected architectures: {archs}")
@@ -104,7 +116,7 @@ def main():
     text = text.replace("/*CASES*/", json.dumps(clips, separators=(",", ":"), allow_nan=False))
     weights = json.loads(subprocess.check_output([evaluate.RUNNER, "--weights"]))
     text = text.replace("/*WEIGHTS*/", json.dumps(weights, allow_nan=False))
-    for file in ("words", "motion", "network", "player"):
+    for file in ("words", "motion", "network", "live", "player"):
         text = text.replace("/*" + file.upper() + "*/", (HERE / (file + ".js")).read_text())
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
@@ -116,6 +128,7 @@ def main():
         if shutil.which("node"):
             run("node", HERE / "check.js", html)
         shutil.copyfile(HERE / "Guide.txt", package / "Guide.txt")
+        phone_app(package)
         compile_app(package / (NAME + ".app"), work, html)
         archive = "Motion-Replay-Mac.zip"
         run("ditto", "-c", "-k", "--keepParent", "--norsrc", package, work / archive)

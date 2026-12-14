@@ -2,11 +2,11 @@
 
 [拿取与起身验证 / 拿取與起身驗證 / Handling and rising](PHASE.md) · [Android 采集指南 / Android 採集指南 / Android recording guide](recorder/Guide.txt) · [实机评测 / 實機評測 / Evaluate ZIPs](Validate.command)
 
-手机仍运行 v2。Mac 演示 1.2 使用复核 B，新增复核 C 仅在离线评测运行。
+手机和 USB 实时演示都运行 v2。Mac 回放另显示复核 B，复核 C 仅在离线评测运行。
 
-手機仍執行 v2。Mac 示範 1.2 使用複核 B，新增複核 C 僅供離線評測。
+手機和 USB 即時示範都執行 v2。Mac 回放另顯示複核 B，複核 C 僅供離線評測。
 
-Phones still use v2. The Mac 1.2 demo shows review B. Review C runs only in the offline evaluation.
+Phones and USB Live use v2. Mac replay also shows review B. Review C runs only in the offline evaluation.
 
 ## 简体中文
 
@@ -50,7 +50,7 @@ cd tools/phone_fall
 
 ## Mac 演示包 / Mac 示範套件 / Mac demo
 
-1.2 · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
+1.3 · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
 
 默认展示 8 → 8 → 1 神经网络。点输入看定义，点隐藏节点看贡献。P 定位峰值帧，N 切换动作对比。安装了 Node.js 时，打包会逐窗核对演示与 Kotlin 的输出。
 
@@ -58,13 +58,19 @@ cd tools/phone_fall
 
 The 8 → 8 → 1 diagram opens by default. Select an input for its definition or a hidden node for its contribution. P jumps to peak and N switches views. When Node.js is installed the build verifies all replay windows against Kotlin.
 
-组员只需解压 `Motion-Replay-Mac.zip`，双击 `Motion Replay.app`。本地签名版本未经 Apple 公证。若系统限制打开，双击同目录的 `Replay.html`。按播放和 F 可全屏轮播八段，每轮约 68 秒。演示不连接手机或服务器。参阅[三语讲解指南](demo/Guide.txt)。
+解压 `Motion-Replay-Mac.zip`，双击 `Motion Replay.app`。本地签名版本未经 Apple 公证。若系统限制打开，可用 `Replay.html` 离线回放。按播放和 F 可全屏轮播八段，每轮约 68 秒。
 
-組員解壓縮後雙擊 `Motion Replay.app`。本機簽署版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 `Replay.html`。按播放與 F 即可全螢幕輪播八段，每輪約 68 秒。示範不連接手機或伺服器。參閱[三語示範指南](demo/Guide.txt)。
+解壓縮後雙擊 `Motion Replay.app`。本機簽署版本未經 Apple 公證。若系統限制開啟，可用 `Replay.html` 離線回放。按播放與 F 即可全螢幕輪播八段，每輪約 68 秒。
 
-Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open the included `Replay.html`. Click Play and press F to loop eight clips full screen in about 68 seconds. No phone or server is needed. See the [trilingual guide](demo/Guide.txt).
+Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open `Replay.html` for offline playback. Click Play and press F to loop eight clips full screen in about 68 seconds.
 
-仅构建时需要 / 僅建置時需要 / Build only · macOS + Xcode Command Line Tools + 上述依赖 / 上述相依套件 / dependencies above
+在 Mac 上安装 ADB，按指南给一部已授权 USB 调试的手机安装 `Motion-Live.apk`。点击「USB 实时」。演示应用 `live/` 直接编译原版分类器，仅在前台连接期间发送数据。静默测试默认开启。教学试算不参与判断。不会保存或上传数据，亦无呼救功能。无需安装采集工具。
+
+在 Mac 上安裝 ADB，按指南為一部已授權 USB 偵錯的手機安裝 `Motion-Live.apk`。點選「USB 即時」。示範應用程式 `live/` 直接編譯原版分類器，僅在前景連線期間傳送資料。靜默測試預設開啟。教學試算不參與判斷。不會儲存或上傳資料，亦無求救功能。無需安裝採集工具。
+
+Install ADB on the Mac and use the guide to install `Motion-Live.apk` on one USB-authorized phone. Select USB Live. The companion in `live/` compiles the original classifier and streams only while connected in the foreground. Silent test starts on. Preview never affects decisions. The demo has no recording, upload or SOS functions. No recorder is needed.
+
+仅构建时需要 / 僅建置時需要 / Build only · macOS + Xcode Command Line Tools + Android SDK 36 + 上述依赖 / 上述相依套件 / dependencies above
 
 ```sh
 cd tools/phone_fall

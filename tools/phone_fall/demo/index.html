@@ -35,7 +35,8 @@
 </header>
 <main>
  <aside>
-  <div class="railTitle"><strong data-t="cases"></strong><span>08</span></div>
+  <div class="railTitle" id="clipHeading"><strong data-t="cases"></strong><span>08</span></div>
+  <button class="railTitle" id="usb" hidden aria-pressed="false"><svg><use href="#pulse"/></svg><span data-t="usb"></span></button>
   <nav id="cases"></nav>
  </aside>
  <section class="main">
@@ -70,10 +71,11 @@
      <svg id="edges" aria-hidden="true"></svg>
      <div id="inputs"></div><div id="hidden"></div>
      <div id="output">
-      <div id="outNode"><small>v2</small><strong id="outValue"></strong></div>
+      <div id="outNode"><small id="nodeLabel">v2</small><strong id="outValue"></strong></div>
       <b id="gate"></b>
       <span id="outcome"></span>
       <button id="peak" data-t="peakFrame"></button>
+      <label class="previewToggle" data-tip="previewHint"><input type="checkbox" id="previewNet"><span data-t="previewNet"></span></label>
      </div>
     </div>
     <div id="note"></div>
@@ -93,7 +95,7 @@
    <div class="signalTop">
     <strong data-t="signal"></strong><b id="g"></b>
     <span class="legend"><i></i><span data-t="norm"></span></span>
-    <label class="channels"><input type="checkbox" id="xyz" checked><span>X</span><span>Y</span><span>Z</span></label>
+    <label class="channels"><input type="checkbox" id="xyz" checked><span>X<b id="axis0"></b></span><span>Y<b id="axis1"></b></span><span>Z<b id="axis2"></b></span></label>
     <div class="space"></div>
     <span class="windowLabel"><i></i><span id="windowText"></span></span>
     <span id="time"></span>
@@ -103,7 +105,7 @@
     <input type="range" id="seek" min="0" step="1" data-tip="seek" value="0">
    </div>
   </section>
-  <footer>
+  <footer id="replayBar">
    <button id="previous" data-tip="previous"><svg><use href="#prev"/></svg></button>
    <button id="play"><svg><use id="playIcon" href="#start"/></svg><span id="playWord"></span></button>
    <button id="next" data-tip="next"><svg class="flip"><use href="#prev"/></svg></button>
@@ -115,13 +117,27 @@
     <option data-t="tour" value="tour"></option><option data-t="loop" value="loop"></option><option data-t="once" value="once"></option>
    </select>
   </footer>
+  <footer id="usbBar">
+   <label class="silent" data-tip="silentHint"><input type="checkbox" role="switch" checked id="silent"><i></i><span data-t="silent"></span></label>
+   <strong id="usbStatus" role="status"></strong>
+   <div class="space"></div>
+   <span id="usbPeak"></span>
+   <button id="guest" data-t="guest"></button>
+   <button id="disconnect" data-t="disconnect"></button>
+  </footer>
  </section>
 </main>
+<div id="usbBanner" role="alert" hidden>
+ <span id="usbHint"></span>
+ <button id="retry" data-t="retry"></button>
+ <button id="dismiss" data-tip="close"><svg><use href="#x"/></svg></button>
+</div>
 <div id="overlay" hidden>
  <article role="dialog" aria-modal="true" aria-labelledby="guideTitle">
   <button id="close" data-tip="close"><svg><use href="#x"/></svg></button>
   <h2 id="guideTitle" data-t="about"></h2>
   <p data-t="controls"></p>
+  <p data-t="usbGuide" id="usbGuide" hidden></p>
   <p data-t="sliding"></p>
   <p data-t="method"></p>
   <p data-t="howNetwork"></p>
@@ -142,6 +158,7 @@ const weights = /*WEIGHTS*/;
 /*WORDS*/
 /*MOTION*/
 /*NETWORK*/
+/*LIVE*/
 /*PLAYER*/
 </script>
 </body>

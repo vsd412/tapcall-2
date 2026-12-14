@@ -39,11 +39,19 @@ function translate() {
     source.textContent = t(clips[i].source);
   });
   showTitle();
+  usbLabels();
   playLabel();
   resize();
 }
 
 function showTitle() {
+  if (session?.buffer.number) {
+    $("title").textContent=session.model;
+    $("source").textContent=t("usb")+" · 50 Hz";
+    $("credit").textContent=t("changes");
+    playlist.forEach(({button})=>button.setAttribute("aria-pressed","false"));
+    return;
+  }
   const clip = playing();
   $("title").textContent = t(clip.name);
   $("source").textContent = clip.source === "Synthetic" ? t("Synthetic")
@@ -66,11 +74,13 @@ function resize() {
   $("estimate").textContent = t(inspecting() ? "tiltOnly" : "estimate");
   $("phone").style.fontSize = Math.min(box.clientHeight * .395, box.clientWidth * .40) + "px";
   if (inspecting()) network.layout();
+  if (session?.buffer.number) return paintLive();
   draw = wave(playing().frames, $("xyz").checked);
   paint(index);
 }
 
 function paint(i) {
+  if (session?.buffer.number) return paintLive();
   index = Math.max(0, Math.min(last(), i));
   const clip = playing(), frame = clip.frames[index];
   const done = index === last() && !active, warm = frame[3] === null;
@@ -106,6 +116,7 @@ function paint(i) {
 }
 
 function select(i, start = 0, now = performance.now()) {
+  if (session) leaveUSB();
   current = (i + clips.length) % clips.length;
   preview = false;
   focusFrame = peakIndex(playing().frames);
@@ -159,6 +170,7 @@ function tick(now) {
 }
 
 function play() {
+  if (session) leaveUSB();
   if (active) return;
   if (preview || index === last()) select(current);
   active = true;
@@ -192,11 +204,18 @@ $("next").onclick = () => select(current+1);
 $("previous").onclick = () => select(current-1);
 $("full").onclick = fullscreen;
 $("seek").oninput = () => step(+$("seek").value);
-$("threshold").onchange = () => { compare(); paint(index); };
+$("threshold").onchange = () => {
+  if (session) {
+    native.postMessage(["L","M","H"][$("threshold").selectedIndex]);
+  } else {
+    compare();
+    paint(index);
+  }
+};
 $("xyz").onchange = resize;
 $("lang").onchange = translate;
 $("about").onclick = () => {
-  pause();
+  if (!session) pause();
   $("overlay").hidden = false;
   $("close").focus();
 };
@@ -214,6 +233,7 @@ document.addEventListener("keydown", e => {
   }
   if (e.target.tagName === "SELECT" && ["ArrowLeft","ArrowRight"," "].includes(e.key)) return;
   if (e.target.tagName === "INPUT" && e.target.type === "checkbox" && e.key === " ") return;
+  if (session && !["n","N","f","F"].includes(e.key)) return;
   const actions = {
     " ": toggle, "ArrowLeft": () => select(current-1), "ArrowRight": () => select(current+1),
     ",": () => step(index-1), ".": () => step(index+1), "f": fullscreen, "F": fullscreen,
@@ -227,6 +247,7 @@ document.addEventListener("keydown", e => {
 });
 window.addEventListener("resize", resize);
 initializePhone();
+setupUSB();
 select(0);
 preview = true;
 index = position = focusFrame;

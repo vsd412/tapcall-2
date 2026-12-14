@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#import "USB.h"
 
 // No HTTP server or networked content. The sole page is a signed bundle resource.
 @interface Controller : NSObject <NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate>
@@ -7,6 +8,7 @@
 @property (strong) WKWebView *web;
 @property (strong) NSURL *page;
 @property (strong) id displayActivity;
+@property (strong) USB *usb;
 @end
 
 @implementation Controller
@@ -43,6 +45,12 @@
     config.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
     [config.userContentController addScriptMessageHandler:self name:@"presentation"];
     self.web = [[WKWebView alloc] initWithFrame:frame configuration:config];
+    self.usb = [USB new];
+    __weak WKWebView *pageView = self.web;
+    self.usb.receive = ^(NSArray *packets) {
+        [pageView callAsyncJavaScript:@"window.receiveMotion(batch)" arguments:@{@"batch":packets}
+                             inFrame:nil inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+    };
     self.web.navigationDelegate = self;
     self.window.contentView = self.web;
     self.page = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html"];
@@ -65,7 +73,11 @@
 
 - (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message {
-    if (!message.frameInfo.isMainFrame || ![message.body isKindOfClass:NSString.class]) return;
+    if (!message.frameInfo.isMainFrame || ![message.frameInfo.request.URL isEqual:self.page] ||
+        ![message.body isKindOfClass:NSString.class]) return;
+    if ([message.body isEqual:@"usb"]) [self.usb start];
+    if ([message.body isEqual:@"leave"]) [self.usb stop];
+    if ([message.body length] == 1) [self.usb command:message.body];
     if ([message.body isEqual:@"full"]) [self.window toggleFullScreen:nil];
     if ([message.body isEqual:@"play"] && !self.displayActivity) {
         self.displayActivity = [NSProcessInfo.processInfo
@@ -79,6 +91,11 @@
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }
+- (void)applicationWillTerminate:(NSNotification *)note { [self.usb finish]; }
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    [self.usb stop];
+    [view reload];
+}
 @end
 
 int main(void) {

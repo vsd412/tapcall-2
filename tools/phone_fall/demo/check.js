@@ -2,7 +2,8 @@
 const {readFileSync} = require("node:fs");
 const assert = require("node:assert/strict");
 const {infer,peakIndex} = require("./network.js");
-const {advance,sampleRange} = require("./motion.js");
+const {advance,sampleRange,orientation} = require("./motion.js");
+const {LiveBuffer} = require("./live.js");
 const html = readFileSync(process.argv[2],"utf8");
 const json = name => JSON.parse(html.split("const "+name+" = ")[1].split(";")[0]);
 const weights = json("weights"), clips = json("clips");
@@ -12,6 +13,7 @@ assert(weights.w1.every(row => row.length===8));
 assert.equal(weights.w2.length,8);
 assert(html.includes(readFileSync(__dirname+"/network.js","utf8")));
 assert(html.includes(readFileSync(__dirname+"/motion.js","utf8")));
+assert(html.includes(readFileSync(__dirname+"/live.js","utf8")));
 assert.deepEqual(sampleRange(148),[1,149]);
 assert.deepEqual(sampleRange(149),[1,150]);
 assert.deepEqual(sampleRange(150),[2,151]);
@@ -67,3 +69,33 @@ for(const {frames,name} of clips) {
 }
 assert(warm && blocked && evaluated);
 console.log({warm,blocked,evaluated,largestError});
+
+// Exercise the live protocol using the public and synthetic replays only.
+const stream=new LiveBuffer(orientation);
+const first=[1,true,.8,0,0,[0,0,1,null,null,null,null]];
+for (const bad of [null,[],[1,true,.8,0,0],[2,...first.slice(1)],
+    [1,true,.8,0,0,[0,0,NaN,null,null,null,null]],[1,false,.8,0,0,[0,0,1,0,0,false,[]]]])
+  assert.equal(stream.push(bad),false);
+let liveFrames=0;
+for (const {frames} of clips) {
+  let fired=null, peak=null;
+  for (const [i,f] of frames.entries()) {
+    if (f[5]) peak=Math.max(peak ?? 0,f[3]);
+    if (!fired && f[3]>=.8) fired={i,score:f[3]};
+    const packet=[i+1,i%2===0,.8,+!!fired,fired?60000-(i-fired.i)*20:0,f.slice(0,7)];
+    assert(stream.push(packet));
+    assert.equal(stream.frames.length,Math.min(i+1,300));
+    assert.equal(stream.peak,peak);
+    assert.equal(stream.alertScore,fired?.score ?? null);
+    assert.equal(stream.silent,packet[1]);
+    assert.equal(stream.count,packet[3]);
+    assert(!stream.pose.includes("NaN"));
+    liveFrames++;
+  }
+  assert(!stream.push([frames.length+2,true,.8,0,0,frames.at(-1).slice(0,7)]));
+}
+assert(stream.push(first));
+assert.equal(stream.peak,null);
+assert.equal(stream.alertScore,null);
+assert.equal(stream.frames.length,1);
+console.log({liveFrames});

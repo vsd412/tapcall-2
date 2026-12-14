@@ -1,0 +1,23 @@
+<resources>
+    <string name="title">动作演示</string>
+    <string name="head">手机跌倒检测</string>
+    <string name="link">等待连接</string>
+    <string name="hint">在 Mac 上打开 Motion Replay，点击「USB 实时」。</string>
+    <string name="warm">采样中</string>
+    <string name="no">未触发</string>
+    <string name="yes">演示触发</string>
+    <string name="prior">此前已触发</string>
+    <string name="cool">冷却中</string>
+    <string name="gate">初筛未通过 · 阈值 %1$s</string>
+    <string name="score">网络得分 %1$s</string>
+    <string name="limit">阈值 %1$s</string>
+    <string name="mute">静默测试</string>
+    <string name="muted">触发只显示结果</string>
+    <string name="sound">触发时播放一声提示音</string>
+    <string name="again">下一位</string>
+    <string name="stop">结束演示</string>
+    <string name="safe">握稳手机，轻轻转动。无需跌倒或抛掷。此演示不会呼救。</string>
+    <string name="fail">连接不可用，请重新打开演示。</string>
+    <string name="connected">USB 实时 · 50 Hz · v2</string>
+    <string name="events">触发次数</string>
+</resources>
