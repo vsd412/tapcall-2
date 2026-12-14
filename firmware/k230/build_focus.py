@@ -125,7 +125,11 @@ def live_window(pl, app, mode, seconds, recorder=None):
     event = -5000
     prev = 0
     gaps = []
+    if recorder:
+        os.exitpoint(os.EXITPOINT_ENABLE)
     while time.ticks_diff(time.ticks_ms(), started) < seconds*1000:
+        if recorder:
+            os.exitpoint()
         image = pl.get_frame()
         if image is None:
             continue
@@ -161,11 +165,14 @@ def live_window(pl, app, mode, seconds, recorder=None):
         if recorder:
             suspect = result['status'] == 'FALL_CANDIDATE' or review.motion.last_hit == t
             state = recorder.update(t, review.confirmed, suspect)
+            state += '   %ds left' % max(0, seconds - t//1000)
         else:
             state = '%s   %d/%d' % (mode, accepted, attempts)
         pl.osd_img.draw_string_advanced(6, 32, 17, 'UART OFF   ' + state,
                                         color=(255, 255, 255, 255))
         pl.show_image()
+        if recorder:
+            recorder.progress(t, image, count, result['status'], state)
         if not recorder or count % 5 == 0:
             gc.collect()
     elapsed = time.ticks_diff(time.ticks_ms(), started)
@@ -177,6 +184,20 @@ def live_window(pl, app, mode, seconds, recorder=None):
               gaps[-1], gc.mem_free())
     if recorder:
         recorder.end_window()
+        summary = 'saved %d' % recorder.video.saved
+        if recorder.error:
+            summary = 'VIDEO OFF'
+        elif not count:
+            summary = 'NO CAMERA FRAMES'
+        elif recorder.test_mode and not recorder.video.saved:
+            summary = 'NO CLIP'
+        pl.osd_img.clear()
+        pl.osd_img.draw_rectangle(0, 0, size[0], 60, color=(255, 16, 24, 32), fill=True)
+        pl.osd_img.draw_string_advanced(8, 12, 26, 'DONE    '+summary+'    UART OFF',
+                                        color=(255, 255, 255, 255))
+        pl.show_image()
+        recorder.preview(None, 'DONE    ' + summary, 'UART OFF')
+        return summary
 
 
 def live(home, target, mode, seconds):

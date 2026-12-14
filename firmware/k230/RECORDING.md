@@ -2,9 +2,21 @@
 
 ## 手动演示
 
-在已准备好的模块上，用 CanMV IDE 打开 `/sdcard/tapcall_record_demo.py`，点击运行。
-看到 **UART OFF** 和 **BUFFER** 表示正在本地滚动缓存。三分钟后自动退出。
-原来的 `tapcall_focus_demo.py` 仍然不录像。两份脚本都无需写入启动文件。
+只需将相机模块接到电脑。无需连接底座、配对手机或更新手机应用。用 IDE 打开
+按下文生成的本地脚本，确认包含 `to_ide=False` 和 `compressed_for_ide`，再点击运行。
+旧的板载脚本可能仍使用硬件预览。修改磁盘文件后，关闭旧标签并重新打开。
+
+- **录像自检** 用 `tapcall_record_check.py`。从检测循环开始计时，第 15 秒模拟触发，
+  约第 25 秒应看到 `Saved /data/tapcall/…-test.mp4`。第 28 秒结束检测，等清理完毕后
+  核对 `Camera test finished saved 1` 和 IDE 恢复运行按钮。无需表演摔倒。
+- **现场演示** 用 `tapcall_record_demo.py`。运行三分钟，默认仅在确认后保存。
+  没有事件时应看到 `Camera test finished saved 0`。
+- **仅检测** 用 `tapcall_focus_demo.py`。此脚本不录像。所有实验脚本都无需写入启动文件。
+
+屏幕上应显示剩余秒数。IDE 终端约每三秒报告检测帧数和视频帧数，两者都应持续增加。
+结束后 IDE 可能保留最后一帧。若出现 `Video disabled Encoder stopped`、计数停止且
+超过预定时长仍无法退出，本次测试未通过。先在 IDE 中停止，若无响应则断开连接，
+待确认没有写卡操作后给模块重新上电。重新运行前核对脚本版本。
 
 - **BUFFER** 只在内存里保留最近的视频。后面的数字是本次已保存的片段数。
 - **REC fall** 表示实验检测器确认摔倒，开始保存事件前后的画面。
@@ -28,6 +40,7 @@
 脚本开头的参数可在 IDE 中修改。只想检查录像效果时，在测试副本中把
 `TEST_AT_SECONDS` 设为 `15`。运行约 25 秒后会出现一段带 `test` 标记的真实相机录像，
 无需做摔倒动作。测试只模拟触发时刻，不验证检测准确率。默认不注入任何事件。
+只改此参数不会缩短总运行时间。要在 28 秒结束，请用下面的自检生成命令。
 
 | 参数 | 默认值 | 含义 |
 | --- | --- | --- |
@@ -43,7 +56,7 @@
 home="$HOME/Library/Application Support/TapCall Review"
 out="$(mktemp -d)"
 "$home/env/bin/python" -B build_recording.py "$home" "$out/tapcall_record_demo.py"
-"$home/env/bin/python" -B build_recording.py "$home" "$out/video_check.py" --seconds 28 --test-at 15
+"$home/env/bin/python" -B build_recording.py "$home" "$out/tapcall_record_check.py" --seconds 28 --test-at 15
 "$home/env/bin/python" -B -m unittest test_recording test_focus
 ```
 
@@ -55,7 +68,11 @@ out="$(mktemp -d)"
 实测固件为 CanMV v1.8，版本标识 `c2d1f5c`。通道 0 保留显示，通道 2 继续向
 姿态模型提供 640 × 480 RGB 平面图。通道 1 单独输出 YUV420SP，使用硬件 H.264
 编码器，640 × 480，目标 15 帧/秒、320 kbit/s。该固件需要在传感器通道单独限帧。
-更换固件时请复核 `PipeLine.create(dont_init=True)`、`Sensor._set_chn_fps` 和
+该板附带的 `PipeLine.create` 固定开启硬件预览。在 IDE 持续请求画面时，
+旧录像脚本曾出现条纹、编码停止和到时无法退出，单独更换编码通道未解决。
+新脚本直接初始化屏幕，关闭硬件回传，从检测输入另取 320 × 240 的副本，
+每秒最多生成五张软件 JPEG 预览。预览失败时查看板载屏幕和终端。
+更换固件时请复核 `Display.init`、`Sensor._set_chn_fps` 和
 [对应版本的编码器接口](https://github.com/kendryte/canmv_k230/blob/v1.8/port/builtin_py/media/vencoder.py)。
 
 [缓存](event_video.py)按编码时间戳和关键帧分组，压缩数据上限 1,400,000 字节，
@@ -68,7 +85,8 @@ out="$(mktemp -d)"
 
 ## 设备验证
 
-同一模块上的短时测试，现场没有人摔倒。各行是不同轮次，场景和负载有少量差异。
+以下为旧版通过 USB 运行且未持续请求 IDE 预览的短时基线。新版带预览的实机测试仍待验证。
+同一模块上现场没有人摔倒。各行是不同轮次，场景和负载有少量差异。
 检测帧率按实际完成的推理循环数计算。视频时间戳与检测帧率分开测量。
 
 | 工况 | 检测帧数 / 秒数 | 检测帧率 | 帧间隔第 95 百分位 |

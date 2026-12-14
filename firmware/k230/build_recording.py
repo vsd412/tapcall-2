@@ -35,7 +35,8 @@ try:
     app = PoseApp()
     app.configure()
     pl.sensor.run()
-    live_window(pl, app, %r, %d, recorder)
+    summary = live_window(pl, app, %r, %d, recorder)
+    time.sleep_ms(400)
 finally:
     recorder.close()
     if app:
@@ -43,6 +44,7 @@ finally:
     pl.destroy()
     gc.collect()
     nn.shrink_memory_pool()
+print('Camera test finished', summary)
 """ % (mode, seconds)
     write(target, code)
 

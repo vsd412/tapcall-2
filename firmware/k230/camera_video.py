@@ -2,9 +2,11 @@
 import os
 import time
 import uctypes
+import image
 
+from media.display import Display
 from media.media import MediaManager, VIDEO_ENCODE_MOD_ID, VENC_DEV_ID
-from media.sensor import CAM_CHN_ID_1, Sensor
+from media.sensor import CAM_CHN_ID_0, CAM_CHN_ID_1, CAM_CHN_ID_2, Sensor
 from media.vencoder import Encoder, ChnAttrStr, StreamData
 from media.mp4format import (K_MP4_CODEC_ID_H264, K_MP4_CONFIG_MUXER, K_MP4_STREAM_VIDEO,
                              k_mp4_config_s, k_mp4_frame_data_s, k_mp4_track_info_s,
@@ -106,16 +108,29 @@ class CameraVideo:
     def __init__(self, pre, post, suspects, test_at):
         self.video = EventVideo(ClipFile(), pre, post, suspects)
         self.test_at = test_at
+        self.test_mode = bool(test_at)
         self.link = self.header = None
         self.encoder = Encoder()
         self.stream = StreamData()
         self.started = self.created = self.error = False
         self.since = self.max_ms = 0
+        self.thumbnail = None
+        self.next_preview = self.next_report = 0
 
     def create(self, pl):
-        # Keep the display on channel 0 and the native detector on channel 2.
-        pl.create(to_ide=True, dont_init=True)
-        sensor = pl.sensor
+        # The bundled PipeLine.create forces hardware IDE writeback even
+        # when passed to_ide=False. Set up its LCD and pose channels directly.
+        pl.sensor = sensor = Sensor(fps=30)
+        sensor.reset()
+        sensor.set_framesize(width=640, height=480, chn=CAM_CHN_ID_0)
+        sensor.set_pixformat(Sensor.YUV420SP, chn=CAM_CHN_ID_0)
+        sensor.set_framesize(width=640, height=480, chn=CAM_CHN_ID_2)
+        sensor.set_pixformat(Sensor.RGBP888, chn=CAM_CHN_ID_2)
+        pl.osd_img = image.Image(640, 480, image.ARGB8888)
+        Display.bind_layer(**sensor.bind_info(x=0, y=0, chn=CAM_CHN_ID_0),
+                           layer=Display.LAYER_VIDEO1)
+        Display.init(Display.ST7701, width=640, height=480, osd_num=1, to_ide=False)
+        pl.display_size = [Display.width(), Display.height()]
         try:
             self.video.writer.check_space()
             sensor.set_framesize(width=640, height=480, chn=CAM_CHN_ID_1, alignment=12)
@@ -135,6 +150,38 @@ class CameraVideo:
         except Exception as exc:
             self.fail(exc)
         MediaManager.init()
+
+    def progress(self, t, frame, count, status, state):
+        if t >= self.next_report:
+            self.next_report = t + 3000
+            print(state, 'detection frames', count, 'video frames', self.video.frames)
+        if self.next_preview is not None and t >= self.next_preview:
+            self.next_preview = t + 200
+            self.preview(frame, status, state)
+
+    def preview(self, frame, status, state):
+        # Software JPEG from a smaller copy. Never modify the model input,
+        # the LCD overlay or the full-size video sent to the SD card.
+        if self.next_preview is None:
+            return
+        try:
+            if frame is None:
+                small = image.Image(320, 240, image.RGB565)
+                small.clear()
+            else:
+                if self.thumbnail is None:
+                    self.thumbnail = image.Image(320, 240, image.RGB888)
+                pixels = self.thumbnail.to_numpy_ref()
+                for c in range(3):
+                    pixels[:, :, c] = frame[c, ::2, ::2]
+                small = self.thumbnail.to_rgb565()
+            small.draw_rectangle(0, 0, 320, 42, color=(16, 24, 32), fill=True)
+            small.draw_string_advanced(5, 1, 16, status, color=(255, 255, 255))
+            small.draw_string_advanced(5, 21, 16, state, color=(120, 255, 210))
+            small.compressed_for_ide(quality=55)
+        except Exception as exc:
+            self.next_preview = self.thumbnail = None
+            print('IDE preview unavailable', exc)
 
     def _poll(self):
         enc, stream = self.encoder, self.stream

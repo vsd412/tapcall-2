@@ -2,10 +2,12 @@
 import json
 from pathlib import Path
 import random
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from build_focus import live_window
 from build_recording import recording
 from event_video import EventVideo
 from fall_logic import PoseFallDetector
@@ -142,6 +144,42 @@ class RecordingTests(unittest.TestCase):
                     video.step()
             self.assertEqual(video.saved, expected)
 
+    def test_preview_failure_cannot_stop_recording_or_progress(self):
+        modules = {name: MagicMock() for name in (
+            'uctypes', 'image', 'media', 'media.display', 'media.media',
+            'media.sensor', 'media.vencoder', 'media.mp4format')}
+        with patch.dict(sys.modules, modules):
+            from camera_video import CameraVideo
+            recorder = CameraVideo(10, 10, False, 15)
+        recorder.started = True
+        thumbnail = modules['image'].Image.return_value
+        jpeg = thumbnail.to_rgb565.return_value.compressed_for_ide
+        jpeg.side_effect = MemoryError('preview')
+        frame = MagicMock()
+        with patch('builtins.print') as log:
+            for t in (0, 30, 200, 3001):
+                recorder.progress(t, frame, t, 'UPRIGHT', 'BUFFER')
+            log.assert_any_call('BUFFER', 'detection frames', 3001, 'video frames', 0)
+        jpeg.assert_called_once()
+        frame.__setitem__.assert_not_called()
+        self.assertTrue(recorder.started)
+        self.assertFalse(recorder.error)
+
+    def test_missing_camera_frames_still_finish_without_claiming_success(self):
+        pl, recorder, clock, system = MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        pl.get_frame.return_value = None
+        pl.get_display_size.return_value = (640, 480)
+        recorder.error = False
+        clock.ticks_ms.side_effect = [100, 200, 500, 1100, 1105]
+        clock.ticks_diff.side_effect = lambda a, b: a - b
+        with patch.dict(live_window.__globals__, dict(time=clock, os=system,
+                        FocusReview=MagicMock(), PoseFocus=MagicMock())):
+            summary = live_window(pl, None, 'rescue', 1, recorder)
+        self.assertEqual(summary, 'NO CAMERA FRAMES')
+        self.assertEqual(pl.get_frame.call_count, 2)
+        recorder.end_window.assert_called_once()
+        recorder.preview.assert_called_once_with(None, 'DONE    NO CAMERA FRAMES', 'UART OFF')
+
     def test_generation_and_no_transport_or_fake_trigger_by_default(self):
         with tempfile.TemporaryDirectory() as tmp, patch('build_recording.Engine') as engine:
             root = Path(tmp)
@@ -154,10 +192,13 @@ class RecordingTests(unittest.TestCase):
             for required in ('UART OFF', 'TEST_ONLY = True', 'PRE_SECONDS = 10',
                              'TEST_AT_SECONDS = 0', 'POST_SECONDS = 10', 'SAVE_SUSPECTS = False',
                              'timeout=0', 'enc.ReleaseStream', 'recorder.update(t, review.confirmed',
-                             'fmp4_flag = True', "live_window(pl, app, 'rescue', 180, recorder)"):
+                             'fmp4_flag = True', "live_window(pl, app, 'rescue', 180, recorder)",
+                             'to_ide=False', 'compressed_for_ide(', 'os.exitpoint()',
+                             'Camera test finished', 'detection frames', 'video frames'):
                 self.assertIn(required, code)
+            self.assertLess(code.index('pl.destroy()'), code.index('Camera test finished'))
             for forbidden in ('from event_video', 'YbUart', 'uart.send', 'socket', 'network',
-                              'audio_stream', 'main.py', 'boot.py'):
+                              'audio_stream', 'main.py', 'boot.py', 'pl.create(', 'to_ide=True'):
                 self.assertNotIn(forbidden, code)
             with self.assertRaises(FileExistsError):
                 recording(root, target)
