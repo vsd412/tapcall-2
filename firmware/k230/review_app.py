@@ -1,6 +1,7 @@
 """Drag a local video onto the viewer. Launch with the desktop Python environment."""
 import argparse
 from bisect import bisect_right
+from itertools import accumulate
 from pathlib import Path
 import sys
 import time
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame,
                                QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 from video_review import DEFAULT_HOME, Engine, analyze
-from video_library import discover
+from video_library import demo_matches, demo_playlist, discover, results
 from review_widgets import CORAL, GOLD, HELP, MINT, ROUTES, Gallery, Menu, Readings, explanation
 
 LINKS = ((0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6), (5, 6), (5, 7),
@@ -28,7 +29,6 @@ QLabel#title {font-size:23px; font-weight:700;}
 QLabel#minor {color:#a2b5c9; font-size:13px;}
 QLabel#section {font-size:15px; font-weight:600;}
 QLabel#value {font-size:21px; font-weight:650;}
-QLabel#badge {color:#73e5cd; background:#133731; border-radius:12px; padding:5px 11px; font-weight:600; font-size:12px;}
 QLabel#clock {font-family:Menlo,monospace; font-size:13px; color:#c4d4e2;}
 QFrame#card {background:#172330; border:1px solid #283848; border-radius:15px;}
 QPushButton, QComboBox {background:#223243; border:1px solid #344659; border-radius:8px;
@@ -91,7 +91,7 @@ class Worker(QThread):
         try:
             if not self.engine:
                 self.engine = Engine(self.home, self.device)
-            self.clip = analyze(self.engine, self.path, self.mode,
+            self.clip = analyze(self.engine, self.path, 'auto',
                                 self.progress.emit, self.isInterruptionRequested, self.entry)
         except InterruptedError:
             pass
@@ -208,6 +208,9 @@ class Viewer(QWidget):
         self.queue = []
         self.worker = Worker(home, device)
         self.worker.finished.connect(self.loaded)
+        self.buffer = Worker(home, device)
+        self.buffer.finished.connect(self.buffered)
+        self.prefetching = self.demo_active = False
         self.timer = QTimer(self)
         self.timer.setInterval(16)
         self.timer.timeout.connect(self.tick)
@@ -219,17 +222,14 @@ class Viewer(QWidget):
         header = QHBoxLayout()
         root.addLayout(header)
         header.addWidget(label('摔倒检测回放', 'title'))
-        header.addSpacing(8)
-        header.addWidget(label('本地分析   /   不发警报', 'badge'))
         header.addStretch()
-        self.mode = Menu()
-        self.mode.addItems(['画面自动识别', '完整画面', '仅右半幅'])
-        self.mode.setToolTip('自动识别原名的 URFD 双画面预览。更改后会重新分析。')
-        self.mode.activated.connect(self.reload)
-        self.examples = button(f'演示片库   {len(self.library)}', self.browse, True)
+        self.demo = button('开始演示', self.toggle_demo, True)
+        self.demo.setVisible(bool(self.library))
+        self.demo.setToolTip('循环播放精选摔倒与日常片段，按 Esc 结束')
+        self.examples = button(f'演示片库   {len(self.library)}', self.browse)
         self.examples.setVisible(bool(self.library))
         self.choose = button('选择视频', self.pick, not self.library)
-        for item in (self.mode, self.examples, self.choose):
+        for item in (self.demo, self.examples, self.choose):
             header.addWidget(item)
         body = QHBoxLayout()
         body.setSpacing(16)
@@ -287,7 +287,8 @@ class Viewer(QWidget):
         summary.setSpacing(6)
         line = QHBoxLayout()
         summary.addLayout(line)
-        line.addWidget(label('整段结果', 'section'))
+        self.summary_title = label('整段结果', 'section')
+        line.addWidget(self.summary_title)
         line.addStretch()
         self.coverage = label('打开视频后自动检测')
         line.addWidget(self.coverage)
@@ -335,16 +336,11 @@ class Viewer(QWidget):
         exports.addWidget(self.csv)
         exports.addWidget(self.board)
         self.footer = label('空格播放或暂停     左右键逐帧查看     本机推理与板端结果可能不同')
-        bottom = QHBoxLayout()
-        root.addLayout(bottom)
-        bottom.addWidget(self.footer, 1)
-        self.auto_pause = QCheckBox('遇到事件暂停')
-        self.auto_pause.setToolTip('播放到黄色或红色标记时暂停，按空格继续')
-        bottom.addWidget(self.auto_pause)
+        root.addWidget(self.footer)
         self.set_ready(False)
         for key, slot in [('Space', self.toggle), ('Left', lambda: self.step(-1)),
                           ('Right', lambda: self.step(1)), ('Ctrl+O', self.pick),
-                          ('Ctrl+L', self.browse)]:
+                          ('Ctrl+L', self.browse), ('Escape', self.stop_demo)]:
             QShortcut(key, self, activated=slot)
 
     def set_ready(self, ready):
@@ -352,8 +348,8 @@ class Viewer(QWidget):
             w.setEnabled(ready)
         self.board.setEnabled(ready and bool(self.stage.clip.params))
         for widget in (self.previous, self.following):
-            widget.setVisible(ready and self.entry is not None and len(self.queue) > 1)
-        self.recompute.setVisible(ready and self.stage.clip.info.get('cached', False))
+            widget.setVisible(ready and not self.demo_active and self.entry in self.queue and len(self.queue) > 1)
+        self.recompute.setVisible(ready and not self.demo_active and self.stage.clip.info.get('cached', False))
 
     def overlay(self, enabled):
         self.stage.overlay = enabled
@@ -365,6 +361,7 @@ class Viewer(QWidget):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
+        self.stop_demo()
         self.load(Path(event.mimeData().urls()[0].toLocalFile()))
 
     def stage_click(self):
@@ -377,9 +374,91 @@ class Viewer(QWidget):
         self.pause()
         QMessageBox.information(self, '判定说明', HELP)
 
+    def toggle_demo(self):
+        if self.demo_active:
+            self.stop_demo()
+            return
+        if self.stage.busy or self.prefetching:
+            return
+        playlist = demo_playlist(self.library, results(self.worker.home, self.library))
+        if not playlist:
+            self.pause()
+            QMessageBox.information(self, '演示片库', '缺少已验证的摔倒和日常片段，请重新生成本地片库索引。')
+            return
+        self.queue = playlist
+        self.demo_active = True
+        self.demo.setText('结束演示')
+        self.example(playlist[0])
+
+    def stop_demo(self):
+        if not self.demo_active:
+            return
+        self.pause()
+        self.demo_active = False
+        self.demo.setText('开始演示')
+        if self.prefetching:
+            self.demo.setEnabled(False)
+            self.buffer.requestInterruption()
+        else:
+            self.release_buffer()
+        if self.stage.clip:
+            self.present(self.stage.index)
+
+    def release_buffer(self):
+        if self.buffer.clip:
+            self.buffer.clip.close()
+            self.buffer.clip = None
+
+    def buffered(self):
+        self.prefetching = False
+        if not self.demo_active:
+            self.release_buffer()
+            self.demo.setEnabled(not self.stage.busy)
+        if self.closing:
+            self.close()
+
+    def advance_demo(self):
+        if self.buffer.clip is None:
+            self.stop_demo()
+            self.footer.setText('下一段无法读取，轮播已结束。请检查本地片库。')
+            return
+        self.stage.clip.close()
+        self.entry = self.buffer.entry
+        self.stage.clip, self.buffer.clip = self.buffer.clip, None
+        self.present()
+        self.restart_clock()
+
+    def demo_status(self, frame, count):
+        # Only reveal events reached on the video clock, including after a seek.
+        n = self.stage.index+1
+        tracked = self.tracked[self.stage.index]
+        self.coverage.setText(f'追踪 {tracked} / {n} 帧   {tracked/n:.0%}')
+        self.reveal(count)
+        self.hint.setText('点击定位' if count else '等待事件')
+        if any(kind == 'RULE' for _, kind in self.timeline.marks):
+            text, color = '规则确认摔倒', CORAL
+            description = explanation(self.stage.clip)
+        elif count:
+            text, color = '疑似摔倒', GOLD
+            description = '已检测到'+EVENTS[self.timeline.marks[-1][1]]+'，继续观察姿态与运动。'
+        elif not frame.poses:
+            text, color = '等待人体出现', '#a2b5c9'
+            description = '当前画面没有可用的人体轨迹。'
+        elif frame.state == 'FALL_CANDIDATE':
+            text, color = '下落观察中', GOLD
+            description = '已检测到快速下落，正在检查低位姿态是否持续。'
+        else:
+            text, color = '未触发检测', MINT
+            description = '正在追踪人体，尚未发现需要复核的事件。'
+        if self.verdict.text() != text:
+            self.verdict.setText(text)
+            self.verdict.setStyleSheet('color:'+color)
+        self.detail.setText(description)
+
     def browse(self):
         if self.stage.busy or not self.library:
             return
+        self.stop_demo()
         self.pause()
         if not self.gallery:
             self.gallery = Gallery(self, self.worker.home, self.library)
@@ -388,7 +467,6 @@ class Viewer(QWidget):
             self.example(self.gallery.chosen)
 
     def example(self, entry):
-        self.mode.setCurrentIndex(0)
         self.load(entry.path, entry, use_cache=True)
 
     def neighbor(self, delta):
@@ -399,6 +477,7 @@ class Viewer(QWidget):
             self.load(self.stage.clip.path, self.entry)
 
     def pick(self):
+        self.stop_demo()
         if self.stage.busy:
             self.worker.requestInterruption()
             self.choose.setText('正在取消')
@@ -426,12 +505,12 @@ class Viewer(QWidget):
         self.progress.setValue(0)
         self.progress.show()
         self.choose.setText('取消分析')
-        self.mode.setEnabled(False)
+        self.demo.setEnabled(False)
         self.examples.setEnabled(False)
         self.stage.busy = True
         self.stage.update()
         self.entry = entry
-        self.filename.setText(entry.title if entry else
+        self.filename.setText('正在准备演示' if self.demo_active else entry.title if entry else
                               self.filename.fontMetrics().elidedText(path.name, Qt.ElideMiddle, 320))
         self.filename.setToolTip(str(path))
         self.verdict.setText('分析中')
@@ -446,7 +525,6 @@ class Viewer(QWidget):
         self.footer.setText('视频在本机处理。关闭视频时清除临时缓存。')
         self.worker.path = path
         self.worker.entry = entry if use_cache else None
-        self.worker.mode = ('auto', 'full', 'right')[self.mode.currentIndex()]
         self.worker.error = self.worker.clip = None
         self.worker.start()
 
@@ -457,12 +535,13 @@ class Viewer(QWidget):
             self.close()
             return
         self.progress.hide()
-        self.mode.setEnabled(True)
+        self.demo.setEnabled(not self.prefetching)
         self.examples.setEnabled(True)
         self.choose.setText('选择视频')
         self.stage.update()
         clip = self.stage.clip
         if not clip:
+            self.stop_demo()
             self.verdict.setText('无法分析' if self.worker.error else '已取消')
             self.coverage.setText('请重新选择视频')
             self.detail.setText('支持 MP4、MOV 和 M4V')
@@ -470,11 +549,41 @@ class Viewer(QWidget):
             if self.worker.error:
                 QMessageBox.warning(self, '无法分析视频', self.worker.error[:450])
             return
+        self.present()
+        self.toggle()
+
+    def present(self, index=0):
+        clip = self.stage.clip
+        if self.demo_active and not demo_matches(self.entry, clip):
+            self.demo_active = False
+            self.demo.setText('开始演示')
+            self.present(index)
+            self.footer.setText('检测结果与片库索引不一致，已结束轮播。请重新分析片库。')
+            return
         self.set_ready(True)
+        self.items.clear()
+        self.summary_title.setText('当前判断' if self.demo_active else '整段结果')
+        if self.entry:
+            self.filename.setText(self.entry.title)
+            self.filename.setToolTip(str(self.entry.path))
         self.times = [f.t for f in clip.frames]
         self.timeline.end = self.times[-1]
-        self.timeline.marks = [(self.times[i], k) for i, k in clip.events]
-        self.mark_times = [ms for ms, _ in self.timeline.marks]
+        self.mark_times = [self.times[i] for i, _ in clip.events]
+        self.timeline.marks = []
+        if self.demo_active:
+            position = self.queue.index(self.entry)
+            self.filename.setText(f'精选轮播    {position+1:02d} / {len(self.queue):02d}     {self.entry.source}  {self.entry.number}')
+            self.filename.setToolTip('按视频时间显示检测结果')
+            self.tracked = list(accumulate(int(bool(frame.poses)) for frame in clip.frames))
+            self.hint.setText('等待事件')
+            self.footer.setText('精选片段循环播放      空格播放或暂停      Esc 结束演示      完整评测见演示片库')
+            self.prefetching = True
+            self.buffer.entry = self.queue[(position+1) % len(self.queue)]
+            self.buffer.path = self.buffer.entry.path
+            self.buffer.error = self.buffer.clip = None
+            self.buffer.start()
+            self.show_frame(0)
+            return
         tracked = sum(bool(f.poses) for f in clip.frames)
         rule = next((f for f in clip.frames if f.rule), None)
         if rule:
@@ -489,13 +598,8 @@ class Viewer(QWidget):
         self.verdict.setStyleSheet('color:'+color)
         self.coverage.setText(f'追踪 {tracked} / {len(self.times)} 帧   {tracked/len(self.times):.0%}')
         self.detail.setText(explanation(clip))
-        for ms, kind in self.timeline.marks:
-            route = clip.frames[bisect_right(self.times, ms)-1].route
-            name = ROUTES[route] if kind == 'RULE' else '复核  ·  '+EVENTS[kind]
-            item = QListWidgetItem(stamp(ms)+'      '+name)
-            item.setForeground(QColor(CORAL if kind == 'RULE' else GOLD))
-            self.items.addItem(item)
-        self.hint.setText('点击暂停定位' if clip.events else '本段没有标记')
+        self.reveal(len(clip.events))
+        self.hint.setText('点击定位' if clip.events else '本段没有标记')
         info = clip.info
         view = '右半幅' if info['right'] else '完整画面'
         clock = '同步时间' if info['sync'] else '估算时间' if info.get('estimated') else '视频时间'
@@ -503,8 +607,20 @@ class Viewer(QWidget):
         model = '规则与复核' if clip.params else '仅运行规则'
         self.footer.setText(f"{view}    {info['width']} × {info['height']}    {clock}    {origin}    {model}"
                             '      空格播放或暂停     左右键逐帧查看     本机与板端结果可能不同')
-        self.show_frame(0)
-        self.toggle()
+        self.show_frame(index)
+
+    def reveal(self, count):
+        clip = self.stage.clip
+        if self.items.count() > count:
+            self.items.clear()
+            self.timeline.marks.clear()
+        for i, kind in clip.events[self.items.count():count]:
+            frame = clip.frames[i]
+            self.timeline.marks.append((frame.t, kind))
+            name = ROUTES[frame.route] if kind == 'RULE' else '复核  ·  '+EVENTS[kind]
+            item = QListWidgetItem(stamp(frame.t)+'      '+name)
+            item.setForeground(QColor(CORAL if kind == 'RULE' else GOLD))
+            self.items.addItem(item)
 
     def show_frame(self, index):
         self.stage.index = index
@@ -514,6 +630,8 @@ class Viewer(QWidget):
         self.timeline.pos = f.t
         self.timeline.update()
         active = bisect_right(self.mark_times, f.t)-1
+        if self.demo_active:
+            self.demo_status(f, active+1)
         if active >= 0 and f.t-self.mark_times[active] > 1500:
             active = -1
         if self.items.currentRow() != active:
@@ -566,14 +684,13 @@ class Viewer(QWidget):
     def tick(self):
         elapsed = (time.monotonic()-self.start)*1000*float(self.speed.currentText()[:-1])
         index = bisect_right(self.times, self.offset+elapsed)-1
-        if self.auto_pause.isChecked():
-            mark = bisect_right(self.mark_times, self.times[self.stage.index])
-            if mark < len(self.mark_times) and self.mark_times[mark] <= self.times[index]:
-                self.seek(self.mark_times[mark])
-                return
         if index != self.stage.index:
             self.show_frame(index)
         if index == len(self.times)-1:
+            if self.demo_active:
+                if not self.prefetching:
+                    self.advance_demo()
+                return
             self.pause()
             self.play.setText('重播')
 
@@ -603,7 +720,8 @@ class Viewer(QWidget):
 
     def closeEvent(self, event):
         self.pause()
-        if self.stage.busy:
+        self.stop_demo()
+        if self.stage.busy or self.prefetching:
             self.closing = True
             self.worker.requestInterruption()
             event.ignore()

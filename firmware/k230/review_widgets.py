@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
 
 from fall_logic import FallConfig as Limits
 from temporal_pose import THRESHOLD
-from video_library import results
+from video_library import outcome_counts, results
 
 MINT, GOLD, CORAL = '#53e0c4', '#ffd288', '#ff887f'
 BLUE, PALE = '#86bbf9', '#bacde0'
@@ -25,6 +25,17 @@ def ink(outcome):
     if outcome in ROUTES:
         return CORAL
     return {'review': GOLD, 'none': MINT}.get(outcome, PALE)
+
+
+def gallery_summary(entries, outcomes):
+    counts = outcome_counts(entries, outcomes)
+    parts = [f'片库评测   {sum(counts.values())} / {len(entries)} 段']
+    for fall, title, event in [(True, '摔倒', '确认'), (False, '日常', '确认误报')]:
+        rule = counts[fall, 'fast'] + counts[fall, 'normal']
+        review = counts[fall, 'review']
+        other = counts[fall, 'none'] + counts[fall, 'empty']
+        parts.append(f'{title} {rule+review+other} 段    {event} {rule}    仅疑似 {review}    未触发 {other}')
+    return '      |      '.join(parts)
 
 
 def draw_text(p, rect, text, color, size, bold=False, align=Qt.AlignLeft):
@@ -129,7 +140,9 @@ class Gallery(QDialog):
         self.listing.itemClicked.connect(self.select)
         self.listing.itemActivated.connect(self.select)
         root.addWidget(self.listing, 1)
-        self.note = QLabel('单击播放    标题为数据集标签，右下角为上次分析结果。URFD 仅限非商业学术用途。')
+        if self.outcomes:
+            root.addWidget(QLabel(gallery_summary(entries, self.outcomes)))
+        self.note = QLabel('单击播放    标题为数据集标签，右下角为上次分析结果。')
         self.note.setObjectName('minor')
         root.addWidget(self.note)
         self.refresh()

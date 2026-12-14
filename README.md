@@ -11,8 +11,9 @@ Contacts, photos and SOS history stay on the phone.
 ## Local video demo
 
 [Open the video review guide](firmware/k230/VIDEO_REVIEW.md) to test a local MP4
-without filming a screen. Browse the [offline demo library](firmware/k230/VIDEO_REVIEW.md#demo-library),
-pause at each event and compare motion, posture and timing with the rule thresholds.
+without filming a screen. Start a continuous loop of selected falls and daily
+activities or inspect individual events in the [offline demo library](firmware/k230/VIDEO_REVIEW.md#demo-library).
+The gallery reports results across all indexed clips, including false alerts and misses.
 The viewer exports a frame log and creates short, alert-free replays for the edge AI camera.
 [Measurements and next experiments](firmware/k230/VIDEO_REVIEW.md#measured-behavior)
 separate diagnostic markers from rule events. See the

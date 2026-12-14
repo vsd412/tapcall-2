@@ -28,7 +28,7 @@ def build(home, app):
     if arch not in ('arm64', 'x86_64'):
         raise ValueError('Build with the Python installation used on the target Mac')
     info = dict(CFBundleExecutable='review', CFBundlePackageType='APPL',
-                CFBundleIdentifier='com.tapcall.video-review', CFBundleVersion='3',
+                CFBundleIdentifier='com.tapcall.video-review', CFBundleVersion='4',
                 CFBundleName=app.stem, NSHighResolutionCapable=True,
                 LSArchitecturePriority=[arch],
                 NSDocumentsFolderUsageDescription='读取你选择的本地视频和导出检测结果。',

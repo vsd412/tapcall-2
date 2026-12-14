@@ -3,13 +3,15 @@ import csv
 from pathlib import Path
 import random
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from sim_test import skeleton
-from video_library import (atomic_write, discover, encode, file_times, observations,
-                           results, revision, save_observations)
-from video_review import Clip, Detector, Engine, analyze
+from video_library import (DEMO_DAILY, DEMO_FALLS, Example, atomic_write, demo_matches,
+                           demo_playlist, discover, encode, file_times, observations,
+                           outcome_counts, results, revision, save_observations)
+from video_review import Clip, Detector, Engine, Frame, analyze
 
 
 class LibraryTests(unittest.TestCase):
@@ -26,6 +28,100 @@ class LibraryTests(unittest.TestCase):
 
     def cache(self, rows):
         save_observations(self.home, self.entry, self.engine.pose_sha, rows, b'thumbnail')
+
+    def test_demo_alternates_confirmed_and_unmarked_clips_only(self):
+        falls = [Example(k, self.path, '', True, k) for k in DEMO_FALLS]
+        daily = [Example(k, self.path, '', False, k) for k in DEMO_DAILY]
+        entries = daily + falls
+        outcomes = {e.key: 'fast' if e.fall else 'none' for e in entries}
+        queue = demo_playlist(entries, outcomes)
+        self.assertEqual(len(queue), 16)
+        self.assertEqual(queue[::2], falls)
+        self.assertEqual(queue[1::2], daily)
+        outcomes[falls[0].key] = 'review'
+        outcomes[falls[1].key] = 'normal'
+        outcomes[daily[0].key] = 'fast'
+        outcomes[daily[1].key] = 'review'
+        outcomes[daily[2].key] = 'empty'
+        del outcomes[daily[3].key]
+        partial = demo_playlist(entries, outcomes)
+        self.assertEqual(partial[::2], falls[1:5])
+        self.assertEqual(partial[1::2], daily[4:])
+        self.assertFalse(demo_playlist(daily, outcomes))
+        self.assertFalse(demo_playlist(entries, {}))
+        counts = outcome_counts(entries, outcomes)
+        self.assertEqual(sum(counts.values()), len(entries)-1)
+        self.assertEqual(counts[False, 'fast'], 1)
+        self.assertEqual(counts[True, 'review'], 1)
+
+    def test_outdated_demo_decision_cannot_override_new_evidence(self):
+        daily = Example('adl-07', self.path, '', False, '07')
+        frame = SimpleNamespace(rule=False, poses=[])
+        clip = SimpleNamespace(events=[], frames=[frame])
+        self.assertFalse(demo_matches(daily, clip))
+        frame.poses = [[1]]
+        self.assertTrue(demo_matches(daily, clip))
+        clip.events.append((0, 'POSE'))
+        self.assertFalse(demo_matches(self.entry, clip))
+        self.assertFalse(demo_matches(daily, clip))
+        frame.rule = True
+        self.assertTrue(demo_matches(self.entry, clip))
+
+    def test_playback_reveals_events_in_order_and_loops_without_pausing(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        try:
+            from review_app import QApplication, Viewer, Worker
+        except ModuleNotFoundError as exc:
+            if exc.name == 'PySide6':
+                self.skipTest('Install desktop dependencies for playback tests')
+            raise
+        app = QApplication.instance() or QApplication([])
+        viewer = Viewer(self.home)
+        self.addCleanup(viewer.close)
+        daily = Example('adl-07', self.path, '', False, '07')
+        viewer.queue = [self.entry, daily]
+        viewer.demo_active = True
+        viewer.entry = self.entry
+
+        def recording(fall):
+            clip = Clip(self.path, None)
+            clip.info.update(right=False, sync=False, width=320, height=240)
+            for i in range(4):
+                frame = Frame(i, i*1000, 'UPRIGHT', [[1]], fall and i == 2,
+                              'POSE' if fall and i == 1 else '', 0)
+                if frame.rule:
+                    frame.route, frame.event_track = 'fast', 1
+                clip.append(frame, memoryview(b''))
+            return clip
+
+        viewer.stage.clip = recording(True)
+        # Deliver the next clip deterministically without a model or background I/O.
+        with patch.object(Worker, 'start'):
+            viewer.present()
+            self.assertFalse(viewer.timeline.marks)
+            viewer.toggle()
+            viewer.start -= 2.1
+            viewer.tick()
+            self.assertTrue(viewer.timer.isActive())
+            self.assertEqual(viewer.timeline.marks, [(1000, 'POSE'), (2000, 'RULE')])
+            viewer.seek(1200)
+            self.assertEqual(viewer.timeline.marks, [(1000, 'POSE')])
+            viewer.toggle()
+            for entry in (daily, self.entry):
+                viewer.buffer.clip = recording(entry.fall)
+                viewer.buffered()
+                viewer.start -= 4
+                viewer.tick()
+                self.assertEqual(viewer.entry, entry)
+                self.assertFalse(viewer.timeline.marks)
+                self.assertTrue(viewer.timer.isActive())
+            viewer.stop_demo()
+            viewer.buffered()
+            self.assertFalse(viewer.timer.isActive())
+            self.assertEqual(len(viewer.timeline.marks), 2)
+        viewer.close()
+        app.processEvents()
 
     def test_library_labels_never_cross_datasets_or_actors(self):
         for actor in (1, 2):

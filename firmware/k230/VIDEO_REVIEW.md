@@ -7,6 +7,17 @@ Never ask anyone to fall for a test.
 
 ## Demo library
 
+Click **开始演示** to loop through eight confirmed falls and eight daily clips
+without markers on the reference installation. The two groups alternate. The
+player loads the next recording in the background and reveals markers and
+decisions only as playback reaches them. Space pauses or resumes. **结束演示**
+or Esc exits at the current frame and restores full-clip inspection.
+
+This is a curated demonstration. The player uses the previous evaluation to
+choose clips, then runs the detector again. If a result no longer matches, the
+loop ends and the new result is shown. A partial installation uses available
+pairs. Rebuild the library index after changing the detector or models.
+
 Press Command-L or click **演示片库**. Select a thumbnail to play it. **上一段**
 and **下一段** follow the current selection of clips. Search by number, source
 or scene. The title gives the dataset label. The lower right badge summarizes
@@ -14,7 +25,8 @@ the last library build. Filters separate rule events, review-only clips and
 recordings with no marker. The error filter counts either kind of marker as
 a hit anywhere in a recording. This differs from measuring delay after landing.
 
-Enable **遇到事件暂停** to stop on each marker. Press Space to continue.
+The gallery footer always counts all indexed recordings, independent of the
+current filter or demo selection. Playback continues through event markers.
 The first four featured tiles illustrate the following cases on the tested Mac.
 
 | Recording | What to show |
@@ -95,10 +107,9 @@ Long clips may require about 2.1 GB of local temporary space. Opening another
 clip or closing the window releases the temporary frame buffer. Exported files
 and prepared library files persist.
 
-Auto mode uses the right color half only for 640 by 240 previews named like
-`fall-03-cam0.mp4` or `adl-33-cam0.mp4`. Choose **仅右半幅** after renaming a
-split preview, or **完整画面** for a regular recording. Changing the mode reruns
-analysis. The selected view fits inside 320 by 240 with padding and preserved
+The viewer automatically uses the right color half for 640 by 240 previews named
+like `fall-03-cam0.mp4` or `adl-33-cam0.mp4`. Keep the original preview names.
+Other videos use the full frame. The selected view fits inside 320 by 240 with padding and preserved
 aspect ratio. Processing uses clean decoded pixels before any overlay, at about
 15 samples per second or the original rate for slower sources. Sampling uses
 nominal source FPS. Time follows the video clock with an estimated fallback

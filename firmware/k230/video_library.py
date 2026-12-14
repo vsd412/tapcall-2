@@ -8,6 +8,13 @@ from tempfile import NamedTemporaryFile
 # Bump when changing pose extraction or sampling.
 FORMAT = 1
 
+# A short showcase of different rooms and activities. These preferences only
+# determine playlist order. Decisions always come from a fresh detector.
+DEMO_FALLS = ('fall-11', 'A1-Fall-03', 'fall-20', 'A3-Fall-03',
+              'A1-Fall-14', 'fall-06', 'A1-Fall-11', 'A1-Fall-12')
+DEMO_DAILY = ('A1-ADL-08', 'adl-07', 'A2-ADL-04', 'A1-ADL-02',
+              'adl-04', 'A4-ADL-13', 'A3-ADL-13', 'A1-ADL-14')
+
 
 @dataclass(frozen=True)
 class Example:
@@ -103,3 +110,26 @@ def results(home, entries):
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         pass
     return {}
+
+
+def demo_playlist(entries, outcomes):
+    """Alternate verified rule hits with unmarked daily clips, even at wraparound."""
+    by_key = {entry.key: entry for entry in entries}
+    falls = [by_key[k] for k in DEMO_FALLS if k in by_key and by_key[k].fall
+             and outcomes.get(k) in ('normal', 'fast')]
+    daily = [by_key[k] for k in DEMO_DAILY if k in by_key and not by_key[k].fall
+             and outcomes.get(k) == 'none']
+    return [entry for pair in zip(falls, daily) for entry in pair]
+
+
+def demo_matches(entry, clip):
+    if entry.fall:
+        return any(frame.rule for frame in clip.frames)
+    return not clip.events and any(frame.poses for frame in clip.frames)
+
+
+def outcome_counts(entries, outcomes):
+    """Count each indexed recording exactly once, independently of gallery filters."""
+    from collections import Counter
+    return Counter((entry.fall, outcomes[entry.key]) for entry in entries
+                   if entry.key in outcomes)
