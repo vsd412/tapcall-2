@@ -11,6 +11,7 @@ from unittest.mock import patch
 import evaluate as ev
 import records
 import lab
+import review
 from scenarios import G, generate, synthetic
 
 
@@ -83,6 +84,44 @@ class LabTests(unittest.TestCase):
         )
         self.assertEqual(int(result.stdout), sum(r["windows"] for r in traces))
         print("JVM and Dart windows checked", result.stdout.strip())
+
+    def test_shadow_review(self):
+        # Rotate a held phone by 90 degrees about two different axes. Gravity
+        # and impact norms stay fixed. No activity metadata reaches the runner.
+        cases = []
+        for action in ("forward", "rise", "dropBed", "slide", "table"):
+            samples = list(generate(action, 0))
+            for n, order in enumerate(((0,1,2), (1,0,2), (0,2,1))):
+                def rotated():
+                    for ns, ms, *v in samples:
+                        yield ns, ms, v[order[0]], (-1 if n else 1)*v[order[1]], v[order[2]]
+                cases.append(records.save(f"{action}-{n}", {}, rotated()))
+        ordinary = ev.replay(cases, trace=True)
+        checked = ev.replay(cases, trace=True, review=True)
+        for i, (ref, row) in enumerate(zip(ordinary, checked, strict=True)):
+            for key in ev.MODELS:
+                self.assertEqual(row[key], ref[key])
+            self.assertEqual([f[:10] for f in row["frames"]], ref["frames"])
+            self.assertEqual(row["review"]["events"], checked[i-i%3]["review"]["events"])
+            for threshold in ev.THRESHOLDS:
+                first = next(([f[0], f[1]] for f in row["frames"] if len(f)>10 and
+                              f[6] >= float(threshold) and f[10] == 0), None)
+                self.assertEqual(row["review"]["events"][threshold], [first] if first else [])
+        self.assertTrue(checked[0]["review"]["events"]["0.8"])
+        self.assertTrue(checked[6]["neural"]["events"]["0.8"])
+        self.assertFalse(checked[6]["review"]["events"]["0.8"])
+        self.assertTrue(any(len(f)>10 and f[10] == 1 for f in checked[6]["frames"]))
+        self.assertFalse(checked[9]["review"]["events"]["0.8"])
+
+    def test_review_pairing(self):
+        self.assertEqual(review.split(dict(subject="ID12")), "held")
+        self.assertEqual(review.split(dict(subject="02")), "dev")
+        def event(ms):
+            return dict(events={"0.8": [] if ms is None else [[ms, ms+10]]})
+        rows = [dict(windows=1, label=label, neural=event(3000), review=event(ms))
+                for label, ms in (("fall", None), ("fall", 3220), ("adl", None))]
+        self.assertEqual(review.paired(rows, "review", "0.8"),
+                         dict(removed_fp=1, lost_tp=1, gained_tp=0, delayed_tp=1, max_added_ms=220))
 
     def test_upload(self):
         args = dict(label="adl", activity="walking", subject="test")

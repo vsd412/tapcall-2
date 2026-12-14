@@ -5,6 +5,8 @@ $("lang").selectedIndex = lang.startsWith("zh") || lang.startsWith("yue")
   ? (/hant|hk|mo|tw|yue/.test(lang) ? 1 : 0) : 2;
 const t = k => words[k].split("|")[$("lang").selectedIndex];
 const time = i => (i / 50).toFixed(2) + " s";
+const network = makeNetwork();
+const inspecting = () => document.body.classList.contains("inspect");
 const playlist = clips.map((clip,i) => {
   const button = document.createElement("button");
   const number = document.createElement("span");
@@ -21,6 +23,7 @@ const playlist = clips.map((clip,i) => {
 });
 let current = 0, index = 0, position = 0, hold = 0, active = false;
 let draw, poses, peaks, hits, previousTick = 0, frameId = 0;
+let preview = true, focusFrame = 0, peakHold = 0, reviewedHit = -1;
 const playing = () => clips[current];
 const last = () => playing().frames.length - 1;
 
@@ -54,12 +57,15 @@ function compare() {
   document.documentElement.style.setProperty("--threshold", limit * 100 + "%");
   const frames = playing().frames;
   hits = [3,4].map(col => frames.findIndex(f => f[col] !== null && f[col] >= limit));
+  reviewedHit = frames.findIndex(f => f[3] >= limit && f[7] === 0);
   peaks = [3,4].map(col => Math.max(...frames.map(f => f[col] || 0)));
 }
 
 function resize() {
   const box = document.querySelector(".perspective");
-  $("phone").style.fontSize = Math.min(box.clientHeight * .395, box.clientWidth * .36) + "px";
+  $("estimate").textContent = t(inspecting() ? "tiltOnly" : "estimate");
+  $("phone").style.fontSize = Math.min(box.clientHeight * .395, box.clientWidth * .40) + "px";
+  if (inspecting()) network.layout();
   draw = wave(playing().frames, $("xyz").checked);
   paint(index);
 }
@@ -92,10 +98,18 @@ function paint(i) {
   $("detail").textContent = warm ? t("gathering") + " · " + (index+1) + " / 150" :
     (done ? t("peakScores") : t("current")) + hitTime;
   $("caption").textContent = done || triggered ? t(clip.name+"Tip") : t(warm ? "intro" : "live");
+  const accepted = reviewedHit >= 0 && reviewedHit <= index;
+  const reviewText = accepted ? t("yes")+" · "+time(reviewedHit) : triggered ?
+    t("filtered")+" · "+t("reason"+clip.frames[hits[0]][7]) : t(done ? "no" : "waiting");
+  $("reviewVerdict").textContent = reviewText;
+  if (inspecting()) network.display(frame, verdict, warm, done, triggered, reviewText);
 }
 
 function select(i) {
   current = (i + clips.length) % clips.length;
+  preview = false;
+  peakHold = 0;
+  focusFrame = peakIndex(playing().frames);
   index = position = hold = 0;
   previousTick = performance.now();
   $("seek").max = last();
@@ -108,7 +122,7 @@ function select(i) {
 }
 
 function playLabel() {
-  $("playWord").textContent = t(active ? "pause" : index === last() ? "restart" : "play");
+  $("playWord").textContent = t(active ? "pause" : preview ? "playClip" : index === last() ? "restart" : "play");
   $("playIcon").setAttribute("href",active ? "#stop" : "#start");
 }
 
@@ -120,6 +134,8 @@ function pause() {
 }
 
 function step(i) {
+  preview = false;
+  peakHold = 0;
   pause();
   paint(i);
   position = index;
@@ -130,22 +146,29 @@ function step(i) {
 function tick(now) {
   const delta = Math.max(0, Math.min(250, now - previousTick));
   previousTick = now;
-  if (index < last()) {
+  if (peakHold > 0) {
+    peakHold = Math.max(0,peakHold-delta);
+  } else if (index < last()) {
     position += delta * parseFloat($("speed").value) / 20;
+    if (inspecting() && $("mode").value === "tour" && index < focusFrame && position >= focusFrame) {
+      position = focusFrame;
+      peakHold = 2000;
+    }
     if (Math.floor(position) !== index) paint(Math.floor(position));
   } else if ($("mode").value === "once") {
     pause();
     return;
   } else {
     hold += delta;
-    if (hold >= 3000) select(current + ($("mode").value === "tour" ? 1 : 0));
+    const delay = inspecting() && $("mode").value === "tour" ? 1000 : 3000;
+    if (hold >= delay) select(current + ($("mode").value === "tour" ? 1 : 0));
   }
   frameId = requestAnimationFrame(tick);
 }
 
 function play() {
   if (active) return;
-  if (index === last()) select(current);
+  if (preview || index === last()) select(current);
   active = true;
   playLabel();
   native?.postMessage("play");
@@ -163,7 +186,16 @@ function fullscreen() {
 }
 $("play").onclick = toggle;
 $("restart").onclick = () => { select(current); play(); };
-$("jump").onclick = () => step(last());
+$("jump").onclick = () => { view(false); step(last()); };
+$("peak").onclick = () => { view(true); step(focusFrame); };
+function view(inspect) {
+  document.body.classList.toggle("inspect",inspect);
+  $("inspect").setAttribute("aria-pressed",String(inspect));
+  $("overview").setAttribute("aria-pressed",String(!inspect));
+  resize();
+}
+$("inspect").onclick = () => view(true);
+$("overview").onclick = () => view(false);
 $("next").onclick = () => select(current+1);
 $("previous").onclick = () => select(current-1);
 $("full").onclick = fullscreen;
@@ -192,7 +224,9 @@ document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" && e.target.type === "checkbox" && e.key === " ") return;
   const actions = {
     " ": toggle, "ArrowLeft": () => select(current-1), "ArrowRight": () => select(current+1),
-    ",": () => step(index-1), ".": () => step(index+1), "f": fullscreen, "F": fullscreen
+    ",": () => step(index-1), ".": () => step(index+1), "f": fullscreen, "F": fullscreen,
+    "n": () => view(!inspecting()), "N": () => view(!inspecting()),
+    "p": () => $("peak").click(), "P": () => $("peak").click()
   };
   if (Object.hasOwnProperty.call(actions,e.key)) {
     e.preventDefault();
@@ -202,4 +236,6 @@ document.addEventListener("keydown", e => {
 window.addEventListener("resize", resize);
 initializePhone();
 select(0);
+preview = true;
+index = position = focusFrame;
 translate();

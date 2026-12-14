@@ -1,23 +1,35 @@
-Motion Replay 1.0  |  手机跌倒检测  |  手機跌倒偵測
+Motion Replay 1.1  |  手机跌倒检测  |  手機跌倒偵測
 
 简体中文
 解压后双击 Motion Replay.app。适用于 macOS 12 或更新版本，包含 Intel 和 Apple 芯片两种架构。本地构建未获 Apple 公证。如果系统限制打开，双击同目录的 Replay.html，在浏览器中离线演示。无需更改系统安全设置。
 
-选择「自动轮播」，按播放，按 F 全屏。八段一轮，原速约 92 秒。空格暂停或继续，方向键切换片段，逗号和句号逐帧查看。结果停留 3 秒后切换。按「查看结果」可立即展示两个算法各自的最高分。
+打开后停在前摔得分最高的一帧。点「播放全段」，按 F 全屏。自动轮播八段，原速约 92 秒。空格暂停或继续，左右键切换片段，逗号和句号逐帧查看。按 N 切换视图，按 P 看峰值帧。「查看结果」跳至动作对比页的片段结尾。
+
+网络页从左至右为 8 项输入、8 个 ReLU 隐藏节点和 1 个 Sigmoid 输出。原始值由最近 150 点算出，z 为减去均值后除以标准差的输入。点击输入看定义，点 H1 至 H8 看偏置、输出权重及对加权和的贡献。青线为正权重，橙线为负权重。初筛未通过时不会计算网络。自动轮播在峰值停 2 秒，结尾停 1 秒。全程未通过时展示最强冲击帧。
+
+第 6 段按 P。拿起手机通话，v2 误报，实验复核将其拦下。按 N 比较原始结果。复核只用于离线实验，在其他记录上仍有误报，也可能增加延迟或漏报。
 
 建议先讲前摔与跑步，再展示拿手机通话时的误报。最后选择后摔，比较 0.80 和 0.65。分数是判断依据，不能当作确诊概率。展示的是预先计算的回放，无法实时采集手机运动，不会拨号、发短信或触发 SOS。
 
 繁體中文
 解壓後雙擊 Motion Replay.app。適用於 macOS 12 或更新版本，包含 Intel 和 Apple 晶片兩種架構。此版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 Replay.html，以瀏覽器離線示範。無需更改系統安全設定。
 
-選「自動輪播」，按播放，再按 F 全螢幕。共八段，原速約 92 秒。空白鍵暫停或繼續，方向鍵切換片段，逗號及句號逐幀查看。結果停留 3 秒後切換。按「查看結果」可立即展示兩個演算法各自的最高分。
+開啟後停在前摔得分最高的一幀。按「播放全段」，按 F 全螢幕。自動輪播八段，原速約 92 秒。空白鍵暫停或繼續，左右鍵切換片段，逗號及句號逐幀查看。按 N 切換檢視，按 P 看峰值幀。「查看結果」跳至動作比較頁的片段結尾。
+
+網路頁由左至右為 8 項輸入、8 個 ReLU 隱藏節點及 1 個 Sigmoid 輸出。原始值由最近 150 點計算，z 為減去平均值再除以標準差的輸入。點輸入看定義，點 H1 至 H8 看偏置、輸出權重及對加權和的貢獻。青線為正權重，橙線為負權重。初篩未通過時不會計算網路。自動輪播在峰值停 2 秒，結尾停 1 秒。全程未通過時顯示最強衝擊幀。
+
+第 6 段按 P。拿起手機通話，v2 誤報，實驗複核將其攔下。按 N 比較原始結果。複核僅供離線實驗，其他記錄仍有誤報，也可能增加延遲或漏報。
 
 先介紹前摔與跑步，再展示拿手機通話時的誤報。最後選擇後摔，比較 0.80 和 0.65。分數不代表確診機率。示範使用預先計算的回放，不會即時收集手機動作、撥號、發送簡訊或啟動 SOS。
 
 English
 Unzip and double-click Motion Replay.app on macOS 12 or later. Both Apple silicon and Intel builds are included. This local build is not Apple-notarized. If macOS blocks it, open Replay.html in the same folder for the identical offline demo. No changes to security settings are needed.
 
-Choose Auto tour, click Play, then press F for full screen. Eight clips take about 92 seconds at normal speed, including three seconds per result. Space pauses or resumes, arrows switch clips, and comma or period step one frame. Show result jumps to each model's peak score.
+The demo opens at the peak score of the forward fall. Click Play clip and press F for full screen. Auto tour takes about 92 seconds. Space pauses or resumes, arrows switch clips, and comma or period step one frame. N switches views. P shows the peak frame. Show result jumps to the end in Motion comparison.
+
+The diagram connects eight inputs to eight ReLU nodes and one sigmoid output. Each raw feature uses the last 150 readings. Subtract its mean and divide by its standard deviation to get z. Select an input for its definition or H1–H8 for bias, output weight and logit contribution. Teal lines show positive weights, orange negative. A blocked gate skips the network. Auto tour holds two seconds at peak and one at the end. If all windows are blocked, P shows the strongest impact.
+
+Press P on clip 6. Taking a call triggers a false alarm in v2. Trial review holds it back. Press N to compare. This offline experiment still produces false alarms and may delay or miss a fall.
 
 Start with the forward fall and running. Show the false alarm when taking a call. Finish with the backward fall and compare 0.80 to 0.65. Scores are not diagnostic probabilities. The demo replays precomputed scores. It never reads a live phone or initiates a call, SMS or SOS.
 

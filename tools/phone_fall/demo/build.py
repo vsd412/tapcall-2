@@ -38,7 +38,7 @@ def recordings():
     ):
         raise RuntimeError("Review the reference cases and captions before changing v2")
     evaluate.build()
-    data = evaluate.replay([items[key] for _, key, _ in CASES], trace=True)
+    data = evaluate.replay([items[key] for _, key, _ in CASES], trace=True, review=True)
     for (name, key, seconds), row in zip(CASES, data, strict=True):
         if row["version"] != 2 or row["resets"] or row["id"] != key:
             raise ValueError(f"Unexpected recording or classifier for {key}")
@@ -46,11 +46,14 @@ def recordings():
         if len(frames) != seconds * 50 or any(f[0] != i * 20 for i, f in enumerate(frames)):
             raise ValueError(f"Expected continuous 50 Hz samples for {key}")
         # Scoring uses the original sensor precision. Only display axes are rounded.
-        values = [[*(round(x, 5) for x in f[2:5]), *(f[6:8] or [None, None])] for f in frames]
-        for j, model in enumerate(evaluate.MODELS):
+        # xyz, neural, rule, candidate gate, eight unrounded inputs, review reason
+        values = [[*(round(x, 5) for x in f[2:5]), *(f[6:] or [None] * 5)] for f in frames]
+        for j, model in enumerate((*evaluate.MODELS, "review")):
             for threshold in evaluate.THRESHOLDS:
+                col = 4 if j == 1 else 3
                 first = next((i for i, v in enumerate(values)
-                              if v[3+j] is not None and v[3+j] >= float(threshold)), None)
+                              if v[col] is not None and v[col] >= float(threshold)
+                              and (model != "review" or v[7] == 0)), None)
                 events = row[model]["events"][threshold]
                 expected = [[frames[first][0], frames[first][1]]] if first is not None else []
                 if events != expected:
@@ -73,7 +76,7 @@ def compile_app(app, work, html):
     info = dict(CFBundleDisplayName=NAME, CFBundleName=NAME,
                 CFBundleIdentifier="org.motionreplay.imu.demo",
                 CFBundleExecutable=executable.name, CFBundlePackageType="APPL",
-                CFBundleShortVersionString="1.0", CFBundleVersion="1",
+                CFBundleShortVersionString="1.1", CFBundleVersion="2",
                 CFBundleIconFile="Replay.icns", LSMinimumSystemVersion="12.0",
                 NSHighResolutionCapable=True, NSPrincipalClass="NSApplication",
                 CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"])
@@ -99,7 +102,9 @@ def main():
     text = (HERE / "index.html").read_text()
     text = text.replace("/*STYLE*/", (HERE / "style.css").read_text())
     text = text.replace("/*CASES*/", json.dumps(clips, separators=(",", ":"), allow_nan=False))
-    for file in ("words", "motion", "player"):
+    weights = json.loads(subprocess.check_output([evaluate.RUNNER, "--weights"]))
+    text = text.replace("/*WEIGHTS*/", json.dumps(weights, allow_nan=False))
+    for file in ("words", "motion", "network", "player"):
         text = text.replace("/*" + file.upper() + "*/", (HERE / (file + ".js")).read_text())
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
@@ -108,6 +113,8 @@ def main():
         package.mkdir()
         html = package / "Replay.html"
         html.write_text(text)
+        if shutil.which("node"):
+            run("node", HERE / "check.js", html)
         shutil.copyfile(HERE / "Guide.txt", package / "Guide.txt")
         compile_app(package / (NAME + ".app"), work, html)
         archive = "Motion-Replay-Mac.zip"

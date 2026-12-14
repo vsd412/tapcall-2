@@ -129,3 +129,76 @@ p{margin:.64em 0;line-height:1.53;font-size:.96rem}
  h1{font-size:1.05rem}header{gap:.36rem}.limit{width:100%;justify-content:flex-end}
  .signal{padding:8px}.signalTop{gap:.38rem}.legend{display:none}#jump{margin-left:0}
 }
+.views{display:flex;background:#080f19;padding:3px;border-radius:.7rem;border:1px solid var(--line)}
+.views button{font-size:.9rem;min-height:2.15rem;border:0;background:none;color:var(--quiet)}
+.views button[aria-pressed=true]{background:#174443;color:var(--mint)}
+.review{display:flex;align-items:center;gap:.8em;color:#dbccff;font-size:.91rem}
+.review strong{font-weight:600}.review span{color:var(--ink)}
+body:not(.inspect) #network,.inspect .analysis{display:none}
+.inspect .stage{grid-template-columns:21% 1fr;flex:2.15}
+.inspect .scene small{font-size:.76rem}
+#network{
+ --cols:40% 15% 21%;
+ display:flex;flex-direction:column;min-width:0;min-height:0;padding:1.25vh 1.15vw .9vh;
+ font-size:.91rem
+}
+.layerNames,#layers{display:grid;grid-template-columns:var(--cols);justify-content:space-between;text-align:center}
+.layerNames{color:var(--quiet);font-size:.92em;padding-bottom:.72vh;border-bottom:1px solid var(--line)}
+.layerNames .columns{font-size:1em}
+.columns{display:grid;grid-template-columns:1fr 6.1rem 3.15rem .74rem;align-items:center;gap:.18rem;text-align:right;padding-inline:.36rem}
+.columns>:first-child{text-align:left}
+#layers{position:relative;min-height:0;flex:1;margin:.5vh 0}
+#edges{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#edges path{fill:none}
+#inputs,#hidden{display:grid;grid-template-rows:repeat(8,minmax(0,1fr));position:relative;gap:1px;min-width:0}
+#layers button:not(#peak){--node:var(--mint);font:inherit;min-height:0;border-radius:.42rem;border:0;background:none;padding-block:0}
+#layers button.negative{--node:#f5ae73!important}
+#layers button:not(#peak):hover,#layers button[aria-pressed=true]{background:#23384a}
+#layers button[aria-pressed=true]{outline:1px solid #7db6ce}
+.inputNode span,.inputNode b{font-size:.95em;white-space:nowrap;font-weight:500}
+.inputNode b{font-weight:620;color:#d8e6f6}
+.inputNode em{font-style:normal;font-size:.91em;color:var(--node);padding-right:.22em}
+#layers button i{width:.72em;height:.72em;border-radius:50%;background:var(--node);opacity:calc(.52 + .48 * var(--level));box-shadow:0 0 calc(.7em * var(--level)) var(--node)}
+.hiddenNode{display:grid;grid-template-columns:.74em 1fr 2.7em .74em;gap:.12em;padding:0;align-items:center}
+.hiddenNode span{font-size:.8em;color:var(--quiet)}
+.hiddenNode b{font-size:.92em}
+.idle #layers button i,.idle #layers button em{--node:#93a5b8}
+#output{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.7vh}
+#outNode{
+ display:flex;flex-direction:column;justify-content:center;align-items:center;width:min(6rem,12vh);aspect-ratio:1;
+ border:2px solid var(--tone);border-radius:50%;background:#122736;color:var(--tone);
+ box-shadow:0 0 2rem #4ad1c316
+}
+#outNode small{font-size:.86em}
+#outValue{font-size:1.72em;line-height:1.12}
+#gate{color:var(--quiet);font-weight:500;font-size:.89em}
+#outcome{color:var(--tone);font-weight:660;font-size:1.04em}
+#peak{font-size:.91em;min-height:2.18em;margin-top:.4vh;padding-inline:.6em}
+#note{padding-top:.66vh;border-top:1px solid var(--line);color:var(--quiet);font-size:.9em;line-height:1.25;min-height:1.8em}
+@media(max-width:1160px){
+ .views button{padding-inline:.58rem}#about span{display:none}
+ .inspect .stage{grid-template-columns:16% 1fr}
+ #network{--cols:42% 16% 21%;font-size:.90rem}
+ .columns{grid-template-columns:1fr 5.5rem 2.95rem .7rem;padding-inline:.12rem}
+}
+@media(max-height:680px){
+ .inspect .stage{flex:2.5}#network{font-size:13px;padding-block:5px}
+ #outValue{font-size:1.4em}#output{gap:3px}
+ .analysis{gap:4px}.models{gap:.5vh;margin:.2vh 0}
+}
+@media(max-width:980px){
+ .offline{display:none}.inspect .scene{display:none}.inspect .stage{grid-template-columns:1fr}
+ #network{font-size:14px}
+}
+@media(max-width:850px){
+ .inspect .stage{min-height:360px}header .space{display:none}
+ #network{--cols:42% 17% 21%;padding:.6rem}
+}
+@media(max-width:610px){
+ #network{--cols:48% 18% 24%;height:370px;font-size:12px}
+ .columns{grid-template-columns:1fr 4.9rem .65rem}
+ .columns>:nth-child(3),.hiddenNode span{display:none}
+ .hiddenNode{grid-template-columns:.7em 1fr .7em}#outNode{width:4.5rem}
+ #peak{padding-inline:.25em}#outValue{font-size:1.4em}
+ .inputNode span{white-space:normal;line-height:1}
+}

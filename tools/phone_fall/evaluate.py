@@ -26,13 +26,14 @@ def hashes():
         CLASSIFIER.with_name("FallMonitorService.kt"),
         *sorted(HERE.glob("*.py")),
         HERE / "Replay.kt",
+        HERE / "Review.kt",
         HERE / "build.gradle",
         HERE / "baseline.csv",
     ]
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
 
 
-def replay(items, trace=False):
+def replay(items, trace=False, review=False):
     paths = []
     for item in items:
         path = LIB / (item["id"] + ".csv")
@@ -40,7 +41,7 @@ def replay(items, trace=False):
             raise ValueError(f"Sample changed: {path}")
         paths.append(str(path))
     output = subprocess.run(
-        [RUNNER] + (["--trace"] if trace else []),
+        [RUNNER] + (["--trace"] if trace else []) + (["--review"] if review else []),
         input="".join(path + "\n" for path in paths),
         stdout=subprocess.PIPE,
         text=True,

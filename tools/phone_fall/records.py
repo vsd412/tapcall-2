@@ -21,6 +21,13 @@ if HOME == REPO or REPO in HOME.parents:
 RAW = HOME / "raw"
 LIB = HOME / "library"
 SOURCES = {
+    # Optional noncommercial external check only. Never included in the demo.
+    "HAPT": (
+        "HAPT.zip",
+        "https://archive.ics.uci.edu/static/public/341/"
+        "smartphone+based+recognition+of+human+activities+and+postural+transitions.zip",
+        "4ac4ae064227c07045a99551876b54d204837e995e298b6488559e209b3deb09",
+    ),
     "UMAFall": (
         "UMAFall.zip",
         "https://ndownloader.figshare.com/files/43076140",

@@ -33,9 +33,13 @@ private class Detector(val name: String) {
 
 // Sensor timestamps define the 50 Hz grid. Delivery time governs cooldown and latency.
 // Each invocation represents one fresh Shadow Mode run, never a pending SOS.
-private class Replay(val trace: Boolean) {
+private class Replay(val trace: Boolean, review: Boolean) {
     private val neural = Detector("neural")
     private val rule = Detector("rule")
+    private val checks = if (review) mapOf(
+        Detector("review") to null, Detector("axisX") to 0,
+        Detector("axisY") to 1, Detector("axisZ") to 2
+    ) else emptyMap()
     private val ring = ArrayDeque<DoubleArray>(FallClassifier.window)
     private var previous: DoubleArray? = null
     private var last = 0L
@@ -103,20 +107,34 @@ private class Replay(val trace: Boolean) {
                 f[1] >= 1.55 && f[4] >= 50 && f[5] <= 0.08
             if (gate) candidates++
             if (trace) detail.append(",${nn.score},${classic.score},$gate,${f.contentToString()}")
+            for ((model, axis) in checks) {
+                // Review only windows eligible at one of the three operating points.
+                val reason = if (nn.score < thresholds.first()) null
+                             else Review.reason(samples, f, axis)
+                if (reason == Review.PASS) model.score(time, now, nn.score)
+                if (trace && axis == null) detail.append(",$reason")
+            }
         }
         if (trace) detail.append(']')
     }
 
     fun summary(): String {
         val data = if (trace) ""","frames":[$detail]""" else ""
-        return """{"version":${FallModelWeights.version},"windows":$windows,"candidates":$candidates,"dropped":$skipped,"resets":$resets,"delay_ms":$maxDelay,"duration_ms":${last / 1_000_000},${neural.summary()},${rule.summary()}$data}"""
+        val models = (listOf(neural, rule) + checks.keys).joinToString(",") { it.summary() }
+        return """{"version":${FallModelWeights.version},"windows":$windows,"candidates":$candidates,"dropped":$skipped,"resets":$resets,"delay_ms":$maxDelay,"duration_ms":${last / 1_000_000},$models$data}"""
     }
 }
 
 fun main(args: Array<String>) {
+    if ("--weights" in args) {
+        with(FallModelWeights) {
+            println("""{"mean":${mean.contentToString()},"std":${std.contentToString()},"w1":${w1.contentDeepToString()},"b1":${b1.contentToString()},"w2":${w2.contentToString()},"b2":$b2}""")
+        }
+        return
+    }
     val writer = System.out.bufferedWriter()
     generateSequence(::readlnOrNull).forEach { path ->
-        val replay = Replay("--trace" in args)
+        val replay = Replay("--trace" in args, "--review" in args)
         File(path).forEachLine { replay.accept(it) }
         writer.appendLine(replay.summary())
     }
