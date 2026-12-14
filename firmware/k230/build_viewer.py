@@ -12,7 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from video_review import DEFAULT_HOME
 
 MODULES = ('review_app', 'video_review', 'video_library', 'review_widgets',
-           'fall_logic', 'temporal_pose', 'motion_review',
+           'fall_logic', 'temporal_pose', 'motion_review', 'landing_evidence',
            'build_rgb_replay', 'build_standalone', 'k230_fall_stand', 'prepare_library')
 
 
@@ -30,7 +30,7 @@ def build(home, app):
     if arch not in ('arm64', 'x86_64'):
         raise ValueError('Build with the Python installation used on the target Mac')
     info = dict(CFBundleExecutable='review', CFBundlePackageType='APPL',
-                CFBundleIdentifier='com.tapcall.video-review', CFBundleVersion='5',
+                CFBundleIdentifier='com.tapcall.video-review', CFBundleVersion='6',
                 CFBundleName=app.stem, NSHighResolutionCapable=True,
                 LSArchitecturePriority=[arch],
                 NSDocumentsFolderUsageDescription='读取你选择的本地视频和导出检测结果。',

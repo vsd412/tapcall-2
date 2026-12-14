@@ -13,6 +13,7 @@ import tempfile
 
 from build_standalone import shadow_source
 from fall_logic import PoseFallDetector
+from landing_evidence import LandingEvidence
 from motion_review import MotionReview
 from temporal_pose import ShadowMonitor
 from video_library import digest, observations
@@ -210,6 +211,14 @@ class Frame:
     metrics: Metrics | None = None
     route: str = ''
     event_track: int | None = None
+    landing: str = ''
+    landing_source: str = ''
+    landing_track: int | None = None
+    landing_ms: int | None = None
+
+    @property
+    def confirmed(self):
+        return self.rule or bool(self.landing)
 
 
 class Detector:
@@ -217,17 +226,24 @@ class Detector:
         self.rule = PoseFallDetector()
         self.nn = ShadowMonitor(weights) if weights else None
         self.motion = MotionReview()
+        self.landing = LandingEvidence()
 
     def update(self, i, t, people, grid):
         result = self.rule.update(people, t/1000)
         rows = result['tracks']
-        score, review = 0., None
+        score, review, landing = 0., None, None
         if self.nn:
             score, hit = self.nn.update(self.rule.tracks, rows, t)
             review = self.motion.update(t, self.rule.tracks, rows, grid, hit == t)
+            landing = self.landing.update(t, self.rule.tracks, rows, grid, review)
         poses = [people[r['person_index']] for r in rows]
         event = result['triggered_event']
         frame = Frame(i, t, result['status'], poses, bool(event), review or '', score)
+        if landing:
+            frame.landing, frame.landing_source, frame.landing_track, frame.landing_ms = landing
+        elif self.landing.pending:
+            # Observation continues during brief pose loss. Never fill missing joints.
+            frame.landing_ms = t-self.landing.pending[0]
         if event:
             frame.route = 'fast' if event['fast'] else 'normal'
             frame.event_track = event['track_id']
@@ -251,19 +267,34 @@ class Clip:
         self.info = {}
         self.frames = []
         self.events = []
+        self.first_confirmation = None
         self.pixels = tempfile.SpooledTemporaryFile(max_size=48*1024*1024)
         self.last_review = -10000
 
     def close(self):
         self.pixels.close()
 
+    @property
+    def outcome(self):
+        """Keep rule hits together so landing-only detections can be counted."""
+        rule = next((f for f in self.frames if f.rule), None)
+        if rule:
+            return rule.route
+        if self.first_confirmation:
+            return self.first_confirmation.landing
+        if self.events:
+            return 'review'
+        return 'none' if any(f.poses for f in self.frames) else 'empty'
+
     def append(self, frame, image):
         if frame.review:
-            if frame.t-self.last_review > 1200:
+            if not frame.confirmed and frame.t-self.last_review > 1200:
                 self.events.append((len(self.frames), frame.review))
             self.last_review = frame.t
-        if frame.rule:
-            self.events.append((len(self.frames), 'RULE'))
+        if frame.confirmed:
+            if self.first_confirmation is None:
+                self.first_confirmation = frame
+            self.events.append((len(self.frames), 'RULE' if frame.rule else frame.landing))
         self.frames.append(frame)
         self.pixels.write(image.tobytes())
 
@@ -278,13 +309,16 @@ class Clip:
             columns = [field.name for field in fields(Metrics)]
             writer.writerow(['frame_index', 'time_ms', 'tracks', 'state', 'rule_event',
                              'review', 'model_score', 'right_half', 'sync_csv', 'route',
-                             'event_track', *columns])
+                             'event_track', *columns, 'landing_path', 'landing_source',
+                             'landing_track', 'landing_elapsed_ms', 'confirmed_event'])
             for f in self.frames:
                 values = astuple(f.metrics) if f.metrics else ['']*len(columns)
                 writer.writerow([f.index, f.t, len(f.poses), f.state, int(f.rule), f.review,
                                  round(f.score, 5) if self.params else '',
                                  int(self.info['right']), int(self.info['sync']), f.route, f.event_track,
-                                 *(round(v, 5) if isinstance(v, float) else v for v in values)])
+                                 *(round(v, 5) if isinstance(v, float) else v for v in values),
+                                 f.landing, f.landing_source, f.landing_track, f.landing_ms,
+                                 int(f.confirmed)])
 
     def board(self, path, focus):
         from build_rgb_replay import pack_frames, write_replay
@@ -297,7 +331,7 @@ class Clip:
             records = pack_frames((self.frames[i].t, self.image(i)) for i in range(start, stop))
             try:
                 write_replay(path, self.params, 'video_%d' % self.frames[focus].t,
-                             records, max_bytes=4_500_000)
+                             records, max_bytes=4_500_000, landing=True)
                 return self.frames[start].t, self.frames[stop-1].t
             except OverflowError:
                 if stop-focus > 2:

@@ -32,10 +32,7 @@ def prepare(home, rebuild=False):
     for entry in entries:
         clip = analyze(engine, entry.path, entry=entry)
         try:
-            event = next((f for f in clip.frames if f.rule), None)
-            result = (event.route if event else 'review' if clip.events else
-                      'none' if any(f.poses for f in clip.frames) else 'empty')
-            clips[entry.key] = dict(times=file_times(home, entry), result=result)
+            clips[entry.key] = dict(times=file_times(home, entry), result=clip.outcome)
         finally:
             clip.close()
     atomic_write(home/'library/index.json', encode(dict(revision=revision(home), clips=clips)))

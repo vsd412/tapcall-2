@@ -11,10 +11,12 @@ FORMAT = 1
 
 # A short showcase of different rooms and activities. These preferences only
 # determine playlist order. Decisions always come from a fresh detector.
-DEMO_FALLS = ('fall-11', 'A1-Fall-03', 'fall-20', 'A3-Fall-03',
+DEMO_FALLS = ('fall-03', 'fall-18', 'fall-20', 'A3-Fall-03',
               'A1-Fall-14', 'fall-06', 'A1-Fall-11', 'A1-Fall-12')
-DEMO_DAILY = ('A1-ADL-08', 'adl-07', 'A2-ADL-04', 'A1-ADL-02',
+DEMO_DAILY = ('adl-33', 'A1-ADL-08', 'A2-ADL-04', 'A1-ADL-02',
               'adl-04', 'A4-ADL-13', 'A3-ADL-13', 'A1-ADL-14')
+LANDING_PATHS = ('BODY', 'OCCLUDED')
+CONFIRMATIONS = ('normal', 'fast', *LANDING_PATHS)
 
 
 @dataclass(frozen=True)
@@ -141,7 +143,8 @@ def observations(home, entry, pose_sha):
 
 def revision(home):
     files = [Path(__file__).with_name(name+'.py')
-             for name in ('fall_logic', 'temporal_pose', 'motion_review', 'video_review')]
+             for name in ('fall_logic', 'temporal_pose', 'motion_review', 'landing_evidence',
+                          'video_review', 'video_library')]
     files.append(home/'yolov8n-pose.pt')
     for path in (home/'temporal/shadow.json', home/'run2/shadow.json'):
         if path.is_file():
@@ -170,10 +173,10 @@ def results(home, entries):
 
 
 def demo_playlist(entries, outcomes):
-    """Alternate verified rule hits with unmarked daily clips, even at wraparound."""
+    """Alternate confirmed falls with unmarked daily clips, even at wraparound."""
     by_key = {entry.key: entry for entry in entries}
     falls = [by_key[k] for k in DEMO_FALLS if k in by_key and by_key[k].fall
-             and outcomes.get(k) in ('normal', 'fast')]
+             and outcomes.get(k) in CONFIRMATIONS]
     daily = [by_key[k] for k in DEMO_DAILY if k in by_key and not by_key[k].fall
              and outcomes.get(k) == 'none']
     return [entry for pair in zip(falls, daily) for entry in pair]
@@ -181,7 +184,7 @@ def demo_playlist(entries, outcomes):
 
 def demo_matches(entry, clip):
     if entry.fall:
-        return any(frame.rule for frame in clip.frames)
+        return any(frame.confirmed for frame in clip.frames)
     return not clip.events and any(frame.poses for frame in clip.frames)
 
 

@@ -39,6 +39,9 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(len(queue), 16)
         self.assertEqual(queue[::2], falls)
         self.assertEqual(queue[1::2], daily)
+        outcomes[falls[0].key] = 'BODY'
+        outcomes[falls[1].key] = 'OCCLUDED'
+        self.assertEqual(demo_playlist(entries, outcomes), queue)
         outcomes[falls[0].key] = 'review'
         outcomes[falls[1].key] = 'normal'
         outcomes[daily[0].key] = 'fast'
@@ -57,7 +60,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_outdated_demo_decision_cannot_override_new_evidence(self):
         daily = Example('adl-07', self.path, '', False, '07')
-        frame = SimpleNamespace(rule=False, poses=[])
+        frame = Frame(0, 0, 'EMPTY', [], False, '', 0)
         clip = SimpleNamespace(events=[], frames=[frame])
         self.assertFalse(demo_matches(daily, clip))
         frame.poses = [[1]]
@@ -67,6 +70,50 @@ class LibraryTests(unittest.TestCase):
         self.assertFalse(demo_matches(daily, clip))
         frame.rule = True
         self.assertTrue(demo_matches(self.entry, clip))
+        frame.rule, frame.landing = False, 'OCCLUDED'
+        self.assertTrue(demo_matches(self.entry, clip))
+        self.assertFalse(demo_matches(daily, clip))
+
+    def test_landing_reveals_at_confirmation_and_rewinds_without_spoilers(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        try:
+            from review_app import QApplication, Viewer, Worker
+        except ModuleNotFoundError as exc:
+            if exc.name == 'PySide6':
+                self.skipTest('Install desktop dependencies for playback tests')
+            raise
+        app = QApplication.instance() or QApplication([])
+        viewer = Viewer(self.home)
+        self.addCleanup(viewer.close)
+        viewer.queue = [self.entry]
+        viewer.entry = self.entry
+        viewer.demo_active = True
+        clip = viewer.stage.clip = Clip(self.path, Path('model.json'))
+        clip.info.update(right=True, sync=True, width=640, height=240)
+        for frame in (Frame(0, 0, 'UPRIGHT', [[1]], False, '', 0),
+                      Frame(1, 350, 'EMPTY', [], False, 'EDGE', 0),
+                      Frame(2, 600, 'EMPTY', [], False, '', 0, landing='OCCLUDED',
+                            landing_source='EDGE', landing_track=1, landing_ms=400)):
+            clip.append(frame, memoryview(b''))
+        with patch.object(Worker, 'start'):
+            viewer.present()
+            viewer.buffered()
+        self.assertEqual(viewer.timeline.marks, [])
+        viewer.seek(350)
+        self.assertEqual(viewer.verdict.text(), '疑似摔倒')
+        viewer.seek(600)
+        self.assertEqual(viewer.verdict.text(), '复核确认摔倒')
+        self.assertIn('轨迹中断', viewer.detail.text())
+        self.assertNotIn('原规则未确认', viewer.detail.text())
+        self.assertEqual(viewer.timeline.marks[-1], (600, 'OCCLUDED'))
+        viewer.seek(0)
+        self.assertFalse(viewer.timeline.marks)
+        self.assertEqual(viewer.verdict.text(), '未触发检测')
+        viewer.stop_demo()
+        self.assertIn('原规则未确认', viewer.detail.text())
+        viewer.close()
+        app.processEvents()
 
     def test_custom_queue_persists_order_and_skips_missing_or_duplicate_videos(self):
         local = self.home/'my clip.MOV'

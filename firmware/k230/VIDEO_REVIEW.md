@@ -8,7 +8,8 @@ Never ask anyone to fall for a test.
 ## Demo library
 
 Click **开始演示** to loop through eight confirmed falls and eight daily clips
-without markers on the reference installation. The two groups alternate. The
+without markers on the reference installation. The two groups alternate,
+starting with fall 03, daily 33 and fall 18 in the landing review build. The
 player loads the next recording in the background and reveals markers and
 decisions only as playback reaches them. Space pauses or resumes. **结束演示**
 or Esc exits at the current frame and restores full-clip inspection.
@@ -38,9 +39,10 @@ Missing files are skipped when reopening the editor. **清空** followed by
 Press Command-L or click **演示片库**. Select a thumbnail to play it. **上一段**
 and **下一段** follow the current selection of clips. Search by number, source
 or scene. The title gives the dataset label. The lower right badge summarizes
-the last library build. Filters separate rule events, review-only clips and
-recordings with no marker. The error filter counts either kind of marker as
-a hit anywhere in a recording. This differs from measuring delay after landing.
+the last library build. **新增检出** shows falls confirmed by the landing check
+alone. **全部确认** includes both paths and **原规则确认** isolates the original
+rules. **误报与漏检** includes daily clips with confirmations and falls without
+a confirmation, including review-only falls. These are clip-level counts.
 
 The gallery footer always counts all indexed recordings, independent of the
 current filter or demo selection. Playback continues through event markers.
@@ -48,10 +50,10 @@ The first four featured tiles illustrate the following cases on the tested Mac.
 
 | Recording | What to show |
 | --- | --- |
-| URFD fall 05 | Pose review at 3.807 s, fast rule event at 4.079 s. The candidate lasted 809 ms and four nearby low observations spanned 204 ms. |
-| URFD fall 03 | Low-posture review at 6.391 s. The candidate began at 5.779 s and ended with the clip at 7.207 s. The observed 1.428 s is 372 ms short of the normal minimum. The longest qualifying fast span was 136 ms. Extra footage could change the result. No frames were repeated to extend it. |
+| URFD fall 03 | Low-posture evidence and a BODY confirmation at 6.391 s. The original rules alone never confirm this recording. |
+| URFD fall 18 | Edge motion at 1.534 s, OCCLUDED confirmation at 1.668 s. Missing joints remain blank while the motion check continues. |
 | URFD daily 33 | No event. Use as a daily activity comparison. |
-| GMDCSA24 actor 1 fall 14 | Normal rule event at 3.952 s. Compare the lower joint motion with the fast event above. |
+| URFD fall 05 | Pose review at 3.807 s, fast rule event at 4.079 s and a BODY confirmation at 4.215 s. |
 
 The desktop library contains 70 [URFD camera 0 previews](https://fenix.ur.edu.pl/mkepski/ds/uf.html)
 and 150 [GMDCSA24 v1.1.0 recordings](https://zenodo.org/records/11216408) when
@@ -60,14 +62,16 @@ under CC BY-NC-SA 4.0. See the [dataset credit](URFD.md) and retain the terms
 and attribution for each collection. Videos, previews, pose caches and models
 stay on the workstation. The repository contains the player and preparation code.
 
-| Local playback by clip | Fast rule | Normal rule | Review only | No marker |
-| --- | ---: | ---: | ---: | ---: |
-| URFD falls | 8 | 0 | 21 | 1 |
-| URFD daily | 0 | 0 | 0 | 40 |
-| GMDCSA24 falls | 12 | 3 | 35 | 17 |
-| GMDCSA24 daily | 0 | 1 | 1 | 81 |
+| Local playback by clip | Fast rule | Normal rule | Landing only | Review only | No marker |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| URFD falls | 8 | 0 | 18 | 3 | 1 |
+| URFD daily | 0 | 0 | 0 | 0 | 40 |
+| GMDCSA24 falls | 12 | 3 | 30 | 5 | 17 |
+| GMDCSA24 daily | 0 | 1 | 0 | 1 | 81 |
 
-Each clip appears once. A rule takes priority over earlier review markers.
+Each clip appears once. A clip with both confirmations counts in its original
+rule category. The player shows the earliest confirmation on the timeline.
+See the [landing experiment](LANDING.md) for the 71/97 detections and 1/123 false positives.
 These are development results on staged recordings. Do not interpret them as
 field accuracy or camera alert performance.
 
@@ -92,15 +96,20 @@ measurements show a dash. The temporal score is the maximum across tracks.
 | 关节移动 | Mean joint displacement per second over up to 0.5 s. Normal confirmation requires at most 0.18 heights/s. |
 | 快速稳定 | The fast path also needs at least three qualifying low centers spanning 180 ms within 0.40 s, each within 0.10 heights of the latest center. Loss of qualifying evidence resets the span. |
 | 时序分 | An uncalibrated diagnostic score. A pose review also requires tilt, motion and repeated evidence. Other reviews can fire independently. |
+| 落地复核观察 | Time since a qualifying descent. At least 320 ms plus sustained local image changes, slowing motion and a review signal are required. |
 
 | Display | Interpretation |
 | --- | --- |
 | 规则确认摔倒 | The rule detector produced an event in this replay. The tool does not forward it. |
-| 疑似摔倒 | At least one diagnostic requested human review. No rule event occurred. |
+| 复核确认摔倒 | The landing check confirmed sustained low posture (BODY) or evidence after tracking stopped (OCCLUDED). |
+| 疑似摔倒 | A diagnostic requested human review. Neither check has confirmed a fall. |
 | 未触发检测 | No event was found. Check the fraction of frames with usable tracks. A fall may have been missed. |
 | 未追踪到人体 | No usable track was observed. Check cropping, lighting, distance and occlusion. |
 
-The event list groups reviews no more than 1.2 seconds apart. CSV export records
+The event list groups reviews no more than 1.2 seconds apart. A confirmation
+takes precedence over a simultaneous review. CSV export retains both, including
+the landing path, its supporting cue, track ID, elapsed time and combined event flag.
+The CSV records
 every analyzed frame, including zero-based source index, timestamp in milliseconds,
 track count, rule state, rule event, diagnostic source, raw model score and input
 options, confirmation route, event track and the live measurements. A low or zero score can coincide with a motion
@@ -143,7 +152,7 @@ It contains images and model parameters. Open it in the camera IDE and run it
 temporarily. Verify `UART OFF`. Never install a replay as a startup script.
 
 The board verifies each RGB sample and uses the installed pose model. Read the
-first rule, neural and combined review times on its display. Times are on the
+first rule, neural, review and landing (Extra) times on its display. Times are on the
 recording clock. A value of -1 means no signal. Different model precision,
 limited history and a shorter window can change the result. USB timeouts or
 an incomplete frame count make a run inconclusive. See the
@@ -153,11 +162,12 @@ an incomplete frame count make a run inconclusive. See the
 
 ### Download the desktop preview
 
-The [macOS arm64 preview](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.1)
+The [earlier macOS arm64 preview](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.1)
 contains the app, setup instructions, a requirements file and an optional
 `Setup.command`. The preview is unsigned and has no notarization. Keep the
 extracted folder together during setup. On a configured Mac account, launch
 the app directly. Switching chat accounts leaves this local installation intact.
+That release predates landing confirmation. Build this branch for the updated viewer.
 
 For a new macOS user, install native Python 3.13 and review the setup script
 before running it. It installs the pinned packages in a dedicated environment,

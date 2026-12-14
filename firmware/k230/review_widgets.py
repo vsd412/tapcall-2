@@ -9,35 +9,41 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
 
 from fall_logic import FallConfig as Limits
 from temporal_pose import THRESHOLD
-from video_library import load_playlist, local_video, outcome_counts, results, save_playlist
+from video_library import (CONFIRMATIONS, LANDING_PATHS, load_playlist, local_video,
+                           outcome_counts, results, save_playlist)
 
 MINT, GOLD, CORAL = '#53e0c4', '#ffd288', '#ff887f'
 BLUE, PALE = '#86bbf9', '#bacde0'
 ROUTES = {'fast': '快速确认', 'normal': '常规确认'}
-BADGES = {**ROUTES, 'review': '仅疑似', 'none': '未触发', 'empty': '未追踪'}
+LANDINGS = {'BODY': '低位持续', 'OCCLUDED': '轨迹中断'}
+BADGES = {**ROUTES, 'BODY': '低位确认', 'OCCLUDED': '中断后确认',
+          'review': '仅疑似', 'none': '未触发', 'empty': '未追踪'}
 FEATURED = {
-    'fall-05': '快速确认示例', 'fall-03': '片尾观察不足', 'adl-33': '日常对照',
-    'A1-Fall-14': '站立后向后跌', 'fall-18': '画面下缘', 'A1-Fall-03': '从椅子侧跌',
+    'fall-03': '落地后保持低位', 'fall-18': '画面下缘', 'adl-33': '日常对照',
+    'fall-05': '快速确认示例', 'A1-Fall-14': '站立后向后跌', 'A1-Fall-03': '从椅子侧跌',
     'A3-Fall-03': '向后跌倒', 'A3-Fall-01': '追踪中断', 'A1-ADL-08': '室内走动',
     'A2-ADL-04': '弯腰练习', 'A4-ADL-06': '俯卧撑', 'fall-14': '漏检复盘',
 }
 
 
 def ink(outcome):
-    if outcome in ROUTES:
+    if outcome in CONFIRMATIONS:
         return CORAL
     return {'review': GOLD, 'none': MINT}.get(outcome, PALE)
 
 
 def gallery_summary(entries, outcomes):
     counts = outcome_counts(entries, outcomes)
-    parts = [f'片库评测   {sum(counts.values())} / {len(entries)} 段']
-    for fall, title, event in [(True, '摔倒', '确认'), (False, '日常', '确认误报')]:
-        rule = counts[fall, 'fast'] + counts[fall, 'normal']
-        review = counts[fall, 'review']
-        other = counts[fall, 'none'] + counts[fall, 'empty']
-        parts.append(f'{title} {rule+review+other} 段    {event} {rule}    仅疑似 {review}    未触发 {other}')
-    return '      |      '.join(parts)
+    parts = [f'全片库   {sum(counts.values())} / {len(entries)} 段']
+    for fall, title in [(True, '摔倒检出'), (False, '日常误报')]:
+        total = sum(n for (label, _), n in counts.items() if label == fall)
+        hits = sum(counts[fall, kind] for kind in CONFIRMATIONS)
+        if total:
+            parts.append(f'{title} {hits}/{total}  ({hits/total:.1%})')
+        if fall:
+            added = sum(counts[True, kind] for kind in LANDING_PATHS)
+            parts.append(f'新增检出 {added}    仅疑似 {counts[True, "review"]}    漏检 {total-hits}')
+    return '     |     '.join(parts)
 
 
 def draw_text(p, rect, text, color, size, bold=False, align=Qt.AlignLeft):
@@ -121,7 +127,7 @@ class Gallery(QDialog):
         self.group = Menu()
         self.group.addItems(['演示精选', '全部视频', '摔倒样本', '日常样本'])
         if self.outcomes:
-            self.group.addItems(['规则确认', '仅疑似', '未触发', '误报与漏检'])
+            self.group.addItems(['新增检出', '全部确认', '原规则确认', '仅疑似', '未触发', '误报与漏检'])
         if not any(e.key in FEATURED for e in entries):
             self.group.setCurrentIndex(1)
         self.source = Menu()
@@ -154,7 +160,7 @@ class Gallery(QDialog):
         self.content.addWidget(self.listing, 1)
         if self.outcomes:
             root.addWidget(QLabel(gallery_summary(entries, self.outcomes)))
-        self.note = QLabel('单击播放    标题为数据集标签，右下角为上次分析结果。')
+        self.note = QLabel('单击播放。新增检出指仅通过落地复核确认的摔倒。漏检包含仅疑似和未触发。')
         self.note.setObjectName('minor')
         root.addWidget(self.note)
         self.refresh()
@@ -177,9 +183,9 @@ class Gallery(QDialog):
             if query and query not in f"{e.key} {e.title} {FEATURED.get(e.key, '')}".lower():
                 continue
             out = self.outcomes.get(e.key)
-            hit = out in ROUTES or out == 'review'
-            # Error examples count either marker as a hit at the clip level.
-            filters = (e.key in FEATURED, True, e.fall, not e.fall, out in ROUTES,
+            hit = out in CONFIRMATIONS
+            filters = (e.key in FEATURED, True, e.fall, not e.fall,
+                       e.fall and out in LANDING_PATHS, hit, out in ROUTES,
                        out == 'review', out in ('none', 'empty'), bool(out) and e.fall != hit)
             if filters[group]:
                 self.visible.append(e)
@@ -336,9 +342,16 @@ class PlaylistEditor(Gallery):
             self.reject()
 
 
-def explanation(clip):
-    """Whole-clip summary. Compare time spans within the same candidate only."""
-    event = next((f for f in clip.frames if f.rule), None)
+def explanation(clip, live=False):
+    """Explain the first confirmation. Live playback must not reveal later events."""
+    event = clip.first_confirmation
+    if event and event.landing and not event.rule:
+        evidence = ('身体保持低位，运动减弱。' if event.landing == 'BODY'
+                    else '轨迹中断，落点趋于稳定。')
+        detail = f'落地复核观察了 {event.landing_ms} 毫秒。'
+        if not live and clip.outcome in LANDING_PATHS:
+            detail = f'观察了 {event.landing_ms} 毫秒，原规则未确认。'
+        return f'{event.t/1000:.3f} 秒确认。{evidence}\n{detail}'
     if event:
         route = ROUTES[event.route]
         m = event.metrics
@@ -368,6 +381,9 @@ def explanation(clip):
 
 HELP = """先判断是否快速下落并进入低位，再观察同一个人。
 
+落地复核
+下落后观察至少 320 毫秒。落点附近至少三次出现持续的画面变化，跨度至少 180 毫秒。还需要疑似提示和运动减弱的证据。骨架中断时，关节读数显示为短横线，画面复核仍可继续。仅丢失骨架不会确认摔倒。
+
 常规确认
 候选状态持续至少 1.8 秒，关节移动不超过 0.18 身高/秒。
 
@@ -378,14 +394,14 @@ HELP = """先判断是否快速下落并进入低位，再观察同一个人。
 倾角从竖直方向算起。速度和下落幅度取最近 1.8 秒的轨迹，按估算的直立身高换算。关节移动取最近 0.5 秒，越小越稳。稳定跨度可以归零。蓝条表示读数相对参考值的大小，填满一项不代表确认。
 
 黄色提示
-姿态、低位或画面运动可单独触发复核。时序分是当前帧各人的最高模型输出，达到 0.80 还需满足姿态与连续性条件。该分数不代表摔倒概率，也不直接触发红色确认。"""
+姿态、低位或画面运动可触发疑似提示。时序分是各人的最高模型输出，达到 0.80 还需满足姿态与连续性条件。该分数不代表摔倒概率。红色表示原规则或落地复核已确认。"""
 
 
 class Readings(QWidget):
     """Measurements of the displayed frame. No interpolation of missing poses."""
     def __init__(self):
         super().__init__()
-        self.setMinimumHeight(238)
+        self.setMinimumHeight(264)
         self.setMaximumHeight(336)
         self.setAccessibleName('逐帧检测指标')
         self.reset()
@@ -407,6 +423,8 @@ class Readings(QWidget):
             ('时序分  ·  非概率', frame.score if frame and model and frame.poses else None,
              THRESHOLD, '.2f', ''),
         ]
+        if model:
+            self.rows.append(('落地复核观察', frame.landing_ms, 320, 'd', '毫秒'))
         self.update()
 
     def paintEvent(self, event):
@@ -418,7 +436,7 @@ class Readings(QWidget):
             y = int(i*h)
             amount = format(val, precision) if val is not None else '—'
             ref = f'{limit:.2f}' if precision == '.2f' else str(limit)
-            symbol = ('≥', '≥', '>', '≥', '≤', '≥', '≥')[i]
+            symbol = ('≥', '≥', '>', '≥', '≤', '≥', '≥', '≥')[i]
             if i == 3:
                 ref = f'{Limits.strong_confirm_sec:.2f} 或 {Limits.confirm_sec:.2f}'
             text = f'{amount}  /  {symbol} {ref} {unit}'.strip()

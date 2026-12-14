@@ -15,15 +15,15 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame,
 
 from video_review import DEFAULT_HOME, Engine, analyze
 from video_library import demo_matches, demo_playlist, discover, results, shuffled_round
-from review_widgets import (CORAL, GOLD, HELP, MINT, ROUTES, Gallery, Menu, PlaylistEditor,
-                            Readings, explanation)
+from review_widgets import (CORAL, GOLD, HELP, LANDINGS, MINT, ROUTES, Gallery, Menu,
+                            PlaylistEditor, Readings, explanation)
 
 LINKS = ((0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6), (5, 6), (5, 7),
          (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13),
          (13, 15), (12, 14), (14, 16))
 STATES = dict(UPRIGHT='身体直立', BENDING_OR_LOW='弯腰或低姿态', LYING_SLOW='低位停留',
               FALL_CANDIDATE='疑似下落，观察中', FALL_CONFIRMED='规则确认', EMPTY='未追踪到人体')
-EVENTS = dict(POSE='姿态变化', EDGE='画面下缘运动', LOW='持续低位', LOSS='追踪中断后运动', RULE='规则确认')
+REVIEWS = dict(POSE='姿态变化', EDGE='画面下缘运动', LOW='持续低位', LOSS='追踪中断后运动')
 STYLE = """
 QWidget {background:#0e151e; color:#f1f6fb; font-size:14px;}
 QLabel, QCheckBox {background:transparent;}
@@ -53,6 +53,18 @@ QProgressBar::chunk {background:#53e0c4; border-radius:3px;}
 
 def stamp(ms):
     return '%02d:%02d.%03d' % (ms//60000, ms//1000 % 60, ms % 1000)
+
+
+def confirmation_title(event):
+    return '规则确认摔倒' if event.rule else '复核确认摔倒'
+
+
+def marker_name(kind, frame):
+    if kind == 'RULE':
+        return ROUTES[frame.route]
+    if kind in LANDINGS:
+        return '落地复核  ·  '+LANDINGS[kind]
+    return '疑似  ·  '+REVIEWS[kind]
 
 
 def label(text, role='minor'):
@@ -151,7 +163,7 @@ class Stage(QWidget):
         img = self.clip.image(self.index)
         p.drawImage(QRectF(0, 0, 640, 480), QImage(img.data, 320, 240, 960, QImage.Format_BGR888))
         if self.overlay:
-            color = CORAL if frame.state == 'FALL_CONFIRMED' else GOLD if frame.review else MINT
+            color = CORAL if frame.confirmed or frame.state == 'FALL_CONFIRMED' else GOLD if frame.review else MINT
             for pose in frame.poses:
                 pts = [QPointF(x, y) if c >= .25 else None for x, y, c in pose]
                 for width, ink in [(4.5, '#90202d37'), (2.5, color)]:
@@ -188,7 +200,7 @@ class Timeline(QWidget):
             p.setBrush(QColor(MINT))
             p.drawRoundedRect(QRectF(8, 10, x, 6), 3, 3)
             for ms, kind in self.marks:
-                p.setBrush(QColor(CORAL if kind == 'RULE' else GOLD))
+                p.setBrush(QColor(GOLD if kind in REVIEWS else CORAL))
                 p.drawRoundedRect(QRectF(6+span*ms/self.end, 3, 4, 20), 2, 2)
             p.setBrush(QColor('#ffffff'))
             p.drawEllipse(QPointF(8+x, 13), 6, 6)
@@ -203,7 +215,7 @@ class Timeline(QWidget):
 class Viewer(QWidget):
     def __init__(self, home=DEFAULT_HOME, device=None):
         super().__init__()
-        self.setWindowTitle('TapCall  ·  摔倒检测回放')
+        self.setWindowTitle('TapCall  ·  摔倒检测回放  ·  落地复核版')
         self.setAcceptDrops(True)
         self.resize(1160, 762)
         self.library = list(discover(home))
@@ -228,6 +240,8 @@ class Viewer(QWidget):
         header = QHBoxLayout()
         root.addLayout(header)
         header.addWidget(label('摔倒检测回放', 'title'))
+        header.addSpacing(6)
+        header.addWidget(label('落地复核版'))
         header.addStretch()
         self.demo = button('开始演示', self.toggle_demo, True)
         self.demo.setVisible(bool(self.library))
@@ -305,15 +319,14 @@ class Viewer(QWidget):
         summary.addWidget(self.verdict)
         self.detail = label('疑似事件仅供人工复核。')
         self.detail.setWordWrap(True)
-        self.detail.setMinimumHeight(38)
+        self.detail.setMinimumHeight(44)
         summary.addWidget(self.detail)
         now = card(right, 14)
         now.setSpacing(6)
         line = QHBoxLayout()
         now.addLayout(line)
         self.state = label('逐帧指标', 'section')
-        line.addWidget(self.state)
-        line.addStretch()
+        line.addWidget(self.state, 1)
         self.guide = button('判定说明', self.guide_dialog)
         self.guide.setObjectName('link')
         line.addWidget(self.guide)
@@ -470,12 +483,13 @@ class Viewer(QWidget):
         self.coverage.setText(f'追踪 {tracked}/{n} 帧  {tracked/n:.0%}')
         self.reveal(count)
         self.hint.setText('点击定位' if count else '等待事件')
-        if any(kind == 'RULE' for _, kind in self.timeline.marks):
-            text, color = '规则确认摔倒', CORAL
-            description = explanation(self.stage.clip)
+        event = self.stage.clip.first_confirmation
+        if event and event.t <= frame.t:
+            text, color = confirmation_title(event), CORAL
+            description = explanation(self.stage.clip, live=True)
         elif count:
             text, color = '疑似摔倒', GOLD
-            description = '已检测到'+EVENTS[self.timeline.marks[-1][1]]+'，继续观察姿态与运动。'
+            description = '已检测到'+REVIEWS[self.timeline.marks[-1][1]]+'，继续观察姿态与运动。'
         elif not frame.poses:
             text, color = '等待人体出现', '#a2b5c9'
             description = '当前画面没有可用的人体轨迹。'
@@ -626,9 +640,8 @@ class Viewer(QWidget):
             self.show_frame(0)
             return
         tracked = sum(bool(f.poses) for f in clip.frames)
-        rule = next((f for f in clip.frames if f.rule), None)
-        if rule:
-            text, color = '规则确认摔倒', CORAL
+        if clip.first_confirmation:
+            text, color = confirmation_title(clip.first_confirmation), CORAL
         elif clip.events:
             text, color = '疑似摔倒', GOLD
         elif not tracked:
@@ -645,7 +658,7 @@ class Viewer(QWidget):
         view = '右半幅' if info['right'] else '完整画面'
         clock = '同步时间' if info['sync'] else '估算时间' if info.get('estimated') else '视频时间'
         origin = '片库姿态缓存' if info.get('cached') else '本机姿态推理'
-        model = '规则与复核' if clip.params else '仅运行规则'
+        model = '原规则 + 落地复核' if clip.params else '仅运行规则'
         self.footer.setText(f"{view}    {info['width']} × {info['height']}    {clock}    {origin}    {model}"
                             '      空格播放或暂停     左右键逐帧查看     本机与板端结果可能不同')
         self.show_frame(index)
@@ -658,9 +671,8 @@ class Viewer(QWidget):
         for i, kind in clip.events[self.items.count():count]:
             frame = clip.frames[i]
             self.timeline.marks.append((frame.t, kind))
-            name = ROUTES[frame.route] if kind == 'RULE' else '复核  ·  '+EVENTS[kind]
-            item = QListWidgetItem(stamp(frame.t)+'      '+name)
-            item.setForeground(QColor(CORAL if kind == 'RULE' else GOLD))
+            item = QListWidgetItem(stamp(frame.t)+'      '+marker_name(kind, frame))
+            item.setForeground(QColor(CORAL if frame.confirmed else GOLD))
             self.items.addItem(item)
 
     def show_frame(self, index):
@@ -677,15 +689,18 @@ class Viewer(QWidget):
             active = -1
         if self.items.currentRow() != active:
             self.items.setCurrentRow(active)
-        confirmed = f.state == 'FALL_CONFIRMED' or f.rule
-        title = ROUTES[f.route] if f.rule else STATES[f.state]
-        if f.review and not confirmed:
-            title = '复核  ·  '+EVENTS[f.review]
+        confirmed = f.state == 'FALL_CONFIRMED' or f.confirmed
+        title = STATES[f.state]
+        if f.confirmed:
+            title = marker_name('RULE' if f.rule else f.landing, f)
+        elif f.review and not confirmed:
+            title = marker_name(f.review, f)
         self.state.setText(title)
         self.state.setStyleSheet('color:'+ (CORAL if confirmed else GOLD if f.review or
                                              f.state == 'FALL_CANDIDATE' else '#f1f6fb'))
-        track = f'轨迹 {f.metrics.track_id}' if f.metrics else '暂无轨迹'
-        self.tracks.setText(f'第 {f.index+1} 帧  ·  {len(f.poses)} 人  ·  {track}      当前 / 参考')
+        track = f'轨迹 {f.metrics.track_id}' if f.metrics else (
+            f'轨迹 {f.landing_track} 已中断' if f.landing_track is not None else '暂无轨迹')
+        self.tracks.setText(f'第 {f.index+1} 帧  ·  追踪 {len(f.poses)} 人  ·  {track}    当前 / 参考')
         self.readings.display(f, bool(self.stage.clip.params))
 
     def jump(self, item):
@@ -784,7 +799,13 @@ def main():
     viewer = Viewer(args.home.resolve(), args.device)
     viewer.show()
     if args.file:
-        viewer.load(args.file.resolve())
+        path = args.file.resolve()
+        entry = next((e for e in viewer.library if e.path == path), None)
+        if entry:
+            viewer.queue = viewer.library
+            viewer.example(entry)
+        else:
+            viewer.load(path)
     sys.exit(app.exec())
 
 

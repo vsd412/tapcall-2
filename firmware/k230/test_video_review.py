@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 
 from build_rgb_replay import pack_frames, write_replay
@@ -21,6 +22,34 @@ except ImportError:
 
 
 class VideoTests(unittest.TestCase):
+    def test_landing_keeps_review_in_csv_and_shares_a_single_marker(self):
+        clip = Clip(Path('landing.mp4'), Path('params.json'))
+        self.addCleanup(clip.close)
+        clip.info.update(sync=True, right=True)
+        frame = Frame(4, 650, 'EMPTY', [], False, 'EDGE', 0, landing='OCCLUDED',
+                      landing_source='EDGE', landing_track=3, landing_ms=360)
+        clip.append(frame, memoryview(b''))
+        self.assertEqual(clip.events, [(0, 'OCCLUDED')])
+        self.assertEqual(clip.outcome, 'OCCLUDED')
+        self.assertIsNone(frame.metrics)
+        clip.append(Frame(5, 800, 'FALL_CONFIRMED', [], True, '', 0, route='fast'), memoryview(b''))
+        self.assertIs(clip.first_confirmation, frame)
+        self.assertEqual(clip.outcome, 'fast')
+        self.assertEqual(clip.events[-1], (1, 'RULE'))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)/'frame.csv'
+            clip.report(target)
+            row = next(csv.DictReader(target.read_text(encoding='utf-8-sig').splitlines()))
+            self.assertEqual(row['review'], 'EDGE')
+            self.assertEqual(row['landing_path'], 'OCCLUDED')
+            self.assertEqual(row['landing_elapsed_ms'], '360')
+            self.assertEqual(row['landing_track'], '3')
+            self.assertEqual(row['confirmed_event'], '1')
+            self.assertEqual(row['rule_event'], '0')
+            with patch('build_rgb_replay.write_replay') as export:
+                self.assertEqual(clip.board(Path(tmp)/'preview.py', 0), (650, 800))
+                self.assertTrue(export.call_args.kwargs['landing'])
+
     def test_auto_crop_needs_preview_name_and_shape(self):
         self.assertTrue(is_preview('fall-03-cam0.mp4', (240, 640), 'auto'))
         self.assertTrue(is_preview('adl-30-cam0 (2).MP4', (240, 640), 'auto'))
