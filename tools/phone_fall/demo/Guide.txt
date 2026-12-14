@@ -1,15 +1,15 @@
-Motion Replay 1.3  |  手机跌倒检测  |  手機跌倒偵測
+Motion Replay 1.4  |  手机跌倒检测  |  手機跌倒偵測
 
 简体中文
 解压后双击 Motion Replay.app。适用于 macOS 12 或更新版本，包含 Intel 和 Apple 芯片两种架构。本地构建未获 Apple 公证。如果系统限制打开，双击同目录的 Replay.html，在浏览器中离线演示。无需更改系统安全设置。
 
 USB 实时 · 仅限 Mac 应用
 1. Mac 需要 Android SDK Platform Tools。已有 Android Studio 可使用默认 SDK 目录，或用 Homebrew 安装。命令见下方。手机需要 Android 8 或更新版本及加速度计。
-2. 只连接一部手机，使用支持数据传输的 USB 线。保持解锁，开启 USB 调试并仅授权可信的演示电脑。首次使用时，用下方命令安装同目录的 Motion-Live.apk。已安装的手机可跳过安装。
-3. 在 Mac 点「USB 实时」，让手机保持「动作演示」在前台。看到型号后等约 3 秒。请来宾握稳手机轻轻转动。大屏展示最近 6 秒，绿色区域为最近 3 秒。无需抛掷手机或模拟跌倒。需要展示触发时可用第 1 段回放。
-4. 轻微动作通常未通过初筛，此时 v2 返回 0。勾选「教学试算」后，Mac 用同一组特征和权重演示网络计算。虚线与橙色分数表示试算，不计入触发次数。手机负责实时判断，默认阈值 0.80。
-5. 「静默测试」每次连接默认开启，两端同步。开启时仅显示结果，关闭后触发会尝试播放一次短音，音量跟随手机媒体设置。两种模式均不拨号、不发短信、不启动 SOS。此开关只管演示，其他应用的报警设置独立。
-6. 触发后冷却 60 秒，底栏保留触发时的分数。点「下一位」或切换阈值清空本轮并重新采样。点击回放片段、断开或让手机应用退到后台即可停止。断线后解锁并重试。演示只在内存中处理实时数据，不录制、不上传、不用于训练。
+2. 使用 USB 数据线连接一部已解锁的手机，开启 USB 调试，仅授权可信电脑。用下方命令安装或更新本套件的 Motion-Live.apk。旧版需更新。
+3. 演示前单独确认正式应用的跌倒报警配置，避免真实求助。打开想让来宾使用的应用，在 Mac 点「USB 实时」。连接后「动作演示」自动退到后台，其他应用可正常使用。等待约 3 秒即可判断。握稳手机轻轻转动。请用片段 1 演示触发，无需抛掷或试摔。
+4. 大屏显示最近 6 秒，绿色区域为最近 3 秒。初筛未通过时不运行网络。得分达到阈值（默认 0.80）后复核低重力、弹跳、拿取和转向。网络得分保持原值。底栏保留最近一次通过复核的日期、时间、分数、冲击峰值和角度变化。连续命中合并为一次，新动作无需等待。
+5. 「提示音」及「电话、短信、SOS」均默认关闭，手机与 Mac 同步。音量跟随手机媒体设置。需要求助时开启第二个开关，触发后打开手机的「动作演示」，可打开拨号盘、编写短信或分享 SOS 信息。由使用者选择收件人并确认，不自动拨号或发送。其他应用的设置独立。
+6. 选择回放、点「断开」或在手机上点「结束演示」均可停止传输并清空演示记录。断线后请解锁并重试。实时演示仅在内存中处理数据，不录制、不上传、不用于训练。
 
 离线回放
 打开后停在前摔得分最高的一帧。点「播放全段」，按 F 全屏。自动轮播八段，原速约 68 秒。空格暂停或继续，左右键切换片段，逗号和句号逐帧查看。按 N 切换视图，按 P 看峰值帧。「查看结果」跳至动作对比页的片段结尾。
@@ -25,11 +25,11 @@ USB 实时 · 仅限 Mac 应用
 
 USB 即時 · 僅限 Mac 應用程式
 1. Mac 需要 Android SDK Platform Tools。已有 Android Studio 可沿用預設 SDK 目錄，或用 Homebrew 安裝。指令見下方。手機需要 Android 8 或更新版本及加速度計。
-2. 只連接一部手機，使用支援資料傳輸的 USB 線。保持解鎖，開啟 USB 偵錯並僅授權可信的示範電腦。首次使用時，以下方指令安裝同一資料夾內的 Motion-Live.apk。已安裝的手機可略過安裝。
-3. 在 Mac 點選「USB 即時」，讓手機保持「動作示範」在前景。看到型號後等約 3 秒。請來賓握穩手機輕輕轉動。大螢幕顯示最近 6 秒，綠色區域為最近 3 秒。無需拋擲手機或模擬跌倒。需要展示觸發時可用第 1 段回放。
-4. 輕微動作通常未通過初篩，此時 v2 回傳 0。勾選「教學試算」後，Mac 用同一組特徵與權重示範網路計算。虛線與橙色分數代表試算，不計入觸發次數。手機負責即時判斷，預設閾值 0.80。
-5. 「靜默測試」每次連接預設開啟，兩端同步。開啟時僅顯示結果，關閉後觸發會嘗試播放一次短音，音量跟隨手機媒體設定。兩種模式均不撥號、不發簡訊、不啟動 SOS。此開關只管示範，其他應用程式的警報設定獨立。
-6. 觸發後冷卻 60 秒，底欄保留觸發時的分數。點選「下一位」或切換閾值清空本輪並重新取樣。點選回放片段、中斷連線或讓手機應用程式退到背景即可停止。斷線後解鎖並重試。示範只在記憶體處理即時資料，不錄製、不上傳、不用於訓練。
+2. 使用 USB 數據線連接一部已解鎖的手機，開啟 USB 偵錯，僅授權可信電腦。以下方指令安裝或更新本套件的 Motion-Live.apk。舊版需更新。
+3. 示範前單獨確認正式應用程式的跌倒警報設定，避免真實求救。開啟想讓來賓使用的應用程式，在 Mac 點選「USB 即時」。連接後「動作示範」自動退到背景，其他應用程式可正常使用。等待約 3 秒即可判斷。握穩手機輕輕轉動。請用片段 1 示範觸發，無需拋擲或試摔。
+4. 大螢幕顯示最近 6 秒，綠色區域為最近 3 秒。初篩未通過時不執行網路。分數達到閾值（預設 0.80）後複核低重力、彈跳、拿取及轉向。網路分數保留原值。底欄保留最近一次通過複核的日期、時間、分數、衝擊峰值及角度變化。連續命中合併為一次，新動作無需等待。
+5. 「提示音」及「電話、簡訊、SOS」均預設關閉，手機與 Mac 同步。音量取決於手機媒體設定。需要求助時開啟第二個開關，觸發後開啟手機的「動作示範」，可開啟撥號盤、編寫簡訊或分享 SOS 資訊。由使用者選擇收件人並確認，不自動撥號或傳送。其他應用程式的設定獨立。
+6. 選擇回放、點選「中斷連線」或在手機點選「結束示範」均可停止傳輸並清空示範記錄。斷線後請解鎖並重試。即時示範只在記憶體處理資料，不錄製、不上傳、不用於訓練。
 
 離線回放
 開啟後停在前摔得分最高的一幀。按「播放全段」，按 F 全螢幕。自動輪播八段，原速約 68 秒。空白鍵暫停或繼續，左右鍵切換片段，逗號及句號逐幀查看。按 N 切換檢視，按 P 看峰值幀。「查看結果」跳至動作比較頁的片段結尾。
@@ -45,11 +45,11 @@ Unzip and double-click Motion Replay.app on macOS 12 or later. Both Apple silico
 
 USB Live · Mac application only
 1. You need Android SDK Platform Tools on the Mac. Use Android Studio's default SDK location or Homebrew. Commands are below. Use an Android 8 or newer phone with an accelerometer.
-2. Connect one unlocked phone with a USB data cable. Enable USB debugging and authorize only a trusted demo Mac. Install the included Motion-Live.apk once using the command below.
-3. Select USB Live on the Mac. Keep Motion Live in the foreground on the phone. Wait about 3 seconds after the model name appears. Have guests hold the phone securely and tilt it gently. The chart shows six seconds and highlights the last three. Use clip 1 for a positive example. Avoid drops and staged falls.
-4. Gentle motion often fails the gate, so v2 returns zero. Select Preview to see the Mac calculate a hypothetical score from the same features and weights. Dashed links and an amber score mark this calculation. Only the phone can trigger a demo alert. Its default threshold is 0.80.
-5. Silent test starts on with every connection. Change it on either device. On gives visual feedback only. Off requests one short tone per alert at the phone's media volume. Neither mode initiates calls, texts or SOS. The switch affects only the demo. Other apps have independent alarm settings.
-6. The footer retains the trigger score during a 60-second cooldown. Next guest or changing the threshold clears the round and restarts sampling. Select a replay, disconnect or leave the phone app to stop. Unlock and retry if the link drops. Live samples stay in memory. The demo does not record, upload or train on them.
+2. Connect one unlocked phone with a USB data cable. Enable USB debugging and authorize only a trusted Mac. Use the command below to install the included Motion-Live.apk, including when updating from an earlier release.
+3. Check the alarm settings of any independent fall monitor before presenting. Open the phone app you want guests to try, then select USB Live on the Mac. Motion Live automatically moves to the background after connecting. Wait about 3 seconds for the first decision. Hold the phone securely and tilt it gently. Use clip 1 for a positive example. Avoid drops and staged falls.
+4. The chart shows six seconds and highlights the last three. Only windows that pass the gate run the network. At the threshold (default 0.80), the phone reviews low g, rebound, handling and rotation without changing the raw score. The footer shows the most recent accepted event’s date, time, score, peak acceleration and tilt change. Continuous hits count once. There is no waiting period for a new event.
+5. Tone and Call, SMS, SOS both start off and sync between devices. The tone uses phone media volume. To request assistance, turn on the second switch and open Motion Live after a trigger. Choose the dialer, text draft or SOS share sheet and confirm the recipient and action yourself. No automatic calls or messages. Other apps have independent settings.
+6. Select a replay, disconnect or tap End demo on the phone to stop and clear the live session. Unlock and retry if the link drops. The live demo processes samples in memory without recording, uploading or training on them.
 
 Offline replay
 The demo opens at the peak score of the forward fall. Click Play clip and press F for full screen. Auto tour takes about 68 seconds. Space pauses or resumes, arrows switch clips, and comma or period step one frame. N switches views. P shows the peak frame. Show result jumps to the end in Motion comparison.

@@ -27,6 +27,8 @@ def hashes():
         *sorted(HERE.glob("*.py")),
         HERE / "Replay.kt",
         HERE / "Review.kt",
+        HERE / "DemoCheck.kt",
+        HERE / "live/src/main/kotlin/org/motionstudy/live/LiveDetector.kt",
         HERE / "call-slices.sha256",
         HERE / "build.gradle",
         HERE / "baseline.csv",

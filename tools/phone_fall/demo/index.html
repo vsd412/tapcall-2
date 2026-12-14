@@ -71,11 +71,10 @@
      <svg id="edges" aria-hidden="true"></svg>
      <div id="inputs"></div><div id="hidden"></div>
      <div id="output">
-      <div id="outNode"><small id="nodeLabel">v2</small><strong id="outValue"></strong></div>
+      <div id="outNode"><small>v2</small><strong id="outValue"></strong></div>
       <b id="gate"></b>
       <span id="outcome"></span>
       <button id="peak" data-t="peakFrame"></button>
-      <label class="previewToggle" data-tip="previewHint"><input type="checkbox" id="previewNet"><span data-t="previewNet"></span></label>
      </div>
     </div>
     <div id="note"></div>
@@ -118,11 +117,13 @@
    </select>
   </footer>
   <footer id="usbBar">
-   <label class="silent" data-tip="silentHint"><input type="checkbox" role="switch" checked id="silent"><i></i><span data-t="silent"></span></label>
-   <strong id="usbStatus" role="status"></strong>
-   <div class="space"></div>
-   <span id="usbPeak"></span>
-   <button id="guest" data-t="guest"></button>
+   <div class="lastEvent" role="status">
+    <span data-t="lastEvent"></span>
+    <strong id="lastTime"></strong>
+    <span id="lastStats"></span>
+   </div>
+   <label class="usbToggle" data-tip="toneHint"><input type="checkbox" role="switch" id="tone"><i></i><span data-t="tone"></span></label>
+   <label class="usbToggle" data-tip="helpHint"><input type="checkbox" role="switch" id="help"><i></i><span data-t="help"></span></label>
    <button id="disconnect" data-t="disconnect"></button>
   </footer>
  </section>

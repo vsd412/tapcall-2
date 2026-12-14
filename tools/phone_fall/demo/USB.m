@@ -64,7 +64,7 @@ static NSString *run(NSString *path, NSArray *args) {
 }
 
 - (void)command:(NSString *)command {
-    if (command.length != 1 || ![@"SLMHBR" containsString:command]) return;
+    if (command.length != 1 || ![@"LMHTtAa" containsString:command]) return;
     @synchronized (self) {
         if (_fd >= 0 && send(_fd, command.UTF8String, 1, MSG_DONTWAIT) != 1)
             shutdown(_fd, SHUT_RDWR);
@@ -96,10 +96,10 @@ static NSString *run(NSString *path, NSArray *args) {
                 line.length = 0;
                 if (![packet isKindOfClass:NSArray.class]) return YES;
                 if (!connected) {
-                    if ([packet count] != 3 || ![packet[0] isEqual:@"motion-v1"] ||
+                    if ([packet count] != 3 || ![packet[0] isEqual:@"motion-v2"] ||
                         ![packet[1] isKindOfClass:NSString.class] || ![packet[2] isEqual:@2]) return YES;
                     connected = YES;
-                } else if ([packet count] != 6 || ![packet[0] isKindOfClass:NSNumber.class]) {
+                } else if ([packet count] != 7 || ![packet[0] isKindOfClass:NSNumber.class]) {
                     return YES;
                 }
                 [batch addObject:packet];
@@ -115,11 +115,11 @@ static NSString *run(NSString *path, NSArray *args) {
     if (!adb) return @"noADB";
     if (![run(adb, @[@"get-state"]) isEqual:@"device"]) return @"noUSB";
     if (![self valid:token]) return nil;
-    NSString *result = run(adb, @[@"shell", @"am", @"start", @"-n",
+    NSString *result = run(adb, @[@"shell", @"am", @"start", @"-a", @"org.motionstudy.live.CONNECT", @"-n",
                                   @"org.motionstudy.live/.LiveActivity"]);
     if (!result || [result containsString:@"Error"]) return @"noApp";
     if (![self valid:token]) return nil;
-    NSString *port = run(adb, @[@"forward", @"tcp:0", @"localabstract:org.motionstudy.live.v1"]);
+    NSString *port = run(adb, @[@"forward", @"tcp:0", @"localabstract:org.motionstudy.live.v2"]);
     if (port.integerValue < 1 || port.integerValue > 65535 ||
         ![port isEqual:@(port.integerValue).stringValue]) return @"noUSB";
     struct sockaddr_in address = {.sin_len = sizeof(address), .sin_family = AF_INET,

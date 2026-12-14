@@ -1,8 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.sensor.accelerometer" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:label="@string/title" android:allowBackup="false"
         android:icon="@drawable/motion" android:localeConfig="@xml/locales"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name=".LiveService" android:exported="false"
+            android:foregroundServiceType="health" />
         <activity android:name=".LiveActivity" android:exported="true"
             android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>

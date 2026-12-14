@@ -4,8 +4,8 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
 
-// Offline shadow experiment. Uses only the current complete v2 window.
-// A rejected window consumes no cooldown. Subsequent windows are independent.
+// Shared by offline evaluation and the isolated USB demo. Only the current
+// complete v2 window is used. Subsequent windows are independent.
 internal object Review {
     const val PASS = 0
     const val LOW_G = 1
@@ -16,7 +16,7 @@ internal object Review {
 
     private fun norm(v: DoubleArray) = sqrt(v.sumOf { it * it })
 
-    // Additional offline test after review B. These are patterns in phone motion,
+    // Additional checks after review B. These are patterns in phone motion,
     // not observations of the user's posture. No device axis has a special role.
     fun phase(samples: List<DoubleArray>, f: DoubleArray): Int {
         val p = (25..100).maxBy { norm(samples[it]) }

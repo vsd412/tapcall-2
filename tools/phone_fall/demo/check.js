@@ -3,7 +3,7 @@ const {readFileSync} = require("node:fs");
 const assert = require("node:assert/strict");
 const {infer,peakIndex} = require("./network.js");
 const {advance,sampleRange,orientation} = require("./motion.js");
-const {LiveBuffer} = require("./live.js");
+const {LiveBuffer,stamp} = require("./live.js");
 const html = readFileSync(process.argv[2],"utf8");
 const json = name => JSON.parse(html.split("const "+name+" = ")[1].split(";")[0]);
 const weights = json("weights"), clips = json("clips");
@@ -71,31 +71,45 @@ assert(warm && blocked && evaluated);
 console.log({warm,blocked,evaluated,largestError});
 
 // Exercise the live protocol using the public and synthetic replays only.
-const stream=new LiveBuffer(orientation);
-const first=[1,true,.8,0,0,[0,0,1,null,null,null,null]];
+const first=[1,false,false,.8,-1,null,[0,0,1,null,null,null,null]];
+const malformed=new LiveBuffer(orientation);
 for (const bad of [null,[],[1,true,.8,0,0],[2,...first.slice(1)],
-    [1,true,.8,0,0,[0,0,NaN,null,null,null,null]],[1,false,.8,0,0,[0,0,1,0,0,false,[]]]])
-  assert.equal(stream.push(bad),false);
-let liveFrames=0;
+    [1,true,false,.8,-1,null,[0,0,NaN,null,null,null,null]],
+    [1,false,false,.8,0,[1,.9,2,80],first[6]]])
+  assert.equal(malformed.push(bad),false);
+let liveFrames=0,events=0,vetoes=0;
 for (const {frames} of clips) {
-  let fired=null, peak=null;
+  const stream=new LiveBuffer(orientation);
+  let event=null, previous=false;
   for (const [i,f] of frames.entries()) {
-    if (f[5]) peak=Math.max(peak ?? 0,f[3]);
-    if (!fired && f[3]>=.8) fired={i,score:f[3]};
-    const packet=[i+1,i%2===0,.8,+!!fired,fired?60000-(i-fired.i)*20:0,f.slice(0,7)];
+    const reason=f[3]>=.8 ? f[7] : -1;
+    const hit=reason===0;
+    let update=null;
+    if (hit && !previous) {
+      update=event=[1700000000000+i*20,f[3],f[6][1],f[6][4]];
+      assert.match(stamp(event[0]),/^\d{4}-\d\d-\d\d  \d\d:\d\d:\d\d$/);
+      events++;
+    }
+    if (reason>0) {
+      assert(!stream.push([i+1,false,false,.8,reason,[1,f[3],f[6][1],f[6][4]],f.slice(0,7)]));
+      vetoes++;
+    }
+    previous=hit;
+    const packet=[i+1,i%2===0,i%3===0,.8,reason,update,f.slice(0,7)];
     assert(stream.push(packet));
     assert.equal(stream.frames.length,Math.min(i+1,300));
-    assert.equal(stream.peak,peak);
-    assert.equal(stream.alertScore,fired?.score ?? null);
-    assert.equal(stream.silent,packet[1]);
-    assert.equal(stream.count,packet[3]);
+    assert.deepEqual(stream.last,event);
+    assert.equal(stream.tone,packet[1]);
+    assert.equal(stream.help,packet[2]);
+    assert.equal(stream.reason,reason);
     assert(!stream.pose.includes("NaN"));
     liveFrames++;
   }
-  assert(!stream.push([frames.length+2,true,.8,0,0,frames.at(-1).slice(0,7)]));
+  assert(!stream.push([frames.length+2,...first.slice(1)]));
+  assert(stream.push(first));
+  assert.equal(stream.frames.length,1);
+  assert.deepEqual(stream.last,event); // Sensor gaps retain the last alert.
 }
-assert(stream.push(first));
-assert.equal(stream.peak,null);
-assert.equal(stream.alertScore,null);
-assert.equal(stream.frames.length,1);
-console.log({liveFrames});
+assert(events>0 && vetoes>0);
+assert.equal(new LiveBuffer(orientation).last,null);
+console.log({liveFrames,events,vetoes});

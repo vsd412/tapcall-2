@@ -2,11 +2,11 @@
 
 [拿取与起身验证 / 拿取與起身驗證 / Handling and rising](PHASE.md) · [Android 采集指南 / Android 採集指南 / Android recording guide](recorder/Guide.txt) · [实机评测 / 實機評測 / Evaluate ZIPs](Validate.command)
 
-手机和 USB 实时演示都运行 v2。Mac 回放另显示复核 B，复核 C 仅在离线评测运行。
+USB 实时与回放都使用 v2 和复核 C。正式版仍运行原版 v2。
 
-手機和 USB 即時示範都執行 v2。Mac 回放另顯示複核 B，複核 C 僅供離線評測。
+USB 即時與回放均使用 v2 及複核 C。正式版仍執行原版 v2。
 
-Phones and USB Live use v2. Mac replay also shows review B. Review C runs only in the offline evaluation.
+USB Live and replay use v2 plus review C. The production classifier remains unchanged.
 
 ## 简体中文
 
@@ -50,7 +50,7 @@ cd tools/phone_fall
 
 ## Mac 演示包 / Mac 示範套件 / Mac demo
 
-1.3 · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
+1.4 · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
 
 默认展示 8 → 8 → 1 神经网络。点输入看定义，点隐藏节点看贡献。P 定位峰值帧，N 切换动作对比。安装了 Node.js 时，打包会逐窗核对演示与 Kotlin 的输出。
 
@@ -64,11 +64,13 @@ The 8 → 8 → 1 diagram opens by default. Select an input for its definition o
 
 Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open `Replay.html` for offline playback. Click Play and press F to loop eight clips full screen in about 68 seconds.
 
-在 Mac 上安装 ADB，按指南给一部已授权 USB 调试的手机安装 `Motion-Live.apk`。点击「USB 实时」。演示应用 `live/` 直接编译原版分类器，仅在前台连接期间发送数据。静默测试默认开启。教学试算不参与判断。不会保存或上传数据，亦无呼救功能。无需安装采集工具。
+安装 ADB 和配套的新版 `Motion-Live.apk`。选「USB 实时」后可使用其他手机应用。提示音和手动求助入口各自默认关闭。最近触发只保留在内存。正式版报警配置独立。
 
-在 Mac 上安裝 ADB，按指南為一部已授權 USB 偵錯的手機安裝 `Motion-Live.apk`。點選「USB 即時」。示範應用程式 `live/` 直接編譯原版分類器，僅在前景連線期間傳送資料。靜默測試預設開啟。教學試算不參與判斷。不會儲存或上傳資料，亦無求救功能。無需安裝採集工具。
+安裝 ADB 及配套的新版 `Motion-Live.apk`。點選「USB 即時」後可使用其他手機應用程式。提示音及手動求助入口各自預設關閉。最近觸發只保留於記憶體。正式版警報設定獨立。
 
-Install ADB on the Mac and use the guide to install `Motion-Live.apk` on one USB-authorized phone. Select USB Live. The companion in `live/` compiles the original classifier and streams only while connected in the foreground. Silent test starts on. Preview never affects decisions. The demo has no recording, upload or SOS functions. No recorder is needed.
+Install ADB and the matching Motion-Live.apk update. Select USB Live, then continue using other apps. Tone and manual outreach start off. The latest event stays in memory. Production alerts have independent settings.
+
+[USB 复测 / USB 複測 / USB evaluation](LIVE.md) · `python3 check_live.py`
 
 仅构建时需要 / 僅建置時需要 / Build only · macOS + Xcode Command Line Tools + Android SDK 36 + 上述依赖 / 上述相依套件 / dependencies above
 

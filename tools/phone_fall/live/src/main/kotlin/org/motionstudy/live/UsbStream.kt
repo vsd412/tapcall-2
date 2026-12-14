@@ -14,25 +14,25 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** One process-local listener. Only Android's USB debugging bridge can subscribe.
- * The activity owns sensor access and immediately closes the stream on pause. */
+ * The service owns sensor access and immediately closes the stream on disconnect. */
 internal object UsbStream {
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var foreground = WeakReference<LiveActivity>(null)
+    @Volatile private var owner = WeakReference<LiveService>(null)
     private var listening = false
 
-    fun listen(screen: LiveActivity) {
-        foreground = WeakReference(screen)
+    fun listen(screen: LiveService) {
+        owner = WeakReference(screen)
         if (listening) return
         listening = true
         thread(isDaemon = true, name = "Motion USB") {
             try {
-                val server = LocalServerSocket("org.motionstudy.live.v1")
+                val server = LocalServerSocket("org.motionstudy.live.v2")
                 try {
                     while (true) {
                         server.accept().use { socket ->
                             try {
                                 val uid = socket.peerCredentials.uid
-                                val activity = foreground.get()
+                                val activity = owner.get()
                                 if (activity != null && (uid == 2000 || uid == 0)) {
                                     session(activity, Client(socket))
                                 }
@@ -45,14 +45,14 @@ internal object UsbStream {
             } catch (_: IOException) {
                 main.post {
                     listening = false
-                    foreground.get()?.unavailable()
+                    owner.get()?.unavailable()
                 }
             }
         }
     }
 
-    fun leave(screen: LiveActivity) {
-        if (foreground.get() === screen) foreground.clear()
+    fun leave(screen: LiveService) {
+        if (owner.get() === screen) owner.clear()
     }
 
     class Client(private val socket: LocalSocket) {
@@ -75,7 +75,7 @@ internal object UsbStream {
 
         fun write() {
             val out = socket.outputStream.bufferedWriter()
-            out.write("[\"motion-v1\",${JSONObject.quote(Build.MODEL)},${FallModelWeights.version}]\n")
+            out.write("[\"motion-v2\",${JSONObject.quote(Build.MODEL)},${FallModelWeights.version}]\n")
             out.flush()
             while (open) {
                 val line = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
@@ -86,17 +86,17 @@ internal object UsbStream {
         }
     }
 
-    private fun session(screen: LiveActivity, client: Client) {
+    private fun session(screen: LiveService, client: Client) {
         try {
             main.post {
-                if (foreground.get() === screen && client.open) screen.attach(client) else client.close()
+                if (owner.get() === screen && client.open) screen.attach(client) else client.close()
             }
             thread(isDaemon = true, name = "Motion controls") {
                 try {
                     val input = client.input()
                     while (client.open) {
                         val code = input.read()
-                        if (code < 0 || code.toChar() !in "RLMHSB") break
+                        if (code < 0 || code.toChar() !in "LMHTtAa") break
                         main.post { if (client.open) screen.command(client, code.toChar()) }
                     }
                 } catch (_: IOException) { /* USB disconnected */ }

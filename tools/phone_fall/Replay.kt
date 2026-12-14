@@ -132,6 +132,7 @@ private class Replay(val trace: Boolean, review: Boolean, phases: Boolean) {
 }
 
 fun main(args: Array<String>) {
+    if ("--demo" in args) return demoCheck()
     if ("--weights" in args) {
         with(FallModelWeights) {
             println("""{"mean":${mean.contentToString()},"std":${std.contentToString()},"w1":${w1.contentDeepToString()},"b1":${b1.contentToString()},"w2":${w2.contentToString()},"b2":$b2}""")

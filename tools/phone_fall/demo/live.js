@@ -1,43 +1,49 @@
-// Live frames are scored on Android. Keep only the last six seconds for the plot.
+// Live frames and all decisions originate on Android. Only the latest event and
+// six seconds of graph samples are retained in memory for this connection.
 class LiveBuffer {
   constructor(rotate) {
     this.rotate = rotate;
     this.number = 0;
     this.frames = [];
-    this.peak = null;
+    this.last = null;
   }
   push(packet) {
-    if (!Array.isArray(packet) || packet.length!==6) return false;
-    const [number,silent,limit,count,cooldown,f] = packet;
-    if (!Number.isSafeInteger(number) || number < 1 || typeof silent !== "boolean" ||
-        ![.65,.8,.9].includes(limit) || !Number.isSafeInteger(count) || count<0 ||
-        !Number.isInteger(cooldown) || cooldown<0 || cooldown>60000 ||
+    if (!Array.isArray(packet) || packet.length!==7) return false;
+    const [number,tone,help,limit,reason,event,f] = packet;
+    if (!Number.isSafeInteger(number) || number < 1 ||
+        typeof tone !== "boolean" || typeof help !== "boolean" ||
+        ![.65,.8,.9].includes(limit) || !Number.isInteger(reason) || reason< -1 || reason>5 ||
         !Array.isArray(f) || f.length !== 7 || !f.slice(0,3).every(Number.isFinite)) return false;
     if (number<150 ? f.slice(3).some(v=>v!==null) :
         ![f[3],f[4]].every(v=>Number.isFinite(v) && v>=0 && v<=1) ||
         typeof f[5]!=="boolean" || !Array.isArray(f[6]) || f[6].length!==8 ||
-        !f[6].every(Number.isFinite)) return false;
+        !f[6].every(Number.isFinite) || (!f[5] && f[3]!==0)) return false;
+    if ((f[3]>=limit)!==(reason>=0)) return false;
+    if (event!==null && (reason!==0 || !Array.isArray(event) || event.length!==4 ||
+        !event.every(Number.isFinite) || !Number.isSafeInteger(event[0]) ||
+        event[0]<1 || event[0]>8640000000000000 || event[1]!==f[3] ||
+        event[2]!==f[6][1] || event[3]!==f[6][4])) return false;
     if (number===1) {
       this.frames.length=0;
-      this.peak = null;
-      if (!count) this.alertScore = null;
-      this.tilt = this.rotate();
-    } else if (number !== this.number+1) return false;
-    if (count > (this.count ?? 0)) this.alertScore=f[3];
+      this.tilt=this.rotate();
+    } else if (number!==this.number+1) return false;
+    if (event) this.last=event;
     this.frames.push(f);
     if (this.frames.length>300) this.frames.shift();
-    this.pose = this.tilt(f);
-    this.number=number;
-    this.silent=silent;
-    this.limit=limit;
-    this.count=count;
-    this.cooldown=cooldown;
-    if (f[5]) this.peak=Math.max(this.peak ?? 0, f[3]);
+    this.pose=this.tilt(f);
+    Object.assign(this,{number,tone,help,limit,reason});
     return true;
   }
 }
 
-if (typeof module !== "undefined") module.exports = {LiveBuffer};
+function stamp(ms) {
+  const d=new Date(ms);
+  const two=v=>String(v).padStart(2,"0");
+  return d.getFullYear()+"-"+two(d.getMonth()+1)+"-"+two(d.getDate())+"  "+
+    two(d.getHours())+":"+two(d.getMinutes())+":"+two(d.getSeconds());
+}
+
+if (typeof module !== "undefined") module.exports = {LiveBuffer,stamp};
 
 let session=null, usbError="", watchdog, renderLive=0;
 
@@ -50,12 +56,12 @@ function setupUSB() {
   $("disconnect").onclick=() => leaveUSB();
   $("retry").onclick=connectUSB;
   $("dismiss").onclick=() => { usbError=""; $("usbBanner").hidden=true; };
-  $("guest").onclick=() => native.postMessage("R");
-  $("silent").onchange=() => {
-    $("silent").disabled=true;
-    native.postMessage($("silent").checked ? "S" : "B");
-  };
-  $("previewNet").onchange=paintLive;
+  for (const [id,on,off] of [["tone","T","t"],["help","A","a"]]) {
+    $(id).onchange=() => {
+      $(id).disabled=true;
+      native.postMessage($(id).checked ? on : off);
+    };
+  }
   window.receiveMotion=receiveMotion;
 }
 
@@ -94,8 +100,8 @@ function leaveUSB(error="") {
   session=null;
   usbError=error;
   document.body.classList.remove("stream");
-  $("previewNet").checked=false;
-  $("silent").disabled=false;
+  $("tone").checked=$("help").checked=false;
+  $("lastTime").textContent=$("lastStats").textContent="";
   usbLabels();
   compare();
   showTitle();
@@ -108,7 +114,7 @@ function receiveMotion(batch) {
   const {buffer}=session;
   for (const packet of batch) {
     if (["noADB","noUSB","noApp","lostUSB"].includes(packet[0])) return leaveUSB(packet[0]);
-    if (packet[0]==="motion-v1") {
+    if (packet[0]==="motion-v2") {
       session.model = packet[1].slice(0,40);
       continue;
     }
@@ -130,33 +136,37 @@ function receiveMotion(batch) {
 function paintLive() {
   const live=session?.buffer;
   if (!live?.number) return;
-  const {number,frames,silent,pose,count,limit,cooldown,peak}=live;
+  const {number,frames,pose,limit,reason,last}=live;
   const frame=frames[frames.length-1];
-  const warm=number<150, alert=cooldown>0;
-  const result=alert ? (cooldown>=58000 ? "demoAlert" : "prior") : warm ? "warm" : "no";
+  const warm=number<150, alert=reason===0;
+  const result=warm ? "warm" : alert ? "demoAlert" : reason>0 ? "filtered" : "no";
   const tone=alert ? "--amber" : warm ? "--blue" : "--mint";
   document.documentElement.style.setProperty("--tone","var("+tone+")");
   document.documentElement.style.setProperty("--threshold",limit*100+"%");
   $("threshold").disabled=false;
   $("threshold").value=limit.toFixed(2);
-  $("silent").checked=silent;
-  $("silent").disabled=false;
+  for (const id of ["tone","help"]) {
+    $(id).checked=live[id];
+    $(id).disabled=false;
+  }
   $("phone").style.transform=pose;
   $("time").textContent=time(number-1);
   for (let axis=0;axis<3;axis++) $("axis"+axis).textContent=frame[axis].toFixed(2);
   wave(frames,$("xyz").checked,number)(frames.length-1);
-  const status=t(result)+(alert ? " "+(live.alertScore?.toFixed(3) ?? "—")+" · "+
-    t("cooldown")+" "+Math.ceil(cooldown/1000)+" s" : "");
-  if ($("usbStatus").textContent!==status) $("usbStatus").textContent=status;
-  const summary=t("peakShort")+" "+(peak==null?"—":peak.toFixed(3))+"  ·  "+t("hits")+" "+count;
-  if ($("usbPeak").textContent!==summary) $("usbPeak").textContent=summary;
+  if ($("lastTime").textContent==="" || session.shown!==last) {
+    session.shown=last;
+    $("lastTime").textContent=last ? stamp(last[0]) : "—";
+    $("lastStats").textContent=last ?
+      "v2 "+last[1].toFixed(3)+"  ·  "+last[2].toFixed(2)+" g  ·  "+last[3].toFixed(1)+"°" : "";
+  }
+  const check=reason>0 ? t("reason"+reason) : "";
   if (inspecting()) {
-    network.display(frame,result,warm,false,alert,"",number);
+    network.display(frame,result,warm,false,alert,check,number);
     return;
   }
   $("verdict").textContent=t(result);
   $("detail").textContent=warm ? t("gathering")+" · "+number+" / 150" :
-    t("current")+" · "+t(frame[5] ? "gatePass" : "skipped");
+    t("current")+" · "+(check || t(frame[5] ? "gatePass" : "skipped"));
   for (const [j,key] of ["nn","rule"].entries()) {
     const value=frame[3+j];
     $(key).textContent=value==null ? "—" : value.toFixed(3);
@@ -165,5 +175,5 @@ function paintLive() {
     $(key+"Alert").textContent=warm ? "" : t(hit ? (j===0 ? result : "yes") : "no");
     $(key+"Alert").classList.toggle("hit",hit);
   }
-  $("caption").textContent=t(silent?"silentOn":"silentOff")+"  ·  "+t("liveTip");
+  $("caption").textContent=t(live.help?"helpHint":"liveTip");
 }

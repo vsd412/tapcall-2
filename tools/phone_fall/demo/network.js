@@ -1,5 +1,5 @@
 // Reconstruct the two affine layers from the exact Kotlin input features.
-// Kotlin owns every alert. Preview can show a hypothetical score for a skipped input.
+// Only windows that pass the phone gate have network activations.
 function infer(frame, model) {
   if (!frame[5]) return null;
   const z = frame[6].map((x,i) => (x - model.mean[i]) / model.std[i]);
@@ -62,10 +62,7 @@ function makeNetwork() {
     }
   }
   function display(frame, result, warm, done, triggered, reviewed, liveNumber=0) {
-    const trial = Boolean(liveNumber && !warm && !frame[5] && $("previewNet").checked);
-    const net = infer(trial ? [...frame.slice(0,5),true,frame[6]] : frame,weights);
-    $("network").classList.toggle("previewing",trial);
-    $("nodeLabel").textContent = trial ? t("trialOnly") : "v2";
+    const net = infer(frame,weights);
     $("network").classList.toggle("idle", !net);
     nodes.forEach(({b,number,normalized},i) => {
       const val = i<8 ? frame[6]?.[i] : net?.hidden[i-8];
@@ -83,11 +80,11 @@ function makeNetwork() {
       path.style.opacity = selected>=0 ? (focus ? .92 : .065) : !net ? .15 : .13 + magnitude*.65;
       path.style.strokeWidth = focus ? 2.4 : 1 + magnitude*1.5;
     }
-    $("outValue").textContent = fmt(trial ? net.score : net ? frame[3] : null,3);
+    $("outValue").textContent = fmt(net ? frame[3] : null,3);
     $("gate").textContent = warm ? (liveNumber || index+1)+" / 150" : t(!frame[5] ? "skipped" :
       frame[3] >= +$("threshold").value ? "above" : "below");
     const earlier = triggered && frame[3] < +$("threshold").value && !done;
-    $("outcome").textContent = earlier ? t("prior") :
+    $("outcome").textContent = earlier ? t("no") :
       liveNumber || triggered || done ? t(result) : t(warm ? "warm" : "waiting");
     let note=t(warm ? "firstWindow" : "paths");
     if (selected>=0 && selected<8) note=t("explain"+selected);
@@ -97,12 +94,12 @@ function makeNetwork() {
            t("outputWeight")+" "+fmt(weights.w2[h],3)+"  ·  "+t("contribution")+" "+
            fmt(net ? net.hidden[h]*weights.w2[h] : null,3);
     } else if (liveNumber) {
-      if (trial) note=t("previewHint");
+      if (reviewed) note=t("filtered")+" · "+reviewed;
       else if (!warm && !net) note=t("liveGate");
     } else if (triggered || done) {
       note=t("review")+" · "+reviewed+"    /    "+t("paths");
     }
-    $("note").textContent=(trial && selected>=0 ? t("trialOnly")+" · " : "")+note;
+    $("note").textContent=note;
   }
   // Explanations can wrap when the language or selection changes.
   new ResizeObserver(() => { if (inspecting()) layout(); }).observe($("layers"));

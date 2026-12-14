@@ -2,9 +2,10 @@ plugins {
     id 'com.android.application' version '9.3.1'
 }
 
-// Compile the unmodified production v2 source. No services, SOS or account code.
+// Use the frozen v2 classifier and the same motion checks as the offline review.
 def classifier = tasks.register('prepareClassifier', Sync) {
     from '../../../android/app/src/main/kotlin/com/tapcall/FallClassifier.kt'
+    from '../Review.kt'
     into layout.buildDirectory.dir('generated/v2')
 }
 android {
@@ -14,8 +15,8 @@ android {
         applicationId 'org.motionstudy.live'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
     sourceSets.main.kotlin.srcDir('build/generated/v2')
 }

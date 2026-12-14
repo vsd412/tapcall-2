@@ -1,37 +1,35 @@
 package org.motionstudy.live
 
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.hardware.*
-import android.media.AudioManager
-import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.Gravity
-import android.view.WindowManager
+import android.view.View
 import android.widget.*
+import java.text.SimpleDateFormat
 import java.util.Locale
-import kotlin.math.sqrt
 
-class LiveActivity : Activity(), SensorEventListener {
-    private val engine = LiveDetector()
-    private val sensors by lazy { getSystemService(SensorManager::class.java) }
-    private var client: UsbStream.Client? = null
-    private var tone: ToneGenerator? = null
+class LiveActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var verdict: TextView
     private lateinit var reading: TextView
     private lateinit var detail: TextView
     private lateinit var info: TextView
-    private lateinit var audio: TextView
-    private lateinit var again: Button
-    private lateinit var mute: Switch
+    private lateinit var tone: Switch
+    private lateinit var help: Switch
+    private lateinit var options: LinearLayout
+    private var autoHide = false
+    private var painting = false
     private val mint = 0xff56e8c5.toInt()
     private val light = 0xfff2f7fc.toInt()
     private val soft = 0xffb2c3d3.toInt()
     private val ink = 0xff0a111c.toInt()
-    private var lastPaint = 0L
+
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +42,7 @@ class LiveActivity : Activity(), SensorEventListener {
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24),dp(16),dp(24),dp(20))
+            setPadding(dp(22),dp(16),dp(22),dp(20))
         }
         scroll.addView(stack)
         fun panel(color: Int) = GradientDrawable().apply {
@@ -59,14 +57,14 @@ class LiveActivity : Activity(), SensorEventListener {
                 setPadding(0, dp(4), 0, dp(4))
                 container.addView(this, -1, -2)
             }
-        fun button(title: Int, bright: Boolean, action: () -> Unit) = Button(this).apply {
+        fun button(title: Int, bright: Boolean, parent: LinearLayout = stack, action: () -> Unit) = Button(this).apply {
             setText(title)
             isAllCaps = false
             textSize = 18f
             setTextColor(if (bright) ink else light)
             background = panel(if (bright) mint else 0xff233649.toInt())
             setOnClickListener { action() }
-            stack.addView(this, LinearLayout.LayoutParams(-1,dp(56)).apply { topMargin=dp(12) })
+            parent.addView(this, LinearLayout.LayoutParams(-1,dp(52)).apply { topMargin=dp(9) })
         }
         status = label(16, mint, bold=true)
         label(28, light, bold=true).setText(R.string.head)
@@ -79,146 +77,118 @@ class LiveActivity : Activity(), SensorEventListener {
             topMargin=dp(18)
             bottomMargin=dp(12)
         })
-        verdict = label(32,mint,card,true)
-        reading = label(22,light,card,true)
+        verdict = label(28,mint,card,true)
+        reading = label(20,light,card,true)
         detail = label(16,soft,card)
         info = label(16,soft,card)
-        mute = Switch(this).apply {
-            setText(R.string.mute)
+        fun toggle(title: Int, on: Char, off: Char) = Switch(this).apply {
+            setText(title)
             setTextColor(light)
-            textSize = 20f
-            isChecked = true
-            setOnCheckedChangeListener { _, silent ->
-                audio.setText(if (silent) R.string.muted else R.string.sound)
-                if (silent) tone?.stopTone()
+            textSize = 18f
+            setOnCheckedChangeListener { _, checked ->
+                if (!painting) {
+                    LiveService.current?.control(if (checked) on else off)
+                    if (checked && on == 'A' && Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),1)
+                }
             }
-            stack.addView(this, -1, dp(52))
+            stack.addView(this, -1, dp(50))
         }
-        audio = label(16,soft)
-        again = button(R.string.again,true) { reset() }
-        button(R.string.stop,false) { finish() }
-        label(15,soft).apply {
-            setPadding(0,dp(18),0,dp(4))
-            setText(R.string.safe)
+        tone = toggle(R.string.tone,'T','t')
+        help = toggle(R.string.help,'A','a')
+        label(14,soft).setText(R.string.manual)
+        options = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        stack.addView(options,-1,-2)
+        button(R.string.dial,false,options) { offer(Intent(Intent.ACTION_DIAL,Uri.parse("tel:"))) }
+        button(R.string.sms,false,options) {
+            offer(Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"))
+                .putExtra("sms_body",getString(R.string.message)))
+        }
+        button(R.string.sos,false,options) {
+            val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT,getString(R.string.message))
+            offer(Intent.createChooser(share,getString(R.string.sos)))
+        }
+        button(R.string.back,true) { moveTaskToBack(true) }
+        button(R.string.stop,false) {
+            stopService(Intent(this,LiveService::class.java))
+            finish()
         }
         setContentView(scroll)
-        idle()
     }
 
-    private fun idle() {
-        engine.reset(0.8)
-        status.setText(R.string.usb)
-        verdict.setTextColor(mint)
-        verdict.setText(R.string.link)
-        reading.text = ""
-        detail.setText(R.string.hint)
-        info.text = ""
-        mute.isChecked = true
-        mute.isEnabled = false
-        audio.setText(R.string.muted)
-        again.isEnabled = false
-        again.alpha = 0.4f
-    }
-
-    private fun reset(limit: Double = engine.threshold) {
-        engine.reset(limit)
-        lastPaint = 0L
-        tone?.stopTone()
-    }
-
-    internal fun unavailable() {
-        detail.setText(R.string.fail)
-    }
-
-    internal fun attach(connection: UsbStream.Client) {
-        val sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
-            ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, false)
-        if (sensor == null || !sensors.registerListener(this, sensor, 20000, 0)) {
-            connection.close()
-            unavailable()
-            return
-        }
-        client = connection
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        status.setText(R.string.connected)
-        mute.isChecked = true
-        mute.isEnabled = true
-        again.isEnabled = true
-        again.alpha = 1f
-        reset(0.8)
-    }
-
-    internal fun detach(connection: UsbStream.Client) {
-        if (client !== connection) return
-        client = null
-        sensors.unregisterListener(this)
-        connection.close()
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        tone?.release()
-        tone = null
-        idle()
-    }
-
-    internal fun command(connection: UsbStream.Client, code: Char) {
-        if (client !== connection) return
-        when (code) {
-            'R' -> reset()
-            'L' -> reset(0.65)
-            'M' -> reset(0.8)
-            'H' -> reset(0.9)
-            'S', 'B' -> mute.isChecked = code == 'S'
+    // The socket has no command for placing a call or sending a message.
+    private fun offer(intent: Intent) {
+        val service = LiveService.current ?: return
+        if (!service.connected || !service.help || service.last == null) return
+        try { startActivity(intent) }
+        catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(this,R.string.unavailable,Toast.LENGTH_LONG).show()
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    private val refresh = { render() }
 
     override fun onResume() {
         super.onResume()
-        UsbStream.listen(this)
+        LiveService.observer = refresh
+        if (intent.action == "org.motionstudy.live.CONNECT") {
+            intent.action = Intent.ACTION_MAIN
+            autoHide = true
+            startForegroundService(Intent(this,LiveService::class.java))
+        }
+        render()
     }
 
     override fun onPause() {
-        UsbStream.leave(this)
-        client?.let { detach(it) }
+        if (LiveService.observer === refresh) LiveService.observer = null
         super.onPause()
     }
 
-    override fun onSensorChanged(e: SensorEvent) {
-        val target = client ?: return
-        if (!target.open) return
-        val now = SystemClock.elapsedRealtime()
-        engine.accept(e.timestamp,now,e.values) { frame ->
-            target.send(frame.wire(mute.isChecked,engine.threshold))
-            if (frame.alert && !mute.isChecked) {
-                runCatching {
-                    if (tone == null) tone = ToneGenerator(AudioManager.STREAM_MUSIC, 48)
-                    tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 220)
-                }
-            }
-            if (frame.alert || frame.number == 1L || now-lastPaint >= 80) {
-                lastPaint = now
-                paint(frame)
-            }
-        }
-    }
-
-    private fun paint(f: LiveDetector.Frame) {
-        val cooling = f.remainingMs > 0
-        verdict.setTextColor(if (cooling) 0xffffb77c.toInt() else mint)
+    private val clock = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+    private fun render() {
+        val service = LiveService.current?.takeIf { it.connected }
+        val f = service?.frame
+        val hit = service?.last
+        val readingNow = f?.reading
+        painting = true
+        tone.isEnabled = service != null
+        help.isEnabled = service != null
+        tone.isChecked = service?.tone == true
+        help.isChecked = service?.help == true
+        painting = false
+        options.visibility = if (help.isChecked && hit != null) View.VISIBLE else View.GONE
+        status.setText(if (service != null) R.string.connected else R.string.usb)
+        val accepted = f?.reason == 0
+        verdict.setTextColor(if (accepted) 0xffffb77c.toInt() else mint)
         verdict.setText(when {
-            f.remainingMs >= 58_000 -> R.string.yes
-            cooling -> R.string.prior
-            f.reading == null -> R.string.warm
+            service == null -> R.string.link
+            readingNow == null -> R.string.warm
+            accepted -> R.string.yes
+            f.reason > 0 -> R.string.filtered
             else -> R.string.no
         })
-        fun fmt(value: Double) = String.format(Locale.US,"%.3f",value)
-        val score = if (f.gate) fmt(f.reading!!.score) else "—"
-        reading.text = getString(R.string.score, score)
-        val threshold = String.format(Locale.US,"%.2f",engine.threshold)
-        detail.text = if (f.reading == null) getString(R.string.progress_samples, f.number) else
-            getString(if (f.gate) R.string.limit else R.string.gate, threshold)
-        val state = if (cooling) getString(R.string.cool) + " " + (f.remainingMs+999)/1000 + " s"
-                    else getString(R.string.events) + " " + f.count
-        info.text = getString(R.string.magnitude, fmt(sqrt(f.axes.sumOf { it*it })), state)
+        reading.text = when {
+            service == null -> getString(R.string.hint)
+            readingNow == null -> getString(R.string.progress_samples, f?.number ?: 0L)
+            else -> getString(R.string.score,
+                if (f.gate) String.format(Locale.US,"%.3f",readingNow.score) else "—",
+                String.format(Locale.US,"%.2f",service.threshold))
+        }
+        detail.text = hit?.let { getString(R.string.last,clock.format(java.util.Date(it.at))) }
+            ?: getString(R.string.last,"—")
+        info.text = hit?.let { String.format(Locale.US,"v2  %.3f   ·   %.2f g   ·   %.1f°",
+            it.score,it.impact,it.tilt) } ?: getString(R.string.background)
+        if (autoHide && f != null) {
+            autoHide = false
+            moveTaskToBack(true)
+        }
     }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 }

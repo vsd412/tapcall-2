@@ -13,9 +13,11 @@ class LiveDetectorTest {
     }
 
     // Synthetic input only. No recordings or hardware needed.
-    private fun movement(start: Long, size: Int = 150) {
+    private fun movement(start: Long, size: Int = 150, flip: Boolean = false) {
         repeat(size) { i ->
-            val angle = PI/2 * ((i-85)/10.0).coerceIn(0.0, 1.0)
+            val turn = if (flip) Math.toRadians(150.0)*(((i-31)/7.0).coerceIn(0.0,1.0) -
+                ((i-54)/7.0).coerceIn(0.0,1.0)) else 0.0
+            val angle = turn + PI/2 * ((i-85)/10.0).coerceIn(0.0, 1.0)
             val g = 1 + 1.6 * exp(-0.5*((i-90)/4.0).pow(2)) - if (i in 75..82) .65 else 0.0
             sample(start + i*20L, floatArrayOf(0f, (9.80665*g*sin(angle)).toFloat(),
                 (9.80665*g*cos(angle)).toFloat()))
@@ -31,8 +33,8 @@ class LiveDetectorTest {
             if (i < 149) {
                 assertNull(f.reading)
                 assertNull(f.rule)
-                assertFalse(f.alert)
-                assertTrue(f.wire(true,.8).endsWith(",null,null,null,null]]"))
+                assertNull(f.trigger)
+                assertTrue(f.wire(false,false,.8).endsWith(",null,null,null,null]]"))
             } else {
                 val window = axes.subList(i-149, i+1)
                 val nn = FallClassifier.classify(window)
@@ -43,31 +45,39 @@ class LiveDetectorTest {
             }
         }
         assertTrue(frames[149].reading!!.score > .99)
-        assertTrue(frames[149].alert)
-        assertEquals(1, frames.count { it.alert })
+        assertEquals(2980L,frames[149].trigger!!.at)
+        assertEquals(1, frames.count { it.trigger != null })
         assertFalse(frames.last().gate)
     }
 
-    @Test fun cooldownSurvivesSensorGapButNextGuestStartsFresh() {
+    @Test fun newImpactIsEligibleImmediately() {
+        val peaks = Impacts()
+        assertTrue(peaks.accept(80))
+        assertFalse(peaks.accept(81))
+        peaks.below()
+        assertFalse(peaks.accept(81))
+        peaks.below()
+        assertTrue(peaks.accept(82))
         movement(0)
-        assertEquals(60_000L, frames.last().remainingMs)
-        movement(4_000)
-        assertEquals(1L, frames[150].number)
-        assertNull(frames[150].reading)
-        assertTrue(frames.last().gate)
-        assertFalse(frames.last().alert)
-        assertEquals(56_000L, frames.last().remainingMs)
-        movement(60_000)
-        assertTrue(frames.last().alert)
-        assertEquals(2, frames.last().count)
-        engine.reset(.9)
-        movement(63_000)
-        assertEquals(0L, frames[450].remainingMs)
-        assertEquals(0, frames[450].count)
-        assertTrue(frames.last().alert)
-        assertTrue(frames.last().wire(false,engine.threshold).startsWith("[150,false,0.9,1,60000,"))
-        engine.reset()
-        assertEquals(.9,engine.threshold,0.0)
+        engine.threshold = .9
+        movement(3000)
+        assertEquals(300L,frames.last().number)
+        val hits = frames.mapNotNull { it.trigger }
+        assertTrue(hits.size >= 2)
+        assertTrue(hits.last().at - hits.first().at <= 3000)
+        movement(7000)
+        assertEquals(1L,frames[300].number)
+        assertEquals(9980L,frames.last().trigger!!.at)
+        assertTrue(frames.last().wire(false,false,engine.threshold)
+            .startsWith("[150,false,false,0.9,0,[9980,"))
+    }
+
+    @Test fun smoothFlipVetoPreservesTheNetworkScore() {
+        movement(0,flip=true)
+        val f = frames.last()
+        assertTrue(f.reading!!.score > .99)
+        assertEquals(replay.Review.SMOOTH_FLIP,f.reason)
+        assertNull(f.trigger)
     }
 
     @Test fun interpolationSkipsInvalidAndOutOfOrderInput() {

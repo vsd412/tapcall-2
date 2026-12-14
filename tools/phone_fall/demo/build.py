@@ -39,7 +39,7 @@ def recordings():
     ):
         raise RuntimeError("Review the reference cases and captions before changing v2")
     evaluate.build()
-    data = evaluate.replay([items[key] for _, key, _ in CASES], trace=True, review=True)
+    data = evaluate.replay([items[key] for _, key, _ in CASES], trace=True, phase=True)
     for (name, key, seconds), row in zip(CASES, data, strict=True):
         if row["version"] != 2 or row["resets"] or row["id"] != key:
             raise ValueError(f"Unexpected recording or classifier for {key}")
@@ -48,13 +48,14 @@ def recordings():
             raise ValueError(f"Expected continuous 50 Hz samples for {key}")
         # Scoring uses the original sensor precision. Only display axes are rounded.
         # xyz, neural, rule, candidate gate, eight unrounded inputs, review reason
-        values = [[*(round(x, 5) for x in f[2:5]), *(f[6:] or [None] * 5)] for f in frames]
-        for j, model in enumerate((*evaluate.MODELS, "review")):
+        values = [[*(round(x, 5) for x in f[2:5]),
+                   *([*f[6:10], f[-1]] if f[6:] else [None] * 5)] for f in frames]
+        for j, model in enumerate((*evaluate.MODELS, "phase")):
             for threshold in evaluate.THRESHOLDS:
                 col = 4 if j == 1 else 3
                 first = next((i for i, v in enumerate(values)
                               if v[col] is not None and v[col] >= float(threshold)
-                              and (model != "review" or v[7] == 0)), None)
+                              and (model != "phase" or v[7] == 0)), None)
                 events = row[model]["events"][threshold]
                 expected = [[frames[first][0], frames[first][1]]] if first is not None else []
                 if events != expected:
@@ -75,6 +76,8 @@ def phone_app(package):
         cwd=live, env=env)
     if (live / "build/generated/v2/FallClassifier.kt").read_bytes() != evaluate.CLASSIFIER.read_bytes():
         raise RuntimeError("The live classifier differs from the replay classifier")
+    if (live / "build/generated/v2/Review.kt").read_bytes() != (HERE.parent / "Review.kt").read_bytes():
+        raise RuntimeError("The live review differs from the replay review")
     shutil.copyfile(live / "build/outputs/apk/debug/MotionLive-debug.apk", package / "Motion-Live.apk")
 
 
@@ -88,7 +91,7 @@ def compile_app(app, work, html):
     info = dict(CFBundleDisplayName=NAME, CFBundleName=NAME,
                 CFBundleIdentifier="org.motionreplay.imu.demo",
                 CFBundleExecutable=executable.name, CFBundlePackageType="APPL",
-                CFBundleShortVersionString="1.3", CFBundleVersion="4",
+                CFBundleShortVersionString="1.4", CFBundleVersion="5",
                 CFBundleIconFile="Replay.icns", LSMinimumSystemVersion="12.0",
                 NSHighResolutionCapable=True, NSPrincipalClass="NSApplication",
                 CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"])
