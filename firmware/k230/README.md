@@ -14,6 +14,11 @@ on the development set and 100 recordings from a different camera setup.
 It also compares two pose input sizes. Its board comparison uses temporary
 RGB replay only. The normal camera and installed viewer are unchanged.
 
+The [local crop experiment](FOCUS.md) runs a second 320 x 320 pass when
+the full view loses a person. Its reports show search windows, recovered
+keypoints and regressions. Temporary camera builds can also measure frame
+rates with UART disabled. Use a native input for this test.
+
 For live camera diagnostics, follow the [temporary build instructions](HANDOFF.md)
 to generate `k230_landing_test.py` with local weights and `--landing`.
 Run it in the IDE and check for **UART OFF**. It shows the original rule and

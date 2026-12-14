@@ -171,10 +171,28 @@
       white-space: nowrap;
     }
     .details {
+      position: relative;
       background: #101e28;
       margin: 12px 0;
       overflow: hidden;
       border-radius: 12px;
+    }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #frame-state {
+      position: absolute;
+      left: 10px;
+      top: 10px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: #081826e6;
+      color: white;
+      pointer-events: none;
     }
     video {
       width: 100%;
@@ -324,7 +342,11 @@
             <h2 id="name"></h2>
             <div class="tags" id="badges"></div>
           </div>
-          <div class="details"><video id="video" preload="metadata" muted playsinline></video></div>
+          <div class="details">
+            <video id="video" preload="metadata" muted playsinline></video>
+            <canvas id="overlay" width="640" height="480" hidden></canvas>
+            <span id="frame-state" hidden></span>
+          </div>
           <div class="transport">
             <button id="play">播放</button
             ><input
@@ -334,7 +356,7 @@
               max="1000"
               value="0"
               aria-label="拖动播放进度"
-            /><output id="clock">0.0 秒</output><button id="crop">看双画面</button>
+            /><output id="clock">0.0 秒</output><button id="layer" hidden>隐藏局部框</button><button id="crop">看双画面</button>
           </div>
           <p id="error" hidden>未能读取本机视频。请在原电脑使用这份报告，保留原片和报告的位置。</p>
           <div id="marks" class="tags"></div>
@@ -366,9 +388,17 @@
       video = el('video')
     const paired = 'trial' in records[0]
     const sizes = 'trial_ms_640' in records[0]
+    const focus = 'rescue_trial' in records[0]
     const external = records[0].source === 'CAUCAFall'
-    const baseline = sizes ? '320' : paired ? '内置版' : '原规则'
-    const variant = sizes ? '640' : paired ? '实验版' : '合并'
+    const baseline = focus ? '全图' : sizes ? '320' : paired ? '内置版' : '原规则'
+    const variant = focus ? '补查后' : sizes ? '640' : paired ? '实验版' : '合并'
+    function focusRows(r) {
+      return ['trial', 'combined'].flatMap(method => ['rescue', 'focus'].map(mode => ({
+        ...r, stride: mode, offset: method,
+        rule: r['base_' + method], combined: r[mode + '_' + method],
+        base_ms: r['base_' + method + '_ms'], combined_ms: r[mode + '_' + method + '_ms'],
+      })))
+    }
     const clipResult = (fall, hit) => +fall ? (hit ? 'tp' : 'fn') : (hit ? 'fp' : 'tn')
     function scaleRows(r) {
       return ['trial', 'combined'].map(method => ({
@@ -378,9 +408,16 @@
         base_ms: r[method + '_ms_320'], combined_ms: r[method + '_ms_640'],
       }))
     }
-    const rows = sizes ? records.flatMap(scaleRows) : paired ? records.map(r => ({
+    const rows = focus ? records.flatMap(focusRows) : sizes ? records.flatMap(scaleRows) : paired ? records.map(r => ({
       ...r, rule: r.combined, combined: r.trial, combined_ms: r.trial_ms,
     })) : records
+    if (focus) {
+      el('context').textContent = (external ? 'CAUCAFall v5' : '开发集回归') + ' · 320 输入 / 人体局部补查'
+      el('rate-label').textContent = '补查方式与判定版本'
+      el('method').textContent = '黄框表示正在局部搜索，绿框和骨架表示采纳了局部识别结果。找回骨架不代表发生了摔倒。双画面时隐藏标记。'
+      el('limit').textContent = '内置版使用原规则和落地复核，实验版还会检查相对姿态。两侧判定版本相同。按片段统计，不能推算设备实测结果。'
+      el('filter').add(new Option('仅全图检出', 'lost'))
+    }
     if (paired) {
       el('context').textContent = (external ? 'CAUCAFall v5 · 独立验证' : '开发集回归') +
         '  /  内置版与相对姿态复核对比'
@@ -424,8 +461,68 @@
     video.onplay = () => (el('play').textContent = '暂停')
     video.onpause = () => (el('play').textContent = '播放')
     const firstAdded = rows.find(r => sched(r) === sched(rows[0]) && added(r))
-    let current = paired || sizes ? (firstAdded || rows[0]).clip : 'fall-03',
+    let current = paired || sizes || focus ? (firstAdded || rows[0]).clip : 'fall-03',
       previous = ''
+    if (focus) {
+      const canvas = el('overlay'), ctx = canvas.getContext('2d'), state = el('frame-state')
+      const bones = [[0,1],[0,2],[1,3],[2,4],[5,6],[5,7],[7,9],[6,8],[8,10],
+        [5,11],[6,12],[11,12],[11,13],[13,15],[12,14],[14,16]]
+      let enabled = true
+      el('layer').hidden = false
+      el('layer').onclick = () => {
+        enabled = !enabled
+        el('layer').textContent = enabled ? '隐藏局部框' : '显示局部框'
+        paint()
+      }
+      function paint() {
+        const src = media[current]
+        const hide = !enabled || video.readyState < 1 || (src.preview && !video.classList.contains('right'))
+        canvas.hidden = state.hidden = hide
+        if (hide) return
+        // Align the padded 640x480 sensor plane with the visible, unpadded source.
+        const w = video.clientWidth, h = video.clientHeight
+        const aspect = src.preview ? 4/3 : video.videoWidth / video.videoHeight
+        const vw = Math.min(w, h*aspect), vh = vw/aspect
+        const scale = Math.max(vw/640, vh/480)
+        canvas.style.width = 640*scale + 'px'
+        canvas.style.height = 480*scale + 'px'
+        canvas.style.left = (w-640*scale)/2 + 'px'
+        canvas.style.top = (h-480*scale)/2 + 'px'
+        const now = video.currentTime
+        const sample = src.timeline.findLast(([i,t]) =>
+          (src.sync ? i*video.duration/src.sync.length : t/1000) <= now+0.001) || src.timeline[0]
+        const [, , roi, missing, points] = sample
+        ctx.clearRect(0,0,640,480)
+        if (!roi || (!missing && el('rate').value.startsWith('rescue'))) {
+          state.textContent = missing ? '全图未跟踪到人体' : '使用全图'
+          return
+        }
+        state.textContent = points.length ? (missing ? '局部找回人体' : '局部细化姿态') : '局部搜索中'
+        ctx.strokeStyle = ctx.fillStyle = points.length ? '#66ffb5' : '#ffe277'
+        ctx.lineWidth = 3
+        ctx.strokeRect(roi[0]+2,roi[1]+2,316,316)
+        for (const [a,b] of bones) {
+          if (!points[a] || !points[b]) continue
+          ctx.beginPath()
+          ctx.moveTo(...points[a])
+          ctx.lineTo(...points[b])
+          ctx.stroke()
+        }
+        for (const p of points) if (p) {
+          ctx.beginPath()
+          ctx.arc(...p,4,0,Math.PI*2)
+          ctx.fill()
+        }
+      }
+      function tick() {
+        paint()
+        if (!video.paused) requestAnimationFrame(tick)
+      }
+      video.addEventListener('play', tick)
+      for (const event of ['loadedmetadata','pause','seeked','emptied']) video.addEventListener(event, paint)
+      for (const id of ['crop','rate']) el(id).addEventListener(id === 'rate' ? 'input' : 'click', paint)
+      new ResizeObserver(paint).observe(video)
+    }
     function node(type, txt, cls = '') {
       let n = document.createElement(type)
       n.className = cls
@@ -434,7 +531,8 @@
     }
     for (const key of new Set(rows.map(sched))) {
       const [s, o] = key.split('-')
-      const title = sizes ? (s === 'trial' ? '实验版' : '内置版') : '约 ' + 15 / s + ' 帧/秒 · 偏移 ' + o
+      const title = focus ? (s === 'rescue' ? '仅丢失时' : '丢失及小目标') + (o === 'trial' ? ' · 实验版' : ' · 内置版')
+        : sizes ? (s === 'trial' ? '实验版' : '内置版') : '约 ' + 15 / s + ' 帧/秒 · 偏移 ' + o
       el('rate').add(new Option(title, key))
     }
     for (const g of new Set(rows.map((r) => r.source))) el('group').add(new Option(g, g))
@@ -476,13 +574,21 @@
       }
       const marks = el('marks')
       marks.replaceChildren()
-      const events = sizes ? [['base_ms', '320'], ['combined_ms', '640']] : [
+      const events = focus ? [['landing_ms', '标注落地'], ['base_ms', '全图'], ['combined_ms', '补查后']]
+        : sizes ? [['base_ms', '320'], ['combined_ms', '640']] : [
         ['landing_ms', '标注落地'],
         ['review_ms', '疑似'],
         ['rule_ms', '原规则'],
         ['extra_ms', '落地复核'],
         ...(paired ? [['relative_ms', '相对姿态']] : []),
       ]
+      if (focus) {
+        const found = src.timeline.find(([, , , missing, points]) => missing && points.length)
+        if (found) {
+          r.found_ms = String(found[1])
+          events.push(['found_ms', '首次找回'])
+        }
+      }
       for (const [key, title] of events) {
         const v = r[key]
         if (!v) {
@@ -496,6 +602,14 @@
           video.currentTime = idx >= 0 ? (idx * video.duration) / src.sync.length : +v / 1000
         }
         marks.append(b)
+      }
+      if (focus) {
+        const rescue = r.stride === 'rescue'
+        el('note').textContent = '人体跟踪覆盖率　全图 ' + pct(+r.base_tracked, +r.frames) +
+          '　/　补查后 ' + pct(+r[r.stride + '_tracked'], +r.frames)
+        el('track').textContent = '共 ' + r.frames + ' 帧，局部搜索 ' + (rescue ? r.searches : r.attempts) +
+          ' 帧，找回人体 ' + r.rescued + ' 帧' + (rescue ? '' : '，细化姿态 ' + r.refined + ' 帧') + '。'
+        return
       }
       if (sizes) {
         el('note').textContent = '人体跟踪覆盖率　320 输入 ' + pct(+r.tracked_320, +r.frames) +
@@ -563,7 +677,7 @@
       const selected = base.filter(
         (r) =>
           (f === 'all' || (f === 'new' && added(r)) ||
-            (f === 'lost' && r.rule === 'tp' && r.combined === 'fn') ||
+            (f === 'lost' && r.rule === 'tp' && r.combined !== 'tp') ||
             (f === 'fn' && r.combined === 'early') || r.combined === f) &&
           r.clip.toLowerCase().includes(q),
       )
