@@ -112,9 +112,19 @@ See the [landing experiment](LANDING.md) for the 71/97 detections and 1/123 fals
 These are development results on staged recordings. Do not interpret them as
 field accuracy or camera alert performance.
 
+## Choose a language
+
+The top-right menu switches between 简体中文, 繁體中文 and English. The
+desktop viewer saves the selection in `language.txt` in the local review
+folder. A language change keeps the current frame, playback, playlist and
+stars. Filenames, external script messages and CSV field names remain intact.
+Native file pickers can follow the operating system language.
+
 ## Inspect the network
 
-Press **N** or choose **神经网络** without restarting the video. The left
+Press **N** or choose **神经网络** without restarting the video. Select
+**读图指南 / 讀圖指南 / Read the graph** for a row-by-row explanation.
+Hover over a cell for its meaning and click it to pin the reading. The left
 panel retains playback, the score history and the event timeline. Click the
 curve or **峰值帧** to inspect a scored frame. During rotation, the curve,
 peak and verdict stop at the playback clock, including after rewinding.
@@ -239,7 +249,7 @@ contains the app, setup instructions, a requirements file and an optional
 `Setup.command`. The preview is unsigned and has no notarization. Keep the
 extracted folder together during setup. On a configured Mac account, launch
 the app directly. Switching chat accounts leaves this local installation intact.
-The downloadable beta.2 predates the network and stars views. For build 8
+The downloadable beta.2 predates the network and stars views. For build 9 with all three languages,
 use the source build below. When upgrading a populated library, rebuild the index with
 `prepare_library.py` as described below.
 

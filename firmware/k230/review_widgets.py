@@ -1,6 +1,7 @@
 """Desktop-only gallery and live diagnostics for local video review."""
 from math import cos, pi, sin
 from pathlib import Path
+from review_i18n import clip_title, tr
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout,
@@ -53,14 +54,14 @@ def gallery_summary(entries, outcomes):
         return sum(counts[label, kind] for kind in CONFIRMATIONS)
 
     def ratio(n, d):
-        return f'{n}/{d} ({n/d:.1%})' if d else '暂无样本'
+        return f'{n}/{d} ({n/d:.1%})' if d else tr('暂无样本')
 
     falls, daily = total(True), total(False)
     detected, review = hits(True), counts[True, 'review']
-    return [('摔倒检出', ratio(detected, falls), MINT),
-            ('仅疑似', ratio(review, falls), GOLD),
-            ('漏检', ratio(falls-detected-review, falls), CORAL),
-            ('日常误报', ratio(hits(False), daily), CORAL)]
+    return [(tr('摔倒检出'), ratio(detected, falls), MINT),
+            (tr('仅疑似'), ratio(review, falls), GOLD),
+            (tr('漏检'), ratio(falls-detected-review, falls), CORAL),
+            (tr('日常误报'), ratio(hits(False), daily), CORAL)]
 
 
 def paint_star(p, center, active):
@@ -88,7 +89,7 @@ class StarButton(QPushButton):
 
     def update_state(self, active):
         self.starred = active
-        self.setToolTip('取消星标' if active else '添加星标')
+        self.setToolTip(tr('取消星标') if active else tr('添加星标'))
         self.setAccessibleName(self.toolTip())
         self.update()
 
@@ -104,7 +105,7 @@ def toggle_star(parent, stars, entry):
         stars.toggle(entry)
         return True
     except OSError as exc:
-        QMessageBox.warning(parent, '无法保存星标', str(exc))
+        QMessageBox.warning(parent, tr('无法保存星标'), str(exc))
         return False
 
 
@@ -209,10 +210,10 @@ class Tile(QStyledItemDelegate):
             p.setBrush(QColor(MINT))
             p.drawRoundedRect(badge, 7, 7)
             draw_text(p, badge, str(number), '#082522', 14, True, Qt.AlignCenter)
-        title = p.fontMetrics().elidedText(entry.title, Qt.ElideMiddle, 186)
+        title = p.fontMetrics().elidedText(clip_title(entry), Qt.ElideMiddle, 186)
         draw_text(p, QRect(12, 114, 196, 20), title, '#ffffff', 14, True)
-        draw_text(p, QRect(12, 135, 112, 20), SCENES.get(entry.key, '本机视频' if entry.local else entry.key), PALE, 12)
-        draw_text(p, QRect(122, 135, 80, 20), BADGES.get(outcome, '本机' if entry.local else '待分析'),
+        draw_text(p, QRect(12, 135, 112, 20), tr(SCENES.get(entry.key, tr('本机视频') if entry.local else entry.key)), PALE, 12)
+        draw_text(p, QRect(122, 135, 80, 20), tr(BADGES.get(outcome, tr('本机') if entry.local else tr('待分析'))),
                   ink(outcome), 13, True, Qt.AlignRight)
         p.restore()
 
@@ -225,7 +226,7 @@ class Gallery(QDialog):
         self.numbers = {}
         self.outcomes = results(home, entries)
         self.chosen = None
-        self.setWindowTitle('演示片库')
+        self.setWindowTitle(tr('演示片库'))
         self.resize(962, 680)
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 14, 18, 14)
@@ -236,13 +237,13 @@ class Gallery(QDialog):
         row.addWidget(self.total)
         row.addStretch()
         self.group = Menu()
-        self.group.addItems(['全部视频', '星标收藏', '摔倒样本', '日常样本'])
+        self.group.addItems([tr('全部视频'), tr('星标收藏'), tr('摔倒样本'), tr('日常样本')])
         if self.outcomes:
-            self.group.addItems(['仅疑似', '未触发', '摔倒漏检', '日常误报'])
+            self.group.addItems([tr('仅疑似'), tr('未触发'), tr('摔倒漏检'), tr('日常误报')])
         self.source = Menu()
-        self.source.addItems(['全部来源', 'URFD', 'GMDCSA24'])
+        self.source.addItems([tr('全部来源'), 'URFD', 'GMDCSA24'])
         self.search = QLineEdit()
-        self.search.setPlaceholderText('搜索编号或场景，如 03')
+        self.search.setPlaceholderText(tr('搜索编号或场景，如 03'))
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(208)
         self.search.setStyleSheet('background:#172330;border:1px solid #435974;'
@@ -253,7 +254,7 @@ class Gallery(QDialog):
             combo.currentIndexChanged.connect(self.refresh)
         row.addWidget(self.search)
         self.search.textChanged.connect(self.refresh)
-        guide = QPushButton('判定说明')
+        guide = QPushButton(tr('判定说明'))
         guide.setObjectName('link')
         guide.setAutoDefault(False)
         guide.clicked.connect(lambda: show_guide(self))
@@ -280,7 +281,7 @@ class Gallery(QDialog):
                 metric.setStyleSheet('background:#111d2b;border-radius:8px;padding:10px 6px;')
                 metric.setAlignment(Qt.AlignCenter)
                 summary.addWidget(metric, 1)
-        self.note = QLabel('单击播放，点击星形收藏。统计覆盖全片库已分析视频，漏检仅计无任何标记的摔倒。')
+        self.note = QLabel(tr('单击播放，点击星形收藏。统计覆盖全片库已分析视频，漏检仅计无任何标记的摔倒。'))
         self.note.setObjectName('minor')
         root.addWidget(self.note)
         self.refresh()
@@ -308,7 +309,7 @@ class Gallery(QDialog):
         for e in [*self.entries, *local]:
             if source and not e.source.startswith(self.source.currentText()):
                 continue
-            if query and query not in f"{e.key} {e.title} {SCENES.get(e.key, '')}".lower():
+            if query and query not in f"{e.key} {clip_title(e)} {tr(SCENES.get(e.key, ''))}".lower():
                 continue
             out = self.outcomes.get(e.key)
             hit = out in CONFIRMATIONS
@@ -319,15 +320,15 @@ class Gallery(QDialog):
             if filters[group]:
                 self.visible.append(e)
         for e in self.visible:
-            item = QListWidgetItem(e.title)
-            item.setToolTip(REASONS.get(self.outcomes.get(e.key), e.title)+'    S 切换星标')
+            item = QListWidgetItem(clip_title(e))
+            item.setToolTip((tr(REASONS[self.outcomes[e.key]]) if e.key in self.outcomes else clip_title(e))+tr('    S 切换星标'))
             self.listing.addItem(item)
         if keep_scroll and previous >= 0 and self.visible:
             self.listing.setCurrentRow(min(previous, len(self.visible)-1))
         self.listing.verticalScrollBar().setValue(scroll)
         total = len(self.entries)+len(local)
-        self.total.setText(f'演示片库    {len(self.visible)} / {total}' if self.visible else
-                           '点视频右上角的星形收藏' if group == 1 and not self.stars.items else '无匹配结果')
+        self.total.setText(tr('演示片库    {0} / {1}', len(self.visible), total) if self.visible else
+                           tr('点视频右上角的星形收藏') if group == 1 and not self.stars.items else tr('无匹配结果'))
 
     def select(self, item):
         self.chosen = self.visible[self.listing.row(item)]
@@ -338,12 +339,12 @@ class PlaylistEditor(Gallery):
     """Build the rotation separately from the one-click gallery and its filters."""
     def __init__(self, parent, home, entries):
         super().__init__(parent, home, entries)
-        self.setWindowTitle('自选轮播')
+        self.setWindowTitle(tr('自选轮播'))
         self.resize(1050, 700)
         self.listing.itemActivated.disconnect(self.select)
         self.selected, shuffle = load_playlist(home, entries)
         self.had_playlist = (home/'playlist.json').is_file()
-        self.note.setText('点缩略图添加或取消轮播，点星形收藏。播放顺序和文件路径仅保存在本机。')
+        self.note.setText(tr('点缩略图添加或取消轮播，点星形收藏。播放顺序和文件路径仅保存在本机。'))
         self.panel = QWidget()
         self.panel.setFixedWidth(300)
         self.panel.setObjectName('queue')
@@ -365,7 +366,7 @@ class PlaylistEditor(Gallery):
         self.count.setObjectName('section')
         top = QHBoxLayout()
         top.addWidget(self.count, 1)
-        self.clear = action('清空', self.clear_all)
+        self.clear = action(tr('清空'), self.clear_all)
         self.clear.setObjectName('link')
         top.addWidget(self.clear)
         side.addLayout(top)
@@ -376,18 +377,18 @@ class PlaylistEditor(Gallery):
                                  'QListWidget::item:selected {background:#35516b;}')
         side.addWidget(self.order, 1)
         edit = QHBoxLayout()
-        self.up = action('上移', lambda: self.move_item(-1))
-        self.down = action('下移', lambda: self.move_item(1))
-        self.remove = action('移除', self.remove_item)
+        self.up = action(tr('上移'), lambda: self.move_item(-1))
+        self.down = action(tr('下移'), lambda: self.move_item(1))
+        self.remove = action(tr('移除'), self.remove_item)
         for widget in (self.up, self.down, self.remove):
             edit.addWidget(widget)
         side.addLayout(edit)
-        side.addWidget(action('添加本机视频', self.add_files))
+        side.addWidget(action(tr('添加本机视频'), self.add_files))
         self.mode = Menu()
-        self.mode.addItems(['按列表顺序循环', '每轮随机播放'])
+        self.mode.addItems([tr('按列表顺序循环'), tr('每轮随机播放')])
         self.mode.setCurrentIndex(int(shuffle))
         side.addWidget(self.mode)
-        self.start = action('保存并播放', self.save_selection, True)
+        self.start = action(tr('保存并播放'), self.save_selection, True)
         side.addWidget(self.start)
         self.order.currentRowChanged.connect(self.buttons)
         self.update_selection(0)
@@ -396,8 +397,8 @@ class PlaylistEditor(Gallery):
             self.group.hide()
             self.source.hide()
             self.search.hide()
-            self.total.setText('自选轮播')
-            self.note.setText('可多选 MP4、MOV 或 M4V。仅在本机保存文件路径。')
+            self.total.setText(tr('自选轮播'))
+            self.note.setText(tr('可多选 MP4、MOV 或 M4V。仅在本机保存文件路径。'))
             self.resize(430, 540)
 
     def random_order(self):
@@ -408,7 +409,7 @@ class PlaylistEditor(Gallery):
         self.down.setEnabled(0 <= i < len(self.selected)-1)
         self.remove.setEnabled(i >= 0)
         self.clear.setEnabled(bool(self.selected))
-        self.start.setText('保存并播放' if self.selected or not self.had_playlist else '保存空列表')
+        self.start.setText(tr('保存并播放') if self.selected or not self.had_playlist else tr('保存空列表'))
         self.start.setEnabled(bool(self.selected) or self.had_playlist)
 
     def update_selection(self, index):
@@ -416,10 +417,10 @@ class PlaylistEditor(Gallery):
         self.numbers = {}
         for number, entry in enumerate(self.selected, 1):
             self.numbers[entry.key] = number
-            item = QListWidgetItem(f'{number:02d}    {entry.title}')
+            item = QListWidgetItem(f'{number:02d}    {clip_title(entry)}')
             item.setToolTip(str(entry.path))
             self.order.addItem(item)
-        self.count.setText(f'播放列表   {len(self.selected)} 段')
+        self.count.setText(tr('播放列表   {0} 段', len(self.selected)))
         self.order.setCurrentRow(min(index, len(self.selected)-1))
         self.buttons(self.order.currentRow())
         self.listing.viewport().update()
@@ -435,8 +436,8 @@ class PlaylistEditor(Gallery):
         self.update_selection(index)
 
     def add_files(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, '添加本机视频', str(Path.home()/'Downloads'),
-                                                 '视频 (*.mp4 *.mov *.m4v *.MP4 *.MOV *.M4V)')
+        paths, _ = QFileDialog.getOpenFileNames(self, tr('添加本机视频'), str(Path.home()/'Downloads'),
+                                                 tr('视频 (*.mp4 *.mov *.m4v *.MP4 *.MOV *.M4V)'))
         known = {e.path: e for e in self.entries}
         for path in paths:
             entry = known.get(Path(path)) or local_video(Path(path))
@@ -464,7 +465,7 @@ class PlaylistEditor(Gallery):
         try:
             save_playlist(self.home, self.selected, self.random_order())
         except OSError as exc:
-            QMessageBox.warning(self, '无法保存播放列表', str(exc))
+            QMessageBox.warning(self, tr('无法保存播放列表'), str(exc))
             return
         if self.selected:
             self.accept()
@@ -476,23 +477,22 @@ def explanation(clip, live=False):
     """Explain the first confirmation. Live playback must not reveal later events."""
     event = clip.first_confirmation
     if event and event.landing and not event.rule:
-        prefix = f'{event.t/1000:.3f} 秒 · {BADGES[event.landing]}'
+        prefix = tr('{0:.3f} 秒 · {1}', event.t / 1000, tr(BADGES[event.landing]))
         if event.landing == 'OCCLUDED':
-            evidence = '轨迹中断，落点变化提供间接证据，建议复核。'
+            evidence = tr('轨迹中断，落点变化提供间接证据，建议复核。')
         else:
-            evidence = '身体持续处于低位，落点附近运动减弱。'
-        detail = '原规则未确认' if not live and clip.outcome in LANDING_PATHS else f'观察 {event.landing_ms} 毫秒'
+            evidence = tr('身体持续处于低位，落点附近运动减弱。')
+        detail = tr('原规则未确认') if not live and clip.outcome in LANDING_PATHS else tr('观察 {0} 毫秒', event.landing_ms)
         return f'{prefix} · {detail}\n{evidence}'
     if event:
-        route = ROUTES[event.route]
+        route = tr(ROUTES[event.route])
         m = event.metrics
         if not m or (event.route == 'normal' and m.motion_heights_s is None):
-            return f'{event.t/1000:.3f} 秒触发{route}，事件来自追踪 {event.event_track}。'
-        prefix = f'{event.t/1000:.3f} 秒触发{route}。'
+            return tr('{0:.3f} 秒触发{1}，事件来自追踪 {2}。', event.t / 1000, route, event.event_track)
+        prefix = tr('{0:.3f} 秒触发{1}。', event.t / 1000, route)
         if event.route == 'fast':
-            return (prefix+f'观察 {m.candidate_ms/1000:.3f} 秒，'
-                    f'{m.stable_samples} 次低位观察跨越 {m.stable_ms} 毫秒。')
-        return prefix+f'观察 {m.candidate_ms/1000:.3f} 秒，关节移动已降至 {m.motion_heights_s:.3f} 身高/秒。'
+            return (prefix+tr('观察 {0:.3f} 秒，{1} 次低位观察跨越 {2} 毫秒。', m.candidate_ms / 1000, m.stable_samples, m.stable_ms))
+        return prefix+tr('观察 {0:.3f} 秒，关节移动已降至 {1:.3f} 身高/秒。', m.candidate_ms / 1000, m.motion_heights_s)
     last = clip.frames[-1]
     m = last.metrics
     if m and m.candidate_ms is not None:
@@ -501,18 +501,17 @@ def explanation(clip, live=False):
                    and f.metrics.track_id == m.track_id and f.metrics.candidate_ms is not None
                    and f.t-f.metrics.candidate_ms == start)
         if m.candidate_ms < round(Limits.confirm_sec*1000):
-            return (f'常规观察 {m.candidate_ms/1000:.3f} / {Limits.confirm_sec:.3f} 秒，片尾仍在观察。\n'
-                    f'快速路径最长稳定 {peak} 毫秒，要求至少 180 毫秒。')
-        return '片尾仍在观察。常规路径还要求关节移动足够小，快速路径要求强下落后持续稳定。'
+            return (tr('常规观察 {0:.3f} / {1:.3f} 秒，片尾仍在观察。\n快速路径最长稳定 {2} 毫秒，要求至少 180 毫秒。', m.candidate_ms / 1000, Limits.confirm_sec, peak))
+        return tr('片尾仍在观察。常规路径还要求关节移动足够小，快速路径要求强下落后持续稳定。')
     if clip.events:
-        return '仅触发复核提示。点击下方事件，查看该时刻的姿态与运动数据。'
-    return ('追踪不足，请检查取景和遮挡。' if sum(bool(f.poses) for f in clip.frames) < len(clip.frames)/2
-            else '未发现标记，仍可能漏检。')
+        return tr('仅触发复核提示。点击下方事件，查看该时刻的姿态与运动数据。')
+    return (tr('追踪不足，请检查取景和遮挡。') if sum(bool(f.poses) for f in clip.frames) < len(clip.frames)/2
+            else tr('未发现标记，仍可能漏检。'))
 
 
 def show_guide(parent):
     guide = QDialog(parent)
-    guide.setWindowTitle('判定说明')
+    guide.setWindowTitle(tr('判定说明'))
     guide.setFixedWidth(660)
     root = QVBoxLayout(guide)
     root.setContentsMargins(22, 20, 22, 18)
@@ -524,29 +523,27 @@ def show_guide(parent):
         widget.setWordWrap(True)
         root.addWidget(widget)
 
-    paragraph('四种确认方式', 'title')
-    paragraph('单段可满足多种条件。片库优先标注姿态规则，回放按时间显示首次确认。')
+    paragraph(tr('四种确认方式'), 'title')
+    paragraph(tr('单段可满足多种条件。片库优先标注姿态规则，回放按时间显示首次确认。'))
     for kind in BADGES:
         if kind == 'review':
-            paragraph('其他结果', 'section')
+            paragraph(tr('其他结果'), 'section')
         row = QHBoxLayout()
-        badge = QLabel(BADGES[kind])
+        badge = QLabel(tr(BADGES[kind]))
         badge.setStyleSheet(f'background:#19293a;color:{ink(kind)};border-radius:7px;'
                             'font-weight:600;padding:6px;')
         badge.setFixedWidth(108)
         badge.setAlignment(Qt.AlignCenter)
         row.addWidget(badge)
-        description = QLabel(REASONS[kind])
+        description = QLabel(tr(REASONS[kind]))
         description.setWordWrap(True)
         row.addWidget(description, 1)
         root.addLayout(row)
 
-    paragraph('怎样读图', 'section')
-    paragraph('落地复核至少观察 320 毫秒，需疑似信号、落点附近至少 3 次持续变化且跨度至少 180 毫秒，'
-              '并看到运动减弱。仅丢失骨架不会确认摔倒。')
-    paragraph('时序分达到 0.80 后还需满足姿态和连续性条件。青线与橙线分别表示正负贡献，灰格表示缺失。'
-              '时序分不等于摔倒概率。结果仅供本机回放参考。')
-    close = QPushButton('关闭')
+    paragraph(tr('怎样读图'), 'section')
+    paragraph(tr('落地复核至少观察 320 毫秒，需疑似信号、落点附近至少 3 次持续变化且跨度至少 180 毫秒，并看到运动减弱。仅丢失骨架不会确认摔倒。'))
+    paragraph(tr('时序分达到 0.80 后还需满足姿态和连续性条件。青线与橙线分别表示正负贡献，灰格表示缺失。时序分不等于摔倒概率。结果仅供本机回放参考。'))
+    close = QPushButton(tr('关闭'))
     close.setObjectName('primary')
     close.clicked.connect(guide.accept)
     root.addWidget(close, alignment=Qt.AlignRight)
@@ -560,7 +557,7 @@ class Readings(QWidget):
         super().__init__()
         self.setMinimumHeight(264)
         self.setMaximumHeight(336)
-        self.setAccessibleName('逐帧检测指标')
+        self.setAccessibleName(tr('逐帧检测指标'))
         self.reset()
 
     def reset(self):
@@ -575,18 +572,18 @@ class Readings(QWidget):
             self.update()
             return
         self.rows = [
-            ('下落幅度', m.drop_heights if m else None, Limits.strong_drop, '.2f', '身高'),
-            ('峰值速度', m.peak_heights_s if m else None, Limits.strong_velocity, '.2f', '身高/秒'),
-            ('躯干倾角', m.torso_deg if m else None, 50, '.1f', '°'),
-            ('观察  ·  快 / 常', elapsed, Limits.confirm_sec, '.3f', '秒'),
-            ('关节移动', m.motion_heights_s if m else None, Limits.max_stillness, '.3f', '身高/秒'),
-            ('快速稳定'+(f'   {m.stable_samples} 次' if m else ''),
-             m.stable_ms if m else None, 180, 'd', '毫秒'),
-            ('时序分  ·  非概率', frame.score if frame and frame.inference else None,
+            (tr('下落幅度'), m.drop_heights if m else None, Limits.strong_drop, '.2f', tr('身高')),
+            (tr('峰值速度'), m.peak_heights_s if m else None, Limits.strong_velocity, '.2f', tr('身高/秒')),
+            (tr('躯干倾角'), m.torso_deg if m else None, 50, '.1f', '°'),
+            (tr('观察  ·  快 / 常'), elapsed, Limits.confirm_sec, '.3f', tr('秒')),
+            (tr('关节移动'), m.motion_heights_s if m else None, Limits.max_stillness, '.3f', tr('身高/秒')),
+            (tr('快速稳定')+(tr('   {0} 次', m.stable_samples) if m else ''),
+             m.stable_ms if m else None, 180, 'd', tr('毫秒')),
+            (tr('时序分  ·  非概率'), frame.score if frame and frame.inference else None,
              THRESHOLD, '.2f', ''),
         ]
         if model:
-            self.rows.append(('落地复核观察', frame.landing_ms, 320, 'd', '毫秒'))
+            self.rows.append((tr('落地复核观察'), frame.landing_ms, 320, 'd', tr('毫秒')))
         self.update()
 
     def paintEvent(self, event):
@@ -595,11 +592,11 @@ class Readings(QWidget):
         w = self.width()
         if self.motion:
             f = self.frame
-            lines = [('骨架中断', f'{f.lost_ms} 毫秒'),
-                     ('落地观察', f'{f.landing_ms} / 320 毫秒'),
-                     ('运动网格', '32 × 24'),
-                     ('运动峰值', f'{f.motion_peak} 格'),
-                     ('观察帧运动', f'{f.motion_count} 格')]
+            lines = [(tr('骨架中断'), tr('{0} 毫秒', f.lost_ms)),
+                     (tr('落地观察'), tr('{0} / 320 毫秒', f.landing_ms)),
+                     (tr('运动网格'), '32 × 24'),
+                     (tr('运动峰值'), tr('{0} 格', f.motion_peak)),
+                     (tr('观察帧运动'), tr('{0} 格', f.motion_count))]
             y = 0
             step = (self.height()-68)//len(lines)
             for name, value in lines:
@@ -608,8 +605,8 @@ class Readings(QWidget):
                 y += step
                 p.setPen(QColor('#2e4256'))
                 p.drawLine(0, y, w, y)
-            draw_text(p, QRect(0, y+8, w, 24), '此帧没有关节读数或时序分。', GOLD, 14, True)
-            draw_text(p, QRect(0, y+32, w, 24), '通过下落前的姿态与落点附近的变化复核。', PALE, 13)
+            draw_text(p, QRect(0, y+8, w, 24), tr('此帧没有关节读数或时序分。'), GOLD, 14, True)
+            draw_text(p, QRect(0, y+32, w, 24), tr('通过下落前的姿态与落点附近的变化复核。'), PALE, 13)
             return
         h = self.height()/len(self.rows)
         for i, (name, val, limit, precision, unit) in enumerate(self.rows):
@@ -618,7 +615,7 @@ class Readings(QWidget):
             ref = f'{limit:.2f}' if precision == '.2f' else str(limit)
             symbol = ('≥', '≥', '>', '≥', '≤', '≥', '≥', '≥')[i]
             if i == 3:
-                ref = f'{Limits.strong_confirm_sec:.2f} 或 {Limits.confirm_sec:.2f}'
+                ref = tr('{0:.2f} 或 {1:.2f}', Limits.strong_confirm_sec, Limits.confirm_sec)
             text = f'{amount}  /  {symbol} {ref} {unit}'.strip()
             draw_text(p, QRect(0, y, 130, 22), name, PALE, 13)
             draw_text(p, QRect(105, y, w-105, 22), text, '#f2f7fc', 14, True, Qt.AlignRight)

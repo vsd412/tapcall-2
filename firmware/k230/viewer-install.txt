@@ -1,4 +1,8 @@
-TapCall 摔倒检测  |  macOS arm64  |  构建 8
+TapCall 摔倒检测  |  macOS arm64  |  构建 9
+
+在右上角选择语言，按 N 查看网络图和读图指南。
+在右上角選擇語言，按 N 查看網絡圖和讀圖指南。
+Choose a language at the top right. Press N and select Read the graph.
 
 已配置过这台 Mac 的当前系统用户可直接打开 TapCall 摔倒检测.app。
 初次安装请在解压后的文件夹中操作，保留 Setup.command 和 review-requirements.txt。
