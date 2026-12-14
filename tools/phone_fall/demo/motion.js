@@ -35,6 +35,21 @@ function initializePhone() {
   }
 }
 
+// Index is zero-based. The graph labels use one-based inclusive sample numbers.
+function sampleRange(index) {
+  return [Math.max(1,index-148), index+1];
+}
+
+// All clips have 20 ms frames. Carry any fractional time across the boundary.
+function advance(position, deltaMs, speed, count, mode) {
+  const next = position + deltaMs * speed / 20;
+  if (next < count) return {position:next};
+  if (mode === "once") return {position:count-1, stop:true};
+  return {position:next-count, switchBy:mode === "tour" ? 1 : 0};
+}
+
+if (typeof module !== "undefined") module.exports = {sampleRange,advance};
+
 function wave(frames, axes) {
   const canvas = $("graph");
   const underlay = document.createElement("canvas");
@@ -81,9 +96,14 @@ function wave(frames, axes) {
     ctx.drawImage(underlay,0,0,w,h);
     ctx.fillStyle = "rgba(17,29,43,.42)";
     ctx.fillRect(marker,0,w-marker,h-20);
-    ctx.fillStyle = "rgba(86,232,197,.07)";
-    const left = x(Math.max(0,i-149));
+    ctx.fillStyle = "rgba(86,232,197,.12)";
+    const [start,end] = sampleRange(i);
+    const left = x(start-1);
     ctx.fillRect(left,0,marker-left,h-20);
+    ctx.fillStyle = "#56e8c5";
+    ctx.fillRect(left-1,0,2,h-20);
+    $("windowText").textContent = end < 150 ? t("collecting")+" "+end+" / 150"
+      : t("samples")+" "+start+"–"+end;
     ctx.fillStyle = "#f2f9ff";
     ctx.fillRect(marker-1,0,2,h-20);
     ctx.beginPath(); ctx.arc(marker,y(magnitude[i]),4,0,Math.PI*2); ctx.fill();

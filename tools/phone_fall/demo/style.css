@@ -21,7 +21,6 @@ header,footer,.topline,.signalTop,.railTitle,.status,.limit,.channels,.legend{di
 header{height:clamp(58px,8.4vh,96px);flex-shrink:0;padding:0 2vw;border-bottom:1px solid var(--line)}
 h1{font-size:1.22rem}
 .brand{color:var(--mint);width:1.87rem;height:1.87rem;stroke-width:2.4}
-.offline{font-size:.81rem;color:var(--mint);background:#11302e;padding:.32rem .66rem;border-radius:20px;margin-left:.36rem}
 .space{flex:1}
 #about{border:none;background:none;font-size:.9rem;color:var(--quiet)}
 #full,#previous,#next,#restart,#close{width:2.62rem;padding:0}
@@ -83,6 +82,9 @@ h2{font-size:clamp(24px,2.25vw,42px)}
 #caption{font-size:.98rem;line-height:1.42;min-height:2.84em;color:#d5e2ed;margin-top:.6vh}
 .signal{flex:1;display:flex;flex-direction:column;margin:var(--gap) 0;min-height:0;padding:.8rem 1.35rem .5rem}
 .signalTop{gap:1rem}
+.windowLabel{display:flex;align-items:center;gap:.36em;font-size:.86rem;color:var(--mint);white-space:nowrap}
+.windowLabel i{width:.95em;height:.78em;background:#214344;border-inline:2px solid var(--mint)}
+#time{white-space:nowrap}
 #g{color:var(--mint);font-size:1.1rem;min-width:4.7em}
 .legend,.channels,#time{font-size:.88rem;color:var(--quiet)}
 .channels,.legend{gap:.44em}
@@ -118,7 +120,7 @@ p{margin:.64em 0;line-height:1.53;font-size:.96rem}
  .model{gap:.4em}nav button{gap:.5rem;padding-inline:.48rem}
 }
 @media(max-width:850px){
- body{height:auto;min-height:100vh}.offline,#about span,.number{display:none}
+ body{height:auto;min-height:100vh}#about span,.number{display:none}
  main{display:flex;flex-direction:column}.railTitle{display:none}aside{border:none;padding:0}
  nav{display:flex;overflow-x:auto;gap:.3rem}nav button{white-space:nowrap;padding:.6rem}
  .stage{min-height:320px}.signal{min-height:190px}footer,header,.signalTop,.topline{flex-wrap:wrap}
@@ -187,7 +189,7 @@ body:not(.inspect) #network,.inspect .analysis{display:none}
  .analysis{gap:4px}.models{gap:.5vh;margin:.2vh 0}
 }
 @media(max-width:980px){
- .offline{display:none}.inspect .scene{display:none}.inspect .stage{grid-template-columns:1fr}
+ .signalTop{gap:.55rem}.inspect .scene{display:none}.inspect .stage{grid-template-columns:1fr}
  #network{font-size:14px}
 }
 @media(max-width:850px){

@@ -42,7 +42,7 @@ cd tools/phone_fall
 
 ## Mac 演示包 / Mac 示範套件 / Mac demo
 
-1.1 · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
+1.2 · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
 
 默认展示 8 → 8 → 1 神经网络。点输入看定义，点隐藏节点看贡献。P 定位峰值帧，N 切换动作对比。安装了 Node.js 时，打包会逐窗核对演示与 Kotlin 的输出。
 
@@ -50,11 +50,11 @@ cd tools/phone_fall
 
 The 8 → 8 → 1 diagram opens by default. Select an input for its definition or a hidden node for its contribution. P jumps to peak and N switches views. When Node.js is installed the build verifies all replay windows against Kotlin.
 
-组员只需解压 `Motion-Replay-Mac.zip`，双击 `Motion Replay.app`。本地签名版本未经 Apple 公证。若系统限制打开，双击同目录的 `Replay.html`。按播放和 F 可全屏轮播八段，每轮约 92 秒。演示不连接手机或服务器。参阅[三语讲解指南](demo/Guide.txt)。
+组员只需解压 `Motion-Replay-Mac.zip`，双击 `Motion Replay.app`。本地签名版本未经 Apple 公证。若系统限制打开，双击同目录的 `Replay.html`。按播放和 F 可全屏轮播八段，每轮约 68 秒。演示不连接手机或服务器。参阅[三语讲解指南](demo/Guide.txt)。
 
-組員解壓縮後雙擊 `Motion Replay.app`。本機簽署版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 `Replay.html`。按播放與 F 即可全螢幕輪播八段，每輪約 92 秒。示範不連接手機或伺服器。參閱[三語示範指南](demo/Guide.txt)。
+組員解壓縮後雙擊 `Motion Replay.app`。本機簽署版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 `Replay.html`。按播放與 F 即可全螢幕輪播八段，每輪約 68 秒。示範不連接手機或伺服器。參閱[三語示範指南](demo/Guide.txt)。
 
-Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open the included `Replay.html`. Click Play and press F to loop eight clips full screen in about 92 seconds. No phone or server is needed. See the [trilingual guide](demo/Guide.txt).
+Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open the included `Replay.html`. Click Play and press F to loop eight clips full screen in about 68 seconds. No phone or server is needed. See the [trilingual guide](demo/Guide.txt).
 
 仅构建时需要 / 僅建置時需要 / Build only · macOS + Xcode Command Line Tools + 上述依赖 / 上述相依套件 / dependencies above
 

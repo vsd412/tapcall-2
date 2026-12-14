@@ -85,7 +85,7 @@ function makeNetwork() {
       frame[3] >= +$("threshold").value ? "above" : "below");
     const earlier = triggered && frame[3] < +$("threshold").value && !done;
     $("outcome").textContent = earlier ? t("prior") : triggered || done ? t(result) : t(warm ? "warm" : "waiting");
-    let note=t("paths");
+    let note=t(warm ? "firstWindow" : "paths");
     if (selected>=0 && selected<8) note=t("explain"+selected);
     else if (selected>=8) {
       const h=selected-8;

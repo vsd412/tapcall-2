@@ -23,7 +23,6 @@
 <header>
  <svg class="brand"><use href="#pulse"/></svg>
  <h1 data-t="title"></h1>
- <span class="offline" data-t="offline"></span>
  <div class="space"></div>
  <div class="views">
   <button id="inspect" data-t="network" aria-pressed="true"></button>
@@ -95,7 +94,9 @@
     <strong data-t="signal"></strong><b id="g"></b>
     <span class="legend"><i></i><span data-t="norm"></span></span>
     <label class="channels"><input type="checkbox" id="xyz" checked><span>X</span><span>Y</span><span>Z</span></label>
-    <div class="space"></div><span id="time"></span>
+    <div class="space"></div>
+    <span class="windowLabel"><i></i><span id="windowText"></span></span>
+    <span id="time"></span>
    </div>
    <div class="plot">
     <canvas id="graph"></canvas>
@@ -121,6 +122,7 @@
   <button id="close" data-tip="close"><svg><use href="#x"/></svg></button>
   <h2 id="guideTitle" data-t="about"></h2>
   <p data-t="controls"></p>
+  <p data-t="sliding"></p>
   <p data-t="method"></p>
   <p data-t="howNetwork"></p>
   <p data-t="howReview"></p>

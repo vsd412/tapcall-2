@@ -21,9 +21,9 @@ const playlist = clips.map((clip,i) => {
   $("cases").append(button);
   return {button,name,source};
 });
-let current = 0, index = 0, position = 0, hold = 0, active = false;
+let current = 0, index = 0, position = 0, active = false;
 let draw, poses, peaks, hits, previousTick = 0, frameId = 0;
-let preview = true, focusFrame = 0, peakHold = 0, reviewedHit = -1;
+let preview = true, focusFrame = 0, reviewedHit = -1;
 const playing = () => clips[current];
 const last = () => playing().frames.length - 1;
 
@@ -73,7 +73,7 @@ function resize() {
 function paint(i) {
   index = Math.max(0, Math.min(last(), i));
   const clip = playing(), frame = clip.frames[index];
-  const done = index === last(), warm = frame[3] === null;
+  const done = index === last() && !active, warm = frame[3] === null;
   const triggered = hits[0] >= 0 && hits[0] <= index;
   const verdict = triggered ? (clip.fall ? "detected" : "falseAlarm") :
     done ? (clip.fall ? "missed" : "clear") :
@@ -105,13 +105,13 @@ function paint(i) {
   if (inspecting()) network.display(frame, verdict, warm, done, triggered, reviewText);
 }
 
-function select(i) {
+function select(i, start = 0, now = performance.now()) {
   current = (i + clips.length) % clips.length;
   preview = false;
-  peakHold = 0;
   focusFrame = peakIndex(playing().frames);
-  index = position = hold = 0;
-  previousTick = performance.now();
+  position = start;
+  index = Math.floor(start);
+  previousTick = now;
   $("seek").max = last();
   poses = rotations(playing().frames);
   compare();
@@ -135,33 +135,25 @@ function pause() {
 
 function step(i) {
   preview = false;
-  peakHold = 0;
   pause();
   paint(i);
   position = index;
-  hold = 0;
   playLabel();
 }
 
 function tick(now) {
   const delta = Math.max(0, Math.min(250, now - previousTick));
   previousTick = now;
-  if (peakHold > 0) {
-    peakHold = Math.max(0,peakHold-delta);
-  } else if (index < last()) {
-    position += delta * parseFloat($("speed").value) / 20;
-    if (inspecting() && $("mode").value === "tour" && index < focusFrame && position >= focusFrame) {
-      position = focusFrame;
-      peakHold = 2000;
-    }
-    if (Math.floor(position) !== index) paint(Math.floor(position));
-  } else if ($("mode").value === "once") {
-    pause();
+  const next = advance(position, delta, parseFloat($("speed").value),
+                       playing().frames.length, $("mode").value);
+  if (next.stop) {
+    step(last());
     return;
+  } else if (next.switchBy !== undefined) {
+    select(current + next.switchBy, next.position, now);
   } else {
-    hold += delta;
-    const delay = inspecting() && $("mode").value === "tour" ? 1000 : 3000;
-    if (hold >= delay) select(current + ($("mode").value === "tour" ? 1 : 0));
+    position = next.position;
+    if (Math.floor(position) !== index) paint(Math.floor(position));
   }
   frameId = requestAnimationFrame(tick);
 }
