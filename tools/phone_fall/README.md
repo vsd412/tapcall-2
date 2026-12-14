@@ -40,6 +40,30 @@ cd tools/phone_fall
 | `--no-open --port 8793` | 只启动服务，指定端口 | 只啟動服務，指定連接埠 | Serve on a fixed port without opening the browser |
 | `test_lab.py` | 独立临时目录测试，含 Dart 逐窗对照 | 獨立暫存目錄測試，含 Dart 逐窗比對 | Isolated tests including Dart parity |
 
+## Mac 演示包 / Mac 示範套件 / Mac demo
+
+组员只需解压 `Motion-Replay-Mac.zip`，双击 `Motion Replay.app`。本地签名版本未经 Apple 公证。若系统限制打开，双击同目录的 `Replay.html`。按播放和 F 可全屏轮播八段，每轮约 92 秒。演示不连接手机或服务器。参阅[三语讲解指南](demo/Guide.txt)。
+
+組員解壓縮後雙擊 `Motion Replay.app`。本機簽署版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 `Replay.html`。按播放與 F 即可全螢幕輪播八段，每輪約 92 秒。示範不連接手機或伺服器。參閱[三語示範指南](demo/Guide.txt)。
+
+Unzip and open `Motion Replay.app`. The ad hoc build is not notarized. If macOS blocks it, open the included `Replay.html`. Click Play and press F to loop eight clips full screen in about 92 seconds. No phone or server is needed. See the [trilingual guide](demo/Guide.txt).
+
+仅构建时需要 / 僅建置時需要 / Build only · macOS + Xcode Command Line Tools + 上述依赖 / 上述相依套件 / dependencies above
+
+```sh
+cd tools/phone_fall
+./Open.command --fetch --batch
+/opt/anaconda3/bin/python3 demo/build.py
+```
+
+输出 / 輸出 / Output · `$PHONE_FALL_HOME/demo/Motion-Replay-Mac.zip` · 默认 / 預設 / default `../phone-fall-eval/demo/` relative to the repository root.
+
+只打包六段实测模拟动作与两段合成信号。构建时用原始 Kotlin 分类器计算分数，并按三档阈值核对两个算法的首次触发。分类器版本变动后须重新检查片段和说明。
+
+只封裝六段實測模擬動作與兩段合成訊號。建置時以原始 Kotlin 分類器計算分數，並按三組閾值核對兩個演算法的首次觸發。分類器版本變動後須重新檢查片段及說明。
+
+The build embeds six recorded exercises and two synthetic signals. It computes scores with the original Kotlin classifier and checks first alerts for both models at all three thresholds. Review the clips and captions when the classifier changes.
+
 ## 导入 / 匯入 / Import
 
 ```csv

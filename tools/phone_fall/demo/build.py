@@ -1,0 +1,122 @@
+"""Build a self-contained demo using the frozen phone classifier and local cases."""
+import json
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import evaluate
+import lab
+
+# Deliberately include errors. Truncate only the tail after checking that all
+# decisions for both models at all three operating points are preserved.
+CASES = [
+    ("forward", "uma-438-recorded", 8),
+    ("walk", "uma-018-recorded", 8),
+    ("run", "ipqm-ID1-ADL3-1", 9),
+    ("right", "ipqm-ID1-FALL4-1", 8),
+    ("drop", "sim-dropFloor-0-50Hz", 8),
+    ("call", "uma-149-recorded", 11),
+    ("back", "uma-435-recorded", 8),
+    ("slide", "sim-slide-0-50Hz", 8),
+]
+OUT = evaluate.HOME / "demo"
+NAME = "Motion Replay"
+
+
+def recordings():
+    items = {r["id"]: r for r in lab.catalog()}
+    missing = [key for _, key, _ in CASES if key not in items]
+    if missing:
+        raise RuntimeError(f"Prepare samples with {HERE.parent / 'Open.command'} --fetch --batch first")
+    if evaluate.hashes()["FallClassifier.kt"] != (
+        "97133a9789fb404ce3b9622f504b2ad9e0b4d795617e34850bdfbacbb03ae365"
+    ):
+        raise RuntimeError("Review the reference cases and captions before changing v2")
+    evaluate.build()
+    data = evaluate.replay([items[key] for _, key, _ in CASES], trace=True)
+    for (name, key, seconds), row in zip(CASES, data, strict=True):
+        if row["version"] != 2 or row["resets"] or row["id"] != key:
+            raise ValueError(f"Unexpected recording or classifier for {key}")
+        frames = row["frames"][:seconds * 50]
+        if len(frames) != seconds * 50 or any(f[0] != i * 20 for i, f in enumerate(frames)):
+            raise ValueError(f"Expected continuous 50 Hz samples for {key}")
+        # Scoring uses the original sensor precision. Only display axes are rounded.
+        values = [[*(round(x, 5) for x in f[2:5]), *(f[6:8] or [None, None])] for f in frames]
+        for j, model in enumerate(evaluate.MODELS):
+            for threshold in evaluate.THRESHOLDS:
+                first = next((i for i, v in enumerate(values)
+                              if v[3+j] is not None and v[3+j] >= float(threshold)), None)
+                events = row[model]["events"][threshold]
+                expected = [[frames[first][0], frames[first][1]]] if first is not None else []
+                if events != expected:
+                    raise ValueError(f"Excerpt changed {name} / {model} / {threshold}")
+        yield dict(name=name, source=row["dataset"], id=key, fall=row["label"] == "fall",
+                   frames=values)
+
+
+def run(*args, **opts):
+    subprocess.run(args, check=True, **opts)
+
+
+def compile_app(app, work, html):
+    contents = app / "Contents"
+    resources = contents / "Resources"
+    executable = contents / "MacOS" / "MotionReplay"
+    executable.parent.mkdir(parents=True)
+    resources.mkdir()
+    shutil.copyfile(html, resources / "index.html")
+    info = dict(CFBundleDisplayName=NAME, CFBundleName=NAME,
+                CFBundleIdentifier="org.motionreplay.imu.demo",
+                CFBundleExecutable=executable.name, CFBundlePackageType="APPL",
+                CFBundleShortVersionString="1.0", CFBundleVersion="1",
+                CFBundleIconFile="Replay.icns", LSMinimumSystemVersion="12.0",
+                NSHighResolutionCapable=True, NSPrincipalClass="NSApplication",
+                CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"])
+    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    flags = ["-fobjc-arc", "-O2", "-Wall", "-Werror", "-Wunguarded-availability",
+             "-framework", "Cocoa"]
+    run("xcrun", "clang", *flags, HERE / "icon.m", "-o", work / "icon")
+    icons = work / "Replay.iconset"
+    icons.mkdir()
+    run(work / "icon", icons)
+    run("iconutil", "-c", "icns", icons, "-o", resources / "Replay.icns")
+    run("xcrun", "clang", *flags, "-framework", "WebKit", "-mmacosx-version-min=12.0",
+        "-arch", "arm64", "-arch", "x86_64", HERE / "main.m", "-o", executable)
+    archs = subprocess.check_output(["lipo", "-archs", executable], text=True).split()
+    if set(archs) != {"arm64", "x86_64"}:
+        raise RuntimeError(f"Unexpected architectures: {archs}")
+    run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
+    run("codesign", "--verify", "--strict", "--deep", app)
+
+
+def main():
+    clips = list(recordings())
+    text = (HERE / "index.html").read_text()
+    text = text.replace("/*STYLE*/", (HERE / "style.css").read_text())
+    text = text.replace("/*CASES*/", json.dumps(clips, separators=(",", ":"), allow_nan=False))
+    for file in ("words", "motion", "player"):
+        text = text.replace("/*" + file.upper() + "*/", (HERE / (file + ".js")).read_text())
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=OUT) as tmp:
+        work = Path(tmp)
+        package = work / NAME
+        package.mkdir()
+        html = package / "Replay.html"
+        html.write_text(text)
+        shutil.copyfile(HERE / "Guide.txt", package / "Guide.txt")
+        compile_app(package / (NAME + ".app"), work, html)
+        archive = "Motion-Replay-Mac.zip"
+        run("ditto", "-c", "-k", "--keepParent", "--norsrc", package, work / archive)
+        run("unzip", "-tq", work / archive)
+        (work / archive).replace(OUT / archive)
+        shutil.copyfile(html, OUT / "Replay.html")
+    print(OUT / archive)
+
+
+if __name__ == "__main__":
+    main()

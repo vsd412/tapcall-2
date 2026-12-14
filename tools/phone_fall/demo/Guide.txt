@@ -1,0 +1,36 @@
+Motion Replay 1.0  |  手机跌倒检测  |  手機跌倒偵測
+
+简体中文
+解压后双击 Motion Replay.app。适用于 macOS 12 或更新版本，包含 Intel 和 Apple 芯片两种架构。本地构建未获 Apple 公证。如果系统限制打开，双击同目录的 Replay.html，在浏览器中离线演示。无需更改系统安全设置。
+
+选择「自动轮播」，按播放，按 F 全屏。八段一轮，原速约 92 秒。空格暂停或继续，方向键切换片段，逗号和句号逐帧查看。结果停留 3 秒后切换。按「查看结果」可立即展示两个算法各自的最高分。
+
+建议先讲前摔与跑步，再展示拿手机通话时的误报。最后选择后摔，比较 0.80 和 0.65。分数是判断依据，不能当作确诊概率。展示的是预先计算的回放，无法实时采集手机运动，不会拨号、发短信或触发 SOS。
+
+繁體中文
+解壓後雙擊 Motion Replay.app。適用於 macOS 12 或更新版本，包含 Intel 和 Apple 晶片兩種架構。此版本未經 Apple 公證。若系統限制開啟，雙擊同一資料夾內的 Replay.html，以瀏覽器離線示範。無需更改系統安全設定。
+
+選「自動輪播」，按播放，再按 F 全螢幕。共八段，原速約 92 秒。空白鍵暫停或繼續，方向鍵切換片段，逗號及句號逐幀查看。結果停留 3 秒後切換。按「查看結果」可立即展示兩個演算法各自的最高分。
+
+先介紹前摔與跑步，再展示拿手機通話時的誤報。最後選擇後摔，比較 0.80 和 0.65。分數不代表確診機率。示範使用預先計算的回放，不會即時收集手機動作、撥號、發送簡訊或啟動 SOS。
+
+English
+Unzip and double-click Motion Replay.app on macOS 12 or later. Both Apple silicon and Intel builds are included. This local build is not Apple-notarized. If macOS blocks it, open Replay.html in the same folder for the identical offline demo. No changes to security settings are needed.
+
+Choose Auto tour, click Play, then press F for full screen. Eight clips take about 92 seconds at normal speed, including three seconds per result. Space pauses or resumes, arrows switch clips, and comma or period step one frame. Show result jumps to each model's peak score.
+
+Start with the forward fall and running. Show the false alarm when taking a call. Finish with the backward fall and compare 0.80 to 0.65. Scores are not diagnostic probabilities. The demo replays precomputed scores. It never reads a live phone or initiates a call, SMS or SOS.
+
+Data / 数据 / 資料
+UMAFall v8 · E. Casilari & J. A. Santoyo-Ramón
+https://doi.org/10.6084/m9.figshare.4214283.v8
+Casilari, Santoyo-Ramón & Cano-García (2017)
+https://doi.org/10.1016/j.procs.2017.06.110
+
+IPqM-Fall · C. Torkst, L. Soares, E. Bezerra, P. Rangel, D. Brandão, G. Venturini & J. Oliveira (2026)
+https://doi.org/10.5281/zenodo.24654271
+
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Excerpts from staged phone recordings, converted to g, resampled at 50 Hz and rounded for visualization. Phone drop and slow slide are generated signals.
+手机实测片段已换算为 g、重采样至 50 Hz 并保留五位小数显示。手机落地和缓慢滑倒是合成信号。
+手機實測片段已換算為 g、重新取樣至 50 Hz 並保留五位小數顯示。手機落地及緩慢滑倒為合成訊號。
