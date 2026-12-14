@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none';media-src file:;script-src 'unsafe-inline';style-src 'unsafe-inline'"
+  />
+  <title>TapCall · 摔倒检测对照</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #152d3c;
+      background: #f3f6f7;
+      font:
+        16px/1.5 -apple-system,
+        BlinkMacSystemFont,
+        'PingFang SC',
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1370px;
+      margin: auto;
+      padding: 28px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 28px;
+      letter-spacing: 0.02em;
+    }
+    h2 {
+      font-size: 20px;
+    }
+    p,
+    small {
+      color: #536978;
+    }
+    small {
+      font-size: 14px;
+    }
+    header,
+    .filters,
+    .head,
+    .numbers,
+    .stats,
+    .tags {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .head,
+    header,
+    .numbers {
+      justify-content: space-between;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    button,
+    input,
+    select {
+      border-radius: 9px;
+      border: 1px solid #c6d3d9;
+      color: inherit;
+      background: white;
+      font: inherit;
+      font-size: 16px;
+      padding: 9px 12px;
+      min-height: 43px;
+      max-width: 100%;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover,
+    button:focus-visible {
+      background: #e5f4f2;
+      border-color: #08796e;
+    }
+    .stats {
+      margin: 20px 0;
+      align-items: stretch;
+    }
+    .panel,
+    .stats > div {
+      background: white;
+      border: 1px solid #dce5e7;
+      border-radius: 16px;
+      padding: 18px;
+      min-width: 0;
+    }
+    .stats > div {
+      flex: 1;
+      min-width: 200px;
+    }
+    .numbers {
+      margin: 5px 0;
+      font-size: 26px;
+      font-weight: 650;
+      line-height: 1.25;
+    }
+    .numbers span {
+      font-size: 18px;
+      font-weight: 500;
+    }
+    .bar {
+      height: 6px;
+      border-radius: 3px;
+      background: #e7edef;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+    .bar i {
+      background: currentColor;
+      display: block;
+      height: 100%;
+    }
+    .good {
+      color: #006b60;
+    }
+    .bad {
+      color: #a73428;
+    }
+    .muted {
+      color: #526e83;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(360px, 0.88fr) 1.12fr;
+      gap: 16px;
+    }
+    .list {
+      position: relative;
+      height: clamp(300px, 54vh, 680px);
+      overflow: auto;
+      margin-top: 14px;
+    }
+    .item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      text-align: left;
+      gap: 10px;
+      margin-bottom: 5px;
+      border-color: transparent;
+      border-bottom-color: #e5ebed;
+    }
+    .item[aria-current='true'] {
+      background: #e5f6f1;
+      border: 1px solid #68b7ae;
+    }
+    .item small {
+      display: block;
+    }
+    .item span:last-child {
+      text-align: right;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .details {
+      background: #101e28;
+      margin: 12px 0;
+      overflow: hidden;
+      border-radius: 12px;
+    }
+    video {
+      width: 100%;
+      aspect-ratio: 16/9;
+      display: block;
+      max-height: 41vh;
+    }
+    video.right {
+      aspect-ratio: 4/3;
+      object-fit: cover;
+      object-position: right center;
+      max-height: none;
+    }
+    .details.half {
+      width: min(100%, 55vh);
+      margin: 12px auto;
+    }
+    .transport {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .transport input {
+      flex: 1;
+      min-width: 50px;
+      accent-color: #006b60;
+      padding: 0;
+    }
+    .transport button {
+      flex-shrink: 0;
+    }
+    .transport output {
+      font-size: 14px;
+      min-width: 55px;
+    }
+    .transport button:first-child {
+      background: #075f56;
+      color: #fff;
+      border: none;
+      padding: 10px 17px;
+    }
+
+    .tag {
+      border-radius: 6px;
+      font-size: 14px;
+      padding: 4px 9px;
+      background: #eef3f6;
+    }
+    .tag.good {
+      background: #dff4ef;
+    }
+    .tag.bad {
+      background: #fbe9e4;
+    }
+    .tags {
+      gap: 6px;
+    }
+    .tags button {
+      font-size: 15px;
+      padding: 6px 10px;
+    }
+    .filters input {
+      width: 150px;
+    }
+    #note {
+      margin: 12px 0;
+    }
+    #count {
+      margin-top: 12px;
+    }
+    footer {
+      margin-top: 18px;
+    }
+    footer p {
+      margin: 5px 0;
+      font-size: 14px;
+    }
+    #error {
+      color: #a73428;
+    }
+    @media (max-width: 920px) {
+      main {
+        padding: 14px;
+      }
+      .layout {
+        display: flex;
+        flex-direction: column-reverse;
+      }
+      .stats > div {
+        min-width: 42%;
+        padding: 12px;
+      }
+      .numbers {
+        font-size: 23px;
+      }
+      .list {
+        height: 42vh;
+      }
+      header {
+        gap: 14px;
+      }
+      .stats {
+        margin: 14px 0;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <h1>摔倒检测对照</h1>
+        <p>TapCall &nbsp; / &nbsp; 桌面回放实验 &nbsp; · &nbsp; 仅作开发验证</p>
+      </div>
+      <div class="filters">
+        <label>采样频率与起点<select id="rate"></select></label
+        ><label
+          >样本组<select id="group">
+            <option value="">全部录像</option>
+          </select></label
+        >
+      </div>
+    </header>
+    <section class="stats" id="stats"></section>
+    <div class="layout">
+      <section class="panel">
+        <div class="head">
+          <h2>录像清单</h2>
+          <div class="filters">
+            <select id="filter" aria-label="筛选检测结果">
+              <option value="all">全部结果</option>
+              <option value="new">新增检出</option>
+              <option value="fn">漏检</option>
+              <option value="fp">误报</option>
+              <option value="tp">检出</option>
+              <option value="tn">正确排除</option>
+            </select>
+            <input id="q" type="search" placeholder="搜索编号" aria-label="搜索录像编号" />
+          </div>
+        </div>
+        <p id="count" aria-live="polite"></p>
+        <div id="list" class="list"></div>
+      </section>
+      <section class="panel">
+        <div id="empty" hidden>没有匹配的录像，请调整筛选条件。</div>
+        <article id="focus">
+          <div class="head">
+            <h2 id="name"></h2>
+            <div class="tags" id="badges"></div>
+          </div>
+          <div class="details"><video id="video" preload="metadata" muted playsinline></video></div>
+          <div class="transport">
+            <button id="play">播放</button
+            ><input
+              type="range"
+              id="seek"
+              min="0"
+              max="1000"
+              value="0"
+              aria-label="拖动播放进度"
+            /><output id="clock">0.0 秒</output><button id="crop">看双画面</button>
+          </div>
+          <p id="error" hidden>未能读取本机视频。请在原电脑使用这份报告，保留原片和报告的位置。</p>
+          <div id="marks" class="tags"></div>
+          <p id="note"></p>
+          <small id="track"></small>
+        </article>
+      </section>
+    </div>
+    <footer>
+      <p>
+        上方数字按采样方式和样本组统计。搜索和结果筛选只影响清单。点击时间可在原片中定位，时间取自评测时钟，定位可能相差几帧。
+      </p>
+      <p>
+        合并结果采用原规则与实验复核中最早的确认。仅有疑似提示不算检出。提供标注时，URFD
+        以落地时间为界，分析右半幅彩色画面。GMDCSA24 只有整段标签，无法核实落地时间。
+      </p>
+      <p>
+        各档使用同一批开发录像，偏移表示从第几个采样点开始，编号从 0
+        起。统计按片段计数，无法推算设备实测检出率或每小时误报数。
+      </p>
+    </footer>
+  </main>
+  <script id="bench-data" type="application/json">
+    REPORT_DATA
+  </script>
+  <script>
+    const [rows, media] = JSON.parse(document.getElementById('bench-data').textContent)
+    const el = (id) => document.getElementById(id),
+      video = el('video')
+    const label = { tp: '检出', tn: '正确排除', fp: '误报', fn: '漏检', early: '早于落地' }
+    const cue = { POSE: '姿态变化', LOW: '低姿态', LOSS: '跟踪中断', EDGE: '画面边缘运动' }
+    const time = (n) => (+n / 1000).toFixed(3) + ' 秒',
+      pct = (a, b) => (b ? ((100 * a) / b).toFixed(1) + '%' : '暂无')
+    const added = (r) => r.rule !== 'tp' && r.combined === 'tp',
+      outcome = (r) => (added(r) ? '新增检出' : label[r.combined])
+    const color = (r) => ({ fp: 'bad', fn: 'bad', early: 'bad', tp: 'good', tn: 'muted' })[r.combined]
+    const sched = (r) => r.stride + '-' + r.offset
+    function fit(right) {
+      video.classList.toggle('right', right)
+      video.parentElement.classList.toggle('half', right)
+      el('crop').textContent = right ? '看双画面' : '看彩色'
+    }
+    el('crop').onclick = () => fit(!video.classList.contains('right'))
+    video.onclick = () => el('play').click()
+    el('play').onclick = () => {
+      if (video.paused) video.play().catch(() => (el('error').hidden = false))
+      else video.pause()
+    }
+    el('seek').oninput = () => {
+      if (video.readyState) video.currentTime = (+el('seek').value * video.duration) / 1000
+    }
+    video.ontimeupdate = () => {
+      el('clock').value = video.currentTime.toFixed(1) + ' 秒'
+      if (video.duration) el('seek').value = (1000 * video.currentTime) / video.duration
+    }
+    video.onplay = () => (el('play').textContent = '暂停')
+    video.onpause = () => (el('play').textContent = '播放')
+    let current = 'fall-03',
+      previous = ''
+    function node(type, txt, cls = '') {
+      let n = document.createElement(type)
+      n.className = cls
+      n.textContent = txt
+      return n
+    }
+    for (const key of new Set(rows.map(sched))) {
+      const [s, o] = key.split('-')
+      el('rate').add(new Option('约 ' + 15 / s + ' 帧/秒 · 偏移 ' + o, key))
+    }
+    for (const g of new Set(rows.map((r) => r.source))) el('group').add(new Option(g, g))
+    function tile(title, a, b, cls) {
+      let box = node('div', '', cls),
+        n = node('div', a + ' / ' + b, 'numbers'),
+        bar = node('div', '', 'bar'),
+        ink = node('i', '')
+      n.append(node('span', pct(a, b)))
+      ink.style.width = b ? (100 * a) / b + '%' : '0'
+      bar.append(ink)
+      box.append(node('small', title), n, bar)
+      el('stats').append(box)
+    }
+    function show(r) {
+      el('focus').hidden = !r
+      el('empty').hidden = !!r
+      if (!r) {
+        video.pause()
+        return
+      }
+      current = r.clip
+      for (const b of el('list').children) b.setAttribute('aria-current', b.dataset.key === current)
+      el('name').textContent = current
+      el('badges').replaceChildren(
+        node('span', +r.fall ? '摔倒样本' : '日常活动', 'tag'),
+        node('span', outcome(r), 'tag ' + color(r)),
+      )
+      const src = media[current]
+      if (previous !== current) {
+        el('error').hidden = true
+        video.pause()
+        el('crop').hidden = !src.preview
+        fit(src.preview)
+        el('seek').value = 0
+        el('clock').value = '0.0 秒'
+        video.src = src.path
+        previous = current
+      }
+      const marks = el('marks')
+      marks.replaceChildren()
+      for (const [key, title] of [
+        ['landing_ms', '标注落地'],
+        ['review_ms', '疑似'],
+        ['rule_ms', '原规则'],
+        ['extra_ms', '实验复核'],
+      ]) {
+        const v = r[key]
+        if (!v) {
+          if (key !== 'landing_ms') marks.append(node('span', title + '未触发', 'tag'))
+          continue
+        }
+        const b = node('button', title + ' ' + time(v))
+        b.onclick = () => {
+          if (!video.readyState) return
+          const idx = src.sync ? src.sync.indexOf(+v) : -1
+          video.currentTime = idx >= 0 ? (idx * video.duration) / src.sync.length : +v / 1000
+        }
+        marks.append(b)
+      }
+      let reason =
+        r.path === 'BODY'
+          ? '下落后仍能看到低姿态，低处画面变化持续，运动减弱。'
+          : r.path === 'OCCLUDED'
+            ? '下落后失去人体跟踪，低处画面变化持续，运动减弱。'
+            : r.review_ms
+              ? '出现疑似提示。实验复核条件未全部满足。'
+              : '未出现疑似提示。'
+      if (r.first_review) reason = '首次疑似依据为' + cue[r.first_review] + '。' + reason
+      el('note').textContent = reason
+      el('track').textContent =
+        '可跟踪帧 ' +
+        r.tracked +
+        ' / ' +
+        r.frames +
+        ' · 原规则' +
+        (r.candidate_ms ? '候选最长 ' + time(r.candidate_ms) : '未进入候选') +
+        ' · 合并结果为' +
+        label[r.combined] +
+        (r.combined_ms ? '，首次信号 ' + time(r.combined_ms) : '')
+    }
+    function render() {
+      const g = el('group').value,
+        f = el('filter').value,
+        q = el('q').value.toLowerCase().trim()
+      const base = rows.filter((r) => sched(r) === el('rate').value && (!g || r.source === g)),
+        num = (fn) => base.filter(fn).length
+      const falls = num((r) => +r.fall),
+        daily = base.length - falls
+      el('stats').replaceChildren()
+      tile(
+        '原规则检出',
+        num((r) => r.rule === 'tp'),
+        falls,
+        'muted',
+      )
+      tile(
+        '合并检出',
+        num((r) => r.combined === 'tp'),
+        falls,
+        'good',
+      )
+      tile(
+        '合并漏检',
+        num((r) => ['fn', 'early'].includes(r.combined)),
+        falls,
+        'bad',
+      )
+      tile(
+        '合并误报',
+        num((r) => r.combined === 'fp'),
+        daily,
+        'bad',
+      )
+      const selected = base.filter(
+        (r) =>
+          (f === 'all' || (f === 'new' && added(r)) ||
+            (f === 'fn' && r.combined === 'early') || r.combined === f) &&
+          r.clip.toLowerCase().includes(q),
+      )
+      el('count').textContent = '显示 ' + selected.length + ' / ' + base.length + ' 段'
+      const list = el('list')
+      list.replaceChildren()
+      for (const r of selected) {
+        const b = node('button', '', 'item')
+        b.dataset.key = r.clip
+        let n = node('span', r.clip)
+        n.append(node('small', (+r.fall ? '摔倒' : '日常') + ' · 原规则' + label[r.rule]))
+        b.append(n, node('span', outcome(r), ' ' + color(r)))
+        b.onclick = () => show(r)
+        list.append(b)
+      }
+      show(selected.find((r) => r.clip === current) || selected[0])
+      list.scrollTop = 0
+      const active = list.querySelector('[aria-current="true"]')
+      if (active && active.offsetTop > list.clientHeight - 80)
+        list.scrollTop = Math.max(0, active.offsetTop - 160)
+    }
+    for (const id of ['rate', 'group', 'filter', 'q']) el(id).oninput = render
+    video.onerror = () => (el('error').hidden = false)
+    render()
+  </script>
+</html>

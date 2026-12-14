@@ -5,6 +5,8 @@
 For the demo, [open a local MP4](VIDEO_REVIEW.md) in the desktop viewer.
 Inspect event times, export a CSV or test a short segment on the device with
 UART disabled. The [handoff](HANDOFF.md) lists the current test status.
+The [experimental landing comparison](LANDING.md) scores the original rules
+and a second check on the same recordings and builds a local video report.
 The normal camera script below can send real alerts.
 
 ## Run on the camera

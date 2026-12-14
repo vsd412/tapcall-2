@@ -10,7 +10,7 @@ from pathlib import Path
 from build_standalone import render
 
 
-def play_rgb(name, records):
+def play_rgb(name, records, landing=None):
     """This function runs on the camera. Use recording times, even during slow I/O."""
     import binascii
     import deflate
@@ -42,6 +42,10 @@ def play_rgb(name, records):
         frame = np.zeros((3, 480, 640), dtype=np.uint8)
         boxes = tracked = count = 0
         first_rule = first_nn = first_review = -1
+        first_extra = -1
+        extra_kind = ''
+        tracked_times = []
+        pose_ms = verify_ms = 0
         kind = ''
         for t, digest, chunks in records:
             buf = bytearray()
@@ -58,11 +62,22 @@ def play_rgb(name, records):
             for y in range(2):
                 for x in range(2):
                     frame[:, y::2, x::2] = rgb
+            started = time.ticks_ms()
             n, people = parse_people(app.run(frame))
+            pose_ms += time.ticks_diff(time.ticks_ms(), started)
             result = detector.update(people, t/1000)
             rows = result['tracks']
             _, last = shadow.update(detector.tracks, rows, t)
-            signal = review.update(t, detector.tracks, rows, sample_grid(frame), last == t)
+            grid = sample_grid(frame)
+            signal = review.update(t, detector.tracks, rows, grid, last == t)
+            if landing is not None:
+                started = time.ticks_ms()
+                extra = landing.update(t, detector.tracks, rows, grid, signal)
+                verify_ms += time.ticks_diff(time.ticks_ms(), started)
+                if rows:
+                    tracked_times.append(t)
+                if extra and first_extra < 0:
+                    first_extra, extra_kind = t, extra[0]
             count += 1
             boxes += int(n > 0)
             tracked += int(bool(rows))
@@ -77,7 +92,12 @@ def play_rgb(name, records):
             gc.collect()
         lines += ['RGB verified %d   Boxes %d   Tracks %d' % (count, boxes, tracked),
                   'Rule %d ms   NN %d ms' % (first_rule, first_nn),
-                  'Review %d ms  %s' % (first_review, kind), 'Done. -1 means no signal.']
+                  'Review %d ms  %s' % (first_review, kind)]
+        if landing is not None:
+            print('Tracked times (ms)', tracked_times)
+            lines.append('Extra %d ms  %s' % (first_extra, extra_kind))
+            lines.append('Pose total %d ms, extra total %d ms' % (pose_ms, verify_ms))
+        lines.append('Done. -1 means no signal.')
     except Exception as exc:
         lines.append('Error ' + repr(exc))
         raise
@@ -130,7 +150,7 @@ def encode_frames(video, times, start, stop, stride):
     return pack_frames(preview_frames(video, times, start, stop, stride))
 
 
-def build_rgb(root, weights, clips, cache, name, start, stop, stride):
+def build_rgb(root, weights, clips, cache, name, start, stop, stride, landing=False):
     data = json.loads((cache/(name+'.json')).read_text())
     times = data['times_ms']
     stop = len(times) if stop is None else stop
@@ -140,17 +160,23 @@ def build_rgb(root, weights, clips, cache, name, start, stop, stride):
         raise ValueError('Invalid frame timestamps')
     records = encode_frames(clips/(name+'-cam0.mp4'), times, start, stop, stride)
     tag = '%s_%d_%d_%d' % (name, start, stop, stride)
-    return write_replay(root/('rgb_'+tag+'.py'), weights, tag, records)
+    if landing:
+        tag = 'landing_'+tag
+    return write_replay(root/('rgb_'+tag+'.py'), weights, tag, records, landing=landing)
 
 
-def write_replay(target, weights, tag, records, max_bytes=None):
+def write_replay(target, weights, tag, records, max_bytes=None, landing=False):
     if target.name.lower() in ('main.py', 'boot.py'):
         raise ValueError('Choose a test filename outside the boot path')
     _, source = render(target.parent, weights, motion=True)
     if source.count('def draw(osd,') != 1 or 'TEST_ONLY = True' not in source:
         raise ValueError('Expected a camera test script')
     # Share preprocessing, pose parsing and decision code. Exclude all UART and live logic.
-    source = source.split('def draw(osd,')[0] + inspect.getsource(play_rgb)
+    source = source.split('def draw(osd,')[0]
+    if landing:
+        extra = Path(__file__).with_name('landing_evidence.py').read_text()
+        source += extra.replace('from motion_review import motion_stats\n', '') + '\n'
+    source += inspect.getsource(play_rgb)
     if 'uart.send' in source or 'YbUart' in source:
         raise ValueError('Unexpected UART code')
     source += '\n\nif __name__ == "__main__":\n    play_rgb(%r, [\n' % tag
@@ -158,7 +184,7 @@ def write_replay(target, weights, tag, records, max_bytes=None):
     for t, digest, chunks in records:
         entries.append('        (%d, %r, [\n%s\n        ]),\n' %
                        (t, digest, '\n'.join('            %r,' % chunk for chunk in chunks)))
-    source += ''.join(entries) + '    ])\n'
+    source += ''.join(entries) + ('    ], LandingEvidence())\n' if landing else '    ])\n')
     if max_bytes and len(source.encode()) > max_bytes:
         raise OverflowError('Replay too large for the IDE')
     compile(source, str(target), 'exec')
@@ -177,6 +203,7 @@ if __name__ == '__main__':
     parser.add_argument('--start', type=int, default=0, help='Zero-based first frame')
     parser.add_argument('--stop', type=int, help='Exclusive frame limit')
     parser.add_argument('--stride', type=int, default=2)
+    parser.add_argument('--landing', action='store_true', help='Compare the experimental landing check')
     args = parser.parse_args()
     build_rgb(args.test_dir, args.weights, args.clips, args.cache,
-              args.name, args.start, args.stop, args.stride)
+              args.name, args.start, args.stop, args.stride, args.landing)
