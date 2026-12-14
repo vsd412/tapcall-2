@@ -10,7 +10,7 @@ from pathlib import Path
 from build_standalone import render
 
 
-def play_rgb(name, records, landing=None):
+def play_rgb(name, records, landing=None, relative=None):
     """This function runs on the camera. Use recording times, even during slow I/O."""
     import binascii
     import deflate
@@ -44,6 +44,8 @@ def play_rgb(name, records, landing=None):
         first_rule = first_nn = first_review = -1
         first_extra = -1
         extra_kind = ''
+        first_relative = -1
+        relative_kind = ''
         tracked_times = []
         pose_ms = verify_ms = 0
         kind = ''
@@ -78,6 +80,10 @@ def play_rgb(name, records, landing=None):
                     tracked_times.append(t)
                 if extra and first_extra < 0:
                     first_extra, extra_kind = t, extra[0]
+            if relative is not None:
+                hit = relative.update(t, detector.tracks, rows, grid)
+                if hit and first_relative < 0:
+                    first_relative, relative_kind = t, hit
             count += 1
             boxes += int(n > 0)
             tracked += int(bool(rows))
@@ -97,6 +103,8 @@ def play_rgb(name, records, landing=None):
             print('Tracked times (ms)', tracked_times)
             lines.append('Extra %d ms  %s' % (first_extra, extra_kind))
             lines.append('Pose total %d ms, extra total %d ms' % (pose_ms, verify_ms))
+        if relative is not None:
+            lines.append('Relative %d ms  %s' % (first_relative, relative_kind))
         lines.append('Done. -1 means no signal.')
     except Exception as exc:
         lines.append('Error ' + repr(exc))
@@ -165,7 +173,9 @@ def build_rgb(root, weights, clips, cache, name, start, stop, stride, landing=Fa
     return write_replay(root/('rgb_'+tag+'.py'), weights, tag, records, landing=landing)
 
 
-def write_replay(target, weights, tag, records, max_bytes=None, landing=False):
+def write_replay(target, weights, tag, records, max_bytes=None, landing=False, relative=False):
+    if relative and not landing:
+        raise ValueError('Relative comparison needs the landing baseline')
     if target.name.lower() in ('main.py', 'boot.py'):
         raise ValueError('Choose a test filename outside the boot path')
     _, source = render(target.parent, weights, motion=True)
@@ -176,6 +186,9 @@ def write_replay(target, weights, tag, records, max_bytes=None, landing=False):
     if landing:
         extra = Path(__file__).with_name('landing_evidence.py').read_text()
         source += extra.replace('from motion_review import motion_stats\n', '') + '\n'
+    if relative:
+        extra = Path(__file__).with_name('relative_review.py').read_text()
+        source += extra.replace('from motion_review import motion_stats\n', '') + '\n'
     source += inspect.getsource(play_rgb)
     if 'uart.send' in source or 'YbUart' in source:
         raise ValueError('Unexpected UART code')
@@ -184,7 +197,10 @@ def write_replay(target, weights, tag, records, max_bytes=None, landing=False):
     for t, digest, chunks in records:
         entries.append('        (%d, %r, [\n%s\n        ]),\n' %
                        (t, digest, '\n'.join('            %r,' % chunk for chunk in chunks)))
-    source += ''.join(entries) + ('    ], LandingEvidence())\n' if landing else '    ])\n')
+    checks = ', LandingEvidence()' if landing else ''
+    if relative:
+        checks += ', RelativeReview()'
+    source += ''.join(entries) + '    ]' + checks + ')\n'
     if max_bytes and len(source.encode()) > max_bytes:
         raise OverflowError('Replay too large for the IDE')
     compile(source, str(target), 'exec')

@@ -9,6 +9,11 @@ The [experimental landing comparison](LANDING.md) scores the original rules
 and a second check on the same recordings and builds a local video report.
 The normal camera script below can send real alerts.
 
+The [cross-scene experiment](CROSS_SCENE.md) tests a separate viewer script
+on the development set and 100 recordings from a different camera setup.
+It also compares two pose input sizes. Its board comparison uses temporary
+RGB replay only. The normal camera and installed viewer are unchanged.
+
 For live camera diagnostics, follow the [temporary build instructions](HANDOFF.md)
 to generate `k230_landing_test.py` with local weights and `--landing`.
 Run it in the IDE and check for **UART OFF**. It shows the original rule and

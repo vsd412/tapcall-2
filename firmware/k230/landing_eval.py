@@ -14,13 +14,14 @@ from video_library import discover
 from video_review import Engine
 
 
-def evaluate(frames, weights):
+def evaluate(frames, weights, relative=None):
     """All detector state is per recording. No class or landing labels enter this function."""
     rules = PoseFallDetector()
     neural = ShadowMonitor(weights)
     motion = MotionReview()
     landing = LandingEvidence()
     rule = review = extra = None
+    relative_ms, relative_path = None, ''
     source = path = support = ''
     candidate_ms = None
     tracked = count = 0
@@ -32,6 +33,10 @@ def evaluate(frames, weights):
         _, last = neural.update(rules.tracks, rows, t)
         cue = motion.update(t, rules.tracks, rows, grid, last == t)
         evidence = landing.update(t, rules.tracks, rows, grid, cue)
+        if relative is not None and relative_ms is None:
+            kind = relative.update(t, rules.tracks, rows, grid)
+            if kind:
+                relative_ms, relative_path = t, kind
         if rule is None and result['triggered_event']:
             rule = t
         if review is None and cue:
@@ -45,9 +50,13 @@ def evaluate(frames, weights):
     if not count:
         raise ValueError('Empty replay schedule')
     combined = min((t for t in (rule, extra) if t is not None), default=None)
-    return dict(frames=count, tracked=tracked, rule_ms=rule, candidate_ms=candidate_ms,
-                review_ms=review, first_review=source, extra_ms=extra, path=path, support=support,
-                combined_ms=combined)
+    result = dict(frames=count, tracked=tracked, rule_ms=rule, candidate_ms=candidate_ms,
+                  review_ms=review, first_review=source, extra_ms=extra, path=path, support=support,
+                  combined_ms=combined)
+    if relative is not None:
+        result.update(relative_ms=relative_ms, relative_path=relative_path,
+                      trial_ms=min((t for t in (combined, relative_ms) if t is not None), default=None))
+    return result
 
 
 def score(result, fall, landing_ms):

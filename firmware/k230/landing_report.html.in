@@ -286,10 +286,10 @@
     <header>
       <div>
         <h1>摔倒检测对照</h1>
-        <p>TapCall &nbsp; / &nbsp; 桌面回放实验 &nbsp; · &nbsp; 仅作开发验证</p>
+        <p id="context">TapCall &nbsp; / &nbsp; 桌面回放实验 &nbsp; · &nbsp; 仅作开发验证</p>
       </div>
       <div class="filters">
-        <label>采样频率与起点<select id="rate"></select></label
+        <label><span id="rate-label">采样频率与起点</span><select id="rate"></select></label
         ><label
           >样本组<select id="group">
             <option value="">全部录像</option>
@@ -347,12 +347,12 @@
       <p>
         上方数字按采样方式和样本组统计。搜索和结果筛选只影响清单。点击时间可在原片中定位，时间取自评测时钟，定位可能相差几帧。
       </p>
-      <p>
+      <p id="method">
         合并结果采用原规则与实验复核中最早的确认。仅有疑似提示不算检出。提供标注时，URFD
         以落地时间为界，分析右半幅彩色画面。GMDCSA24 只有整段标签，无法核实落地时间。
       </p>
-      <p>
-        各档使用同一批开发录像，偏移表示从第几个采样点开始，编号从 0
+      <p id="limit">
+        各档使用同一批录像，偏移表示从第几个采样点开始，编号从 0
         起。统计按片段计数，无法推算设备实测检出率或每小时误报数。
       </p>
     </footer>
@@ -361,9 +361,40 @@
     REPORT_DATA
   </script>
   <script>
-    const [rows, media] = JSON.parse(document.getElementById('bench-data').textContent)
+    const [records, media] = JSON.parse(document.getElementById('bench-data').textContent)
     const el = (id) => document.getElementById(id),
       video = el('video')
+    const paired = 'trial' in records[0]
+    const sizes = 'trial_ms_640' in records[0]
+    const external = records[0].source === 'CAUCAFall'
+    const baseline = sizes ? '320' : paired ? '内置版' : '原规则'
+    const variant = sizes ? '640' : paired ? '实验版' : '合并'
+    const clipResult = (fall, hit) => +fall ? (hit ? 'tp' : 'fn') : (hit ? 'fp' : 'tn')
+    function scaleRows(r) {
+      return ['trial', 'combined'].map(method => ({
+        ...r, source: 'CAUCAFall', stride: method, offset: 0,
+        rule: clipResult(r.fall, r[method + '_ms_320']),
+        combined: clipResult(r.fall, r[method + '_ms_640']),
+        base_ms: r[method + '_ms_320'], combined_ms: r[method + '_ms_640'],
+      }))
+    }
+    const rows = sizes ? records.flatMap(scaleRows) : paired ? records.map(r => ({
+      ...r, rule: r.combined, combined: r.trial, combined_ms: r.trial_ms,
+    })) : records
+    if (paired) {
+      el('context').textContent = (external ? 'CAUCAFall v5 · 独立验证' : '开发集回归') +
+        '  /  内置版与相对姿态复核对比'
+      el('method').textContent = '内置版包含原规则和落地复核。实验版加入相对姿态复核，取最早确认时间。新增检出指仅实验版检出的摔倒。' +
+        (external ? '本组使用整段标签，无法核实落地时刻。预览仅供定位，推理使用原始视频流。' :
+          'URFD 按落地标注计分，其他录像按整段标签计分。')
+    }
+    if (sizes) {
+      el('rate-label').textContent = '判定方式'
+      el('context').textContent = 'CAUCAFall v5 · 桌面诊断  /  姿态模型输入尺寸对比'
+      el('method').textContent = '两个尺寸使用同一批原片、时间戳和运动网格。新增检出指仅 640 输入检出的摔倒。结果筛选以 640 为准。'
+      el('limit').textContent = '内置版包含原规则和落地复核，实验版加入相对姿态复核。按片段计分，不能推算设备实测结果。'
+      el('filter').add(new Option('仅 320 检出', 'lost'))
+    }
     const label = { tp: '检出', tn: '正确排除', fp: '误报', fn: '漏检', early: '早于落地' }
     const cue = { POSE: '姿态变化', LOW: '低姿态', LOSS: '跟踪中断', EDGE: '画面边缘运动' }
     const time = (n) => (+n / 1000).toFixed(3) + ' 秒',
@@ -392,7 +423,8 @@
     }
     video.onplay = () => (el('play').textContent = '暂停')
     video.onpause = () => (el('play').textContent = '播放')
-    let current = 'fall-03',
+    const firstAdded = rows.find(r => sched(r) === sched(rows[0]) && added(r))
+    let current = paired || sizes ? (firstAdded || rows[0]).clip : 'fall-03',
       previous = ''
     function node(type, txt, cls = '') {
       let n = document.createElement(type)
@@ -402,7 +434,8 @@
     }
     for (const key of new Set(rows.map(sched))) {
       const [s, o] = key.split('-')
-      el('rate').add(new Option('约 ' + 15 / s + ' 帧/秒 · 偏移 ' + o, key))
+      const title = sizes ? (s === 'trial' ? '实验版' : '内置版') : '约 ' + 15 / s + ' 帧/秒 · 偏移 ' + o
+      el('rate').add(new Option(title, key))
     }
     for (const g of new Set(rows.map((r) => r.source))) el('group').add(new Option(g, g))
     function tile(title, a, b, cls) {
@@ -443,12 +476,14 @@
       }
       const marks = el('marks')
       marks.replaceChildren()
-      for (const [key, title] of [
+      const events = sizes ? [['base_ms', '320'], ['combined_ms', '640']] : [
         ['landing_ms', '标注落地'],
         ['review_ms', '疑似'],
         ['rule_ms', '原规则'],
-        ['extra_ms', '实验复核'],
-      ]) {
+        ['extra_ms', '落地复核'],
+        ...(paired ? [['relative_ms', '相对姿态']] : []),
+      ]
+      for (const [key, title] of events) {
         const v = r[key]
         if (!v) {
           if (key !== 'landing_ms') marks.append(node('span', title + '未触发', 'tag'))
@@ -462,6 +497,13 @@
         }
         marks.append(b)
       }
+      if (sizes) {
+        el('note').textContent = '人体跟踪覆盖率　320 输入 ' + pct(+r.tracked_320, +r.frames) +
+          '　/　640 输入 ' + pct(+r.tracked_640, +r.frames)
+        el('track').textContent = '共 ' + r.frames + ' 帧，分别跟踪到 ' + r.tracked_320 + ' 帧和 ' +
+          r.tracked_640 + ' 帧。跟踪到人体并不保证识别出摔倒。'
+        return
+      }
       let reason =
         r.path === 'BODY'
           ? '下落后仍能看到低姿态，低处画面变化持续，运动减弱。'
@@ -471,6 +513,8 @@
               ? '出现疑似提示。实验复核条件未全部满足。'
               : '未出现疑似提示。'
       if (r.first_review) reason = '首次疑似依据为' + cue[r.first_review] + '。' + reason
+      if (r.relative_path === 'FLAT') reason += '相对姿态复核观察到身体转为横卧并保持低位。'
+      if (r.relative_path === 'LOST') reason += '下落后跟踪中断，落点附近的画面变化持续。'
       el('note').textContent = reason
       el('track').textContent =
         '可跟踪帧 ' +
@@ -493,25 +537,25 @@
         daily = base.length - falls
       el('stats').replaceChildren()
       tile(
-        '原规则检出',
+        baseline + '检出',
         num((r) => r.rule === 'tp'),
         falls,
         'muted',
       )
       tile(
-        '合并检出',
+        variant + '检出',
         num((r) => r.combined === 'tp'),
         falls,
         'good',
       )
       tile(
-        '合并漏检',
+        variant + '漏检',
         num((r) => ['fn', 'early'].includes(r.combined)),
         falls,
         'bad',
       )
       tile(
-        '合并误报',
+        variant + '误报',
         num((r) => r.combined === 'fp'),
         daily,
         'bad',
@@ -519,6 +563,7 @@
       const selected = base.filter(
         (r) =>
           (f === 'all' || (f === 'new' && added(r)) ||
+            (f === 'lost' && r.rule === 'tp' && r.combined === 'fn') ||
             (f === 'fn' && r.combined === 'early') || r.combined === f) &&
           r.clip.toLowerCase().includes(q),
       )
@@ -529,7 +574,7 @@
         const b = node('button', '', 'item')
         b.dataset.key = r.clip
         let n = node('span', r.clip)
-        n.append(node('small', (+r.fall ? '摔倒' : '日常') + ' · 原规则' + label[r.rule]))
+        n.append(node('small', (+r.fall ? '摔倒' : '日常') + ' · ' + baseline + label[r.rule]))
         b.append(n, node('span', outcome(r), ' ' + color(r)))
         b.onclick = () => show(r)
         list.append(b)
