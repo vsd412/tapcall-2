@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2=".74" y2="1">
+      <stop stop-color="#22596b"/>
+      <stop offset="1" stop-color="#091321"/>
+    </linearGradient>
+    <linearGradient id="pose" x1="0" y1="0" x2=".9" y2=".9">
+      <stop stop-color="#a2ffdf"/>
+      <stop offset="1" stop-color="#28efc5"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="25" fill="url(#tile)"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="#ddfff9" stroke-width="5" d="M26 44V34Q26 26 34 26H44 M84 26H94Q102 26 102 34V44 M26 84V94Q26 102 34 102H44 M84 102H94Q102 102 102 94V84"/>
+    <path stroke="url(#pose)" stroke-width="6" d="M36 62L54 48 76 60 59 76 43 87 M59 76L77 78 87 92 M76 60L92 71"/>
+  </g>
+  <circle cx="84" cy="44" r="8" fill="#59f8cb"/>
+  <g fill="#edfff9" stroke="#15424b" stroke-width="1.7">
+    <circle cx="76" cy="60" r="5.3"/>
+    <circle cx="59" cy="76" r="5.3"/>
+    <circle cx="54" cy="48" r="4.6"/>
+    <circle cx="77" cy="78" r="4.6"/>
+  </g>
+</svg>

@@ -47,17 +47,41 @@ def local_video(path):
 
 
 def save_playlist(home, entries, shuffle):
-    # Only the explicitly saved selection persists, never pixels or predictions.
-    data = dict(shuffle=shuffle, clips=[{'path': str(e.path)} if e.local else {'key': e.key}
-                                        for e in entries])
-    atomic_write(home/'playlist.json', encode(data))
+    _save_selection(home/'playlist.json', entries, shuffle=shuffle)
 
 
 def load_playlist(home, library):
+    return _load_selection(home/'playlist.json', library)
+
+
+def _save_selection(target, entries, **options):
+    # Only explicitly saved selections persist, never pixels or predictions.
+    clips = [{'path': str(e.path)} if e.local else {'key': e.key} for e in entries]
+    atomic_write(target, encode(dict(clips=clips, **options)))
+
+
+class Stars:
+    """Shared by the player and both lists, independent of the rotation order."""
+    def __init__(self, home, library):
+        self.path = home/'stars.json'
+        entries, _ = _load_selection(self.path, library)
+        self.items = {e.key: e for e in entries}
+
+    def toggle(self, entry):
+        updated = self.items.copy()
+        if entry.key in updated:
+            del updated[entry.key]
+        else:
+            updated[entry.key] = entry
+        _save_selection(self.path, updated.values())
+        self.items = updated
+
+
+def _load_selection(target, library):
     by_key = {e.key: e for e in library}
     by_path = {e.path: e for e in library}
     try:
-        data = json.loads((home/'playlist.json').read_text())
+        data = json.loads(target.read_text())
         if not isinstance(data, dict) or not isinstance(data.get('clips'), list):
             return [], False
     except (OSError, ValueError):

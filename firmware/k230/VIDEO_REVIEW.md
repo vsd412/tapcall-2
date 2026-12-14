@@ -69,14 +69,21 @@ Missing files are skipped when reopening the editor. **清空** followed by
 Press Command-L or click **演示片库**. Select a thumbnail to play it. **上一段**
 and **下一段** follow the current selection of clips. Search by number, source
 or scene. The title gives the dataset label. The lower right badge summarizes
-the last library build. **新增检出** shows falls confirmed by the landing check
-alone. **全部确认** includes both paths and **原规则确认** isolates the original
-rules. **误报与漏检** includes daily clips with confirmations and falls without
-a confirmation, including review-only falls. These are clip-level counts.
+the last library build. Use **判定说明** for the four confirmation paths and
+hover over a tile for its explanation.
 
-The gallery footer always counts all indexed recordings, independent of the
-current filter or demo selection. Playback continues through event markers.
-The first four featured tiles illustrate the following cases on the tested Mac.
+Click the star on a thumbnail or beside the video title. **S** toggles the
+current video or highlighted tile. **星标收藏** in both the library and the
+rotation editor shows these picks. This saves IDs and explicitly starred
+local paths in a separate `stars.json`. Missing files are skipped. Unstarring
+does not remove a file or edit the saved rotation.
+
+The gallery counts all indexed recordings regardless of filters. Each fall
+appears in exactly one category. The current library has 71 confirmed falls
+(73.2%), 8 with only a review cue (8.2%) and 18 with no marker (18.6%), out
+of 97. When only confirmations count, 26 falls remain unconfirmed. One of
+123 daily clips triggered a confirmation (0.8%). Personal files are excluded.
+Playback continues through event markers. Try these recordings by number.
 
 | Recording | What to show |
 | --- | --- |
@@ -104,6 +111,27 @@ rule category. The player shows the earliest confirmation on the timeline.
 See the [landing experiment](LANDING.md) for the 71/97 detections and 1/123 false positives.
 These are development results on staged recordings. Do not interpret them as
 field accuracy or camera alert performance.
+
+## Inspect the network
+
+Press **N** or choose **神经网络** without restarting the video. The left
+panel retains playback, the score history and the event timeline. Click the
+curve or **峰值帧** to inspect a scored frame. During rotation, the curve,
+peak and verdict stop at the playback clock, including after rewinding.
+
+The pose network supplies 17 keypoints per person. The interactive graph
+covers the temporal model. Each feature row has eight 150 ms bins, oldest
+first. Select a square to see the model input. Missing bins use zeros and a
+visibility mask. Each line to a hidden unit sums the products of the eight
+inputs in that row and their learned weights. Mint and orange indicate
+positive and negative contributions. Select one of 12 ReLU units to see its
+bias, activation and contribution before sigmoid. For multiple people the
+graph uses the highest scoring track and identifies it.
+
+A blank interval means no inference. A track must have at least 250 ms
+of history and a drop of at least 0.14 standing heights. Neither a high
+score nor lost keypoints suffice to confirm a fall. The two checks under
+the diagram can still confirm events when there is no current score.
 
 ## Reading the result
 
@@ -145,8 +173,19 @@ the landing path, its supporting cue, track ID, elapsed time and combined event 
 The CSV records
 every analyzed frame, including zero-based source index, timestamp in milliseconds,
 track count, rule state, rule event, diagnostic source, raw model score and input
-options, confirmation route, event track and the live measurements. A low or zero score can coincide with a motion
-review after pose loss.
+options, confirmation route, event track and the live measurements. Build 8 leaves the model score and score
+track blank on unscored frames. It also exports the number of moving cells,
+the peak count during landing observation and time since the last visible
+pose in milliseconds when available.
+
+For URFD fall 18 the last tracked pose at 1.334 s shows a 0.445-height drop.
+An edge cue appears at 1.534 s. The 32 by 24 grid has 12 moving cells at
+1.668 s, down from a peak of 70. The algorithm checks persistent changes near
+the landing location across three observations. This confirmation uses
+indirect evidence after 334 ms of pose loss. In this development library,
+29 falls and no daily clips had an OCCLUDED event. One also triggered a
+pose rule, so 28 depend exclusively on this path. Occlusion and objects
+moving near the floor remain reasons for human review.
 
 - **POSE** uses the temporal pose model with local motion checks.
 - **EDGE** detects motion slowing near the lower edge following a descent.
@@ -200,7 +239,8 @@ contains the app, setup instructions, a requirements file and an optional
 `Setup.command`. The preview is unsigned and has no notarization. Keep the
 extracted folder together during setup. On a configured Mac account, launch
 the app directly. Switching chat accounts leaves this local installation intact.
-If upgrading from beta.1 with a populated library, rebuild the index with
+The downloadable beta.2 predates the network and stars views. For build 8
+use the source build below. When upgrading a populated library, rebuild the index with
 `prepare_library.py` as described below.
 
 Once setup finishes, move the single app into `~/Applications`. Remove duplicate
@@ -260,7 +300,7 @@ the cached data, model and recording hashes, any sync CSV and the frame clock.
 It decodes the original pixels and runs a fresh detector each time. Neither
 the dataset label nor the result badge enters the decision. **重新分析** skips
 the pose cache. An imported file always gets fresh pose inference. The viewer
-does not add personal imports to the library.
+lists personal imports only when you explicitly star them.
 
 Keep one launcher in `~/Applications` so desktop search opens the tested build.
 The command below is for a first installation. For an upgrade, build and check

@@ -46,7 +46,7 @@ def observations(windows, tracks, rows, t):
         yield tid, windows[tid].observe(t, centers[tid], row)
 
 
-def mlp_score(weights, features):
+def mlp_score(weights, features, hidden=None):
     """64 inputs, 12 rectified hidden units, one uncalibrated score."""
     matrix, bias, output, total = weights
     for i in range(HIDDEN):
@@ -54,6 +54,8 @@ def mlp_score(weights, features):
         row = matrix[i]
         for j in range(STEPS*CHANNELS):
             z += row[j]*features[j]
+        if hidden is not None:
+            hidden.append(max(0.0, z))
         if z > 0:
             total += output[i]*z
     return 1/(1+math.exp(-max(-30, min(30, total))))
@@ -85,12 +87,17 @@ class ShadowMonitor:
         self.evidence = {}
         self.last_hit = -10000
 
-    def update(self, tracks, rows, t):
+    def update(self, tracks, rows, t, trace=None):
+        # Desktop playback can inspect the winning track's actual forward pass.
+        # Default camera callers do not allocate or retain activation vectors.
         peak = 0.0
         for tid, x in observations(self.windows, tracks, rows, t):
             if tid not in self.evidence:
                 self.evidence[tid] = Evidence()
-            score = mlp_score(self.weights, x) if x is not None else 0.0
+            hidden = [] if trace is not None and x is not None else None
+            score = mlp_score(self.weights, x, hidden) if x is not None else 0.0
+            if hidden is not None and score > peak:
+                trace(tid, x, hidden, score)
             peak = max(peak, score)
             if self.evidence[tid].update(t, x, score):
                 self.last_hit = t

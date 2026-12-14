@@ -22,12 +22,15 @@ class PackageTests(unittest.TestCase):
             launcher = app+'MacOS/review'
             setup = root+'Setup.command'
             expected = {app+'Resources/'+name+'.py' for name in MODULES}
-            expected.update([launcher, app+'Info.plist', app+'Resources/INSTALL.txt',
+            expected.update([app+'Resources/vision.svg', app+'Resources/vision.icns',
+                             launcher, app+'Info.plist', app+'Resources/INSTALL.txt',
                              setup, root+'INSTALL.txt', root+'review-requirements.txt'])
             with ZipFile(target) as archive:
                 self.assertIsNone(archive.testzip())
                 self.assertEqual(set(archive.namelist()), expected)
                 info = plistlib.loads(archive.read(app+'Info.plist'))
+                self.assertEqual(info['CFBundleIconFile'], 'vision.icns')
+                self.assertEqual(archive.read(app+'Resources/vision.icns')[:4], b'icns')
                 self.assertEqual(info['CFBundleExecutable'], 'review')
                 self.assertEqual(info['LSArchitecturePriority'], ['arm64'])
                 for path in [launcher, setup]:

@@ -199,6 +199,25 @@ class Metrics:
     stable_ms: int
 
 
+@dataclass(frozen=True)
+class Inference:
+    track: int
+    features: list
+    hidden: list
+    score: float
+
+
+class ReviewLanding(LandingEvidence):
+    """Record the actual movement passed to the landing check, even on pose loss."""
+    movement = peak_movement = last_seen = None
+
+    def settled(self, t, grid, movement, low):
+        self.movement = movement
+        self.peak_movement = max(self.peak, movement)
+        self.last_seen = self.last_visible
+        return super().settled(t, grid, movement, low)
+
+
 @dataclass
 class Frame:
     index: int
@@ -215,6 +234,10 @@ class Frame:
     landing_source: str = ''
     landing_track: int | None = None
     landing_ms: int | None = None
+    inference: Inference | None = None
+    motion_count: int | None = None
+    motion_peak: int | None = None
+    lost_ms: int | None = None
 
     @property
     def confirmed(self):
@@ -226,19 +249,29 @@ class Detector:
         self.rule = PoseFallDetector()
         self.nn = ShadowMonitor(weights) if weights else None
         self.motion = MotionReview()
-        self.landing = LandingEvidence()
+        self.landing = ReviewLanding()
+
+    def capture(self, tid, features, hidden, score):
+        self.inference = Inference(tid, features, hidden, score)
 
     def update(self, i, t, people, grid):
         result = self.rule.update(people, t/1000)
         rows = result['tracks']
         score, review, landing = 0., None, None
+        self.inference = None
         if self.nn:
-            score, hit = self.nn.update(self.rule.tracks, rows, t)
+            score, hit = self.nn.update(self.rule.tracks, rows, t, self.capture)
             review = self.motion.update(t, self.rule.tracks, rows, grid, hit == t)
+            self.landing.movement = None
             landing = self.landing.update(t, self.rule.tracks, rows, grid, review)
         poses = [people[r['person_index']] for r in rows]
         event = result['triggered_event']
         frame = Frame(i, t, result['status'], poses, bool(event), review or '', score)
+        frame.inference = self.inference
+        if self.landing.movement is not None:
+            frame.motion_count = self.landing.movement
+            frame.motion_peak = self.landing.peak_movement
+            frame.lost_ms = t-self.landing.last_seen
         if landing:
             frame.landing, frame.landing_source, frame.landing_track, frame.landing_ms = landing
         elif self.landing.pending:
@@ -265,6 +298,7 @@ class Clip:
     def __init__(self, path, params):
         self.path, self.params = path, params
         self.info = {}
+        self.weights = None
         self.frames = []
         self.events = []
         self.first_confirmation = None
@@ -314,17 +348,20 @@ class Clip:
                              'review', 'model_score', 'right_half', 'sync_csv', 'route',
                              'event_track', *columns, 'landing_path', 'landing_source',
                              'landing_track', 'landing_elapsed_ms', 'confirmed_event',
-                             'script_sha256', 'script_detected'])
+                             'script_sha256', 'script_detected', 'score_track',
+                             'moving_cells', 'peak_moving_cells', 'lost_ms'])
             digest = self.script.digest if self.script else ''
             for index, f in enumerate(self.frames):
                 values = astuple(f.metrics) if f.metrics else ['']*len(columns)
                 writer.writerow([f.index, f.t, len(f.poses), f.state, int(f.rule), f.review,
-                                 round(f.score, 5) if self.params else '',
+                                 round(f.score, 5) if f.inference else '',
                                  int(self.info['right']), int(self.info['sync']), f.route, f.event_track,
                                  *(round(v, 5) if isinstance(v, float) else v for v in values),
                                  f.landing, f.landing_source, f.landing_track, f.landing_ms,
                                  int(f.confirmed), digest,
-                                 int(self.script_hits[index]) if self.script_hits else ''])
+                                 int(self.script_hits[index]) if self.script_hits else '',
+                                 f.inference.track if f.inference else '',
+                                 f.motion_count, f.motion_peak, f.lost_ms])
 
     def board(self, path, focus):
         from build_rgb_replay import pack_frames, write_replay
@@ -351,6 +388,7 @@ class Clip:
 def analyze(engine, path, mode='auto', progress=lambda n: None, cancel=lambda: False, entry=None,
             script=None):
     clip = Clip(path, engine.params)
+    clip.weights = engine.weights
     observations = []
     detector = Detector(engine.weights)
     try:

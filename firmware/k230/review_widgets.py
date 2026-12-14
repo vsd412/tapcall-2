@@ -1,6 +1,7 @@
 """Desktop-only gallery and live diagnostics for local video review."""
+from math import cos, pi, sin
 from pathlib import Path
-from PySide6.QtCore import QPointF, QRect, QSize, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout,
                                QFileDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListView,
@@ -9,16 +10,16 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
 
 from fall_logic import FallConfig as Limits
 from temporal_pose import THRESHOLD
-from video_library import (CONFIRMATIONS, LANDING_PATHS, load_playlist, local_video,
+from video_library import (CONFIRMATIONS, LANDING_PATHS, Stars, load_playlist, local_video,
                            outcome_counts, results, save_playlist)
 
-MINT, GOLD, CORAL = '#53e0c4', '#ffd288', '#ff887f'
+MINT, GOLD, CORAL = '#56e8c5', '#ffd288', '#ff887f'
 BLUE, PALE = '#86bbf9', '#bacde0'
 ROUTES = {'fast': '快速确认', 'normal': '常规确认'}
 LANDINGS = {'BODY': '低位持续', 'OCCLUDED': '轨迹中断'}
 BADGES = {**ROUTES, 'BODY': '低位确认', 'OCCLUDED': '中断后确认',
           'review': '仅疑似', 'none': '未触发', 'empty': '未追踪'}
-FEATURED = {
+SCENES = {
     'fall-03': '落地后保持低位', 'fall-18': '画面下缘', 'adl-33': '日常对照',
     'fall-05': '快速确认示例', 'A1-Fall-14': '站立后向后跌', 'A1-Fall-03': '从椅子侧跌',
     'A3-Fall-03': '向后跌倒', 'A3-Fall-01': '追踪中断', 'A1-ADL-08': '室内走动',
@@ -32,18 +33,121 @@ def ink(outcome):
     return {'review': GOLD, 'none': MINT}.get(outcome, PALE)
 
 
+REASONS = {
+    'fast': '快速下落并明显倾斜，观察至少 0.70 秒，至少 3 次低位稳定。',
+    'normal': '持续观察至少 1.8 秒，关节移动已降至阈值以内。',
+    'BODY': '仍能看到身体保持低位，落点附近画面变化持续，运动减弱。',
+    'OCCLUDED': '下落时丢失骨架，结合落点变化间接判断，建议人工复核。',
+    'review': '有可疑信号，未达到任何确认条件。',
+    'none': '有人体轨迹，未触发疑似或确认。',
+    'empty': '全段无可用人体轨迹。',
+}
+
+
 def gallery_summary(entries, outcomes):
     counts = outcome_counts(entries, outcomes)
-    parts = [f'全片库   {sum(counts.values())} / {len(entries)} 段']
-    for fall, title in [(True, '摔倒检出'), (False, '日常误报')]:
-        total = sum(n for (label, _), n in counts.items() if label == fall)
-        hits = sum(counts[fall, kind] for kind in CONFIRMATIONS)
-        if total:
-            parts.append(f'{title} {hits}/{total}  ({hits/total:.1%})')
-        if fall:
-            added = sum(counts[True, kind] for kind in LANDING_PATHS)
-            parts.append(f'新增检出 {added}    仅疑似 {counts[True, "review"]}    漏检 {total-hits}')
-    return '     |     '.join(parts)
+    def total(label):
+        return sum(n for (fall, _), n in counts.items() if fall == label)
+
+    def hits(label):
+        return sum(counts[label, kind] for kind in CONFIRMATIONS)
+
+    def ratio(n, d):
+        return f'{n}/{d} ({n/d:.1%})' if d else '暂无样本'
+
+    falls, daily = total(True), total(False)
+    detected, review = hits(True), counts[True, 'review']
+    return [('摔倒检出', ratio(detected, falls), MINT),
+            ('仅疑似', ratio(review, falls), GOLD),
+            ('漏检', ratio(falls-detected-review, falls), CORAL),
+            ('日常误报', ratio(hits(False), daily), CORAL)]
+
+
+def paint_star(p, center, active):
+    p.save()
+    p.translate(center)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor(GOLD if active else '#eff7fc'), 1.7, Qt.SolidLine,
+                  Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(QColor(GOLD) if active else Qt.NoBrush)
+    polygon = QPolygonF()
+    for i in range(10):
+        radius = 10 if i % 2 == 0 else 4.8
+        polygon.append(QPointF(radius*sin(pi*i/5), -radius*cos(pi*i/5)))
+    p.drawPolygon(polygon)
+    p.restore()
+
+
+class StarButton(QPushButton):
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(32, 32)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.update_state(False)
+
+    def update_state(self, active):
+        self.starred = active
+        self.setToolTip('取消星标' if active else '添加星标')
+        self.setAccessibleName(self.toolTip())
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        if self.underMouse():
+            p.fillRect(self.rect(), QColor('#254155'))
+        paint_star(p, QRectF(self.rect()).center(), self.starred)
+
+
+def toggle_star(parent, stars, entry):
+    try:
+        stars.toggle(entry)
+        return True
+    except OSError as exc:
+        QMessageBox.warning(parent, '无法保存星标', str(exc))
+        return False
+
+
+def star_rect(rect):
+    return QRect(rect.right()-42, rect.top()+12, 32, 32)
+
+
+class Grid(QListWidget):
+    """Consume the star gesture before the list can activate the video."""
+    def __init__(self, gallery):
+        super().__init__(gallery)
+        self.gallery = gallery
+        self.pressed_star = None
+
+    def star_at(self, event):
+        pos = event.position().toPoint()
+        item = self.itemAt(pos)
+        if item and star_rect(self.visualItemRect(item)).contains(pos):
+            return self.gallery.visible[self.row(item)]
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.pressed_star = self.star_at(event)
+            if self.pressed_star:
+                return
+        super().mousePressEvent(event)
+
+    mouseDoubleClickEvent = mousePressEvent
+
+    def mouseReleaseEvent(self, event):
+        entry, self.pressed_star = self.pressed_star, None
+        if entry:
+            if self.star_at(event) == entry:
+                self.gallery.star(entry)
+            return
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_S and not event.modifiers() and self.currentRow() >= 0:
+            if not event.isAutoRepeat():
+                self.gallery.star(self.gallery.visible[self.currentRow()])
+            return
+        super().keyPressEvent(event)
 
 
 def draw_text(p, rect, text, color, size, bold=False, align=Qt.AlignLeft):
@@ -94,15 +198,21 @@ class Tile(QStyledItemDelegate):
             h = area.height()
             w = round(thumb.width()*h/thumb.height())
             p.drawPixmap(QRect((r.width()-w)//2, 6, w, h), thumb)
+        spot = star_rect(option.rect).translated(-r.topLeft())
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor('#d50a111c'))
+        p.drawRoundedRect(spot, 9, 9)
+        paint_star(p, QRectF(spot).center(), entry.key in self.gallery.stars.items)
         if number:
             badge = QRect(10, 10, 36, 26)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(MINT))
             p.drawRoundedRect(badge, 7, 7)
             draw_text(p, badge, str(number), '#082522', 14, True, Qt.AlignCenter)
-        draw_text(p, QRect(12, 114, 196, 20), entry.title, '#ffffff', 14, True)
-        draw_text(p, QRect(12, 135, 112, 20), FEATURED.get(entry.key, entry.key), PALE, 12)
-        draw_text(p, QRect(122, 135, 80, 20), BADGES.get(outcome, '待分析'),
+        title = p.fontMetrics().elidedText(entry.title, Qt.ElideMiddle, 186)
+        draw_text(p, QRect(12, 114, 196, 20), title, '#ffffff', 14, True)
+        draw_text(p, QRect(12, 135, 112, 20), SCENES.get(entry.key, '本机视频' if entry.local else entry.key), PALE, 12)
+        draw_text(p, QRect(122, 135, 80, 20), BADGES.get(outcome, '本机' if entry.local else '待分析'),
                   ink(outcome), 13, True, Qt.AlignRight)
         p.restore()
 
@@ -111,6 +221,7 @@ class Gallery(QDialog):
     def __init__(self, parent, home, entries):
         super().__init__(parent)
         self.home, self.entries = home, entries
+        self.stars = getattr(parent, 'stars', None) or Stars(home, entries)
         self.numbers = {}
         self.outcomes = results(home, entries)
         self.chosen = None
@@ -125,11 +236,9 @@ class Gallery(QDialog):
         row.addWidget(self.total)
         row.addStretch()
         self.group = Menu()
-        self.group.addItems(['演示精选', '全部视频', '摔倒样本', '日常样本'])
+        self.group.addItems(['全部视频', '星标收藏', '摔倒样本', '日常样本'])
         if self.outcomes:
-            self.group.addItems(['新增检出', '全部确认', '原规则确认', '仅疑似', '未触发', '误报与漏检'])
-        if not any(e.key in FEATURED for e in entries):
-            self.group.setCurrentIndex(1)
+            self.group.addItems(['仅疑似', '未触发', '摔倒漏检', '日常误报'])
         self.source = Menu()
         self.source.addItems(['全部来源', 'URFD', 'GMDCSA24'])
         self.search = QLineEdit()
@@ -143,8 +252,13 @@ class Gallery(QDialog):
             combo.setMinimumWidth(134)
             combo.currentIndexChanged.connect(self.refresh)
         row.addWidget(self.search)
-        self.search.textChanged.connect(self.search_changed)
-        self.listing = QListWidget()
+        self.search.textChanged.connect(self.refresh)
+        guide = QPushButton('判定说明')
+        guide.setObjectName('link')
+        guide.setAutoDefault(False)
+        guide.clicked.connect(lambda: show_guide(self))
+        row.addWidget(guide)
+        self.listing = Grid(self)
         self.listing.setViewMode(QListView.IconMode)
         self.listing.setMovement(QListView.Static)
         self.listing.setResizeMode(QListView.Adjust)
@@ -159,45 +273,61 @@ class Gallery(QDialog):
         root.addLayout(self.content, 1)
         self.content.addWidget(self.listing, 1)
         if self.outcomes:
-            root.addWidget(QLabel(gallery_summary(entries, self.outcomes)))
-        self.note = QLabel('单击播放。新增检出指仅通过落地复核确认的摔倒。漏检包含仅疑似和未触发。')
+            summary = QHBoxLayout()
+            root.addLayout(summary)
+            for name, value, color in gallery_summary(entries, self.outcomes):
+                metric = QLabel(f'{name}  <b style="color:{color}">{value}</b>')
+                metric.setStyleSheet('background:#111d2b;border-radius:8px;padding:10px 6px;')
+                metric.setAlignment(Qt.AlignCenter)
+                summary.addWidget(metric, 1)
+        self.note = QLabel('单击播放，点击星形收藏。统计覆盖全片库已分析视频，漏检仅计无任何标记的摔倒。')
         self.note.setObjectName('minor')
         root.addWidget(self.note)
         self.refresh()
 
-    def search_changed(self, text):
-        if text and self.group.currentIndex() == 0:
-            self.group.setCurrentIndex(1)
-        else:
-            self.refresh()
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh(keep_scroll=True)
 
-    def refresh(self):
+    def star(self, entry):
+        if toggle_star(self, self.stars, entry):
+            if self.group.currentIndex() == 1 or (entry.local and entry.key not in self.stars.items):
+                self.refresh(keep_scroll=True)
+            else:
+                self.listing.viewport().update()
+
+    def refresh(self, *_, keep_scroll=False):
+        scroll = self.listing.verticalScrollBar().value() if keep_scroll else 0
+        previous = self.listing.currentRow()
         group = self.group.currentIndex()
         source = self.source.currentIndex()
         query = self.search.text().strip().lower()
         self.listing.clear()
         self.visible = []
-        for e in self.entries:
+        local = [e for e in self.stars.items.values() if e.local]
+        for e in [*self.entries, *local]:
             if source and not e.source.startswith(self.source.currentText()):
                 continue
-            if query and query not in f"{e.key} {e.title} {FEATURED.get(e.key, '')}".lower():
+            if query and query not in f"{e.key} {e.title} {SCENES.get(e.key, '')}".lower():
                 continue
             out = self.outcomes.get(e.key)
             hit = out in CONFIRMATIONS
-            filters = (e.key in FEATURED, True, e.fall, not e.fall,
-                       e.fall and out in LANDING_PATHS, hit, out in ROUTES,
-                       out == 'review', out in ('none', 'empty'), bool(out) and e.fall != hit)
+            missed = out in ('none', 'empty')
+            filters = (True, e.key in self.stars.items, not e.local and e.fall,
+                       not e.local and not e.fall, out == 'review', missed,
+                       e.fall and missed, not e.fall and hit)
             if filters[group]:
                 self.visible.append(e)
-        if group == 0:
-            self.visible.sort(key=lambda e: list(FEATURED).index(e.key))
         for e in self.visible:
             item = QListWidgetItem(e.title)
-            item.setToolTip(e.key+'   '+BADGES.get(self.outcomes.get(e.key), '待分析'))
+            item.setToolTip(REASONS.get(self.outcomes.get(e.key), e.title)+'    S 切换星标')
             self.listing.addItem(item)
-        self.listing.scrollToTop()
-        self.total.setText(f'演示片库    {len(self.visible)} / {len(self.entries)}' if self.visible
-                           else '无匹配结果，请切换到全部视频')
+        if keep_scroll and previous >= 0 and self.visible:
+            self.listing.setCurrentRow(min(previous, len(self.visible)-1))
+        self.listing.verticalScrollBar().setValue(scroll)
+        total = len(self.entries)+len(local)
+        self.total.setText(f'演示片库    {len(self.visible)} / {total}' if self.visible else
+                           '点视频右上角的星形收藏' if group == 1 and not self.stars.items else '无匹配结果')
 
     def select(self, item):
         self.chosen = self.visible[self.listing.row(item)]
@@ -213,7 +343,7 @@ class PlaylistEditor(Gallery):
         self.listing.itemActivated.disconnect(self.select)
         self.selected, shuffle = load_playlist(home, entries)
         self.had_playlist = (home/'playlist.json').is_file()
-        self.note.setText('点缩略图添加或取消。按编号播放，每轮可重新打乱。仅在本机保存选择和文件路径。')
+        self.note.setText('点缩略图添加或取消轮播，点星形收藏。播放顺序和文件路径仅保存在本机。')
         self.panel = QWidget()
         self.panel.setFixedWidth(300)
         self.panel.setObjectName('queue')
@@ -261,7 +391,7 @@ class PlaylistEditor(Gallery):
         side.addWidget(self.start)
         self.order.currentRowChanged.connect(self.buttons)
         self.update_selection(0)
-        if not entries:
+        if not entries and not self.stars.items:
             self.listing.hide()
             self.group.hide()
             self.source.hide()
@@ -346,12 +476,13 @@ def explanation(clip, live=False):
     """Explain the first confirmation. Live playback must not reveal later events."""
     event = clip.first_confirmation
     if event and event.landing and not event.rule:
-        evidence = ('身体保持低位，运动减弱。' if event.landing == 'BODY'
-                    else '轨迹中断，落点趋于稳定。')
-        detail = f'落地复核观察了 {event.landing_ms} 毫秒。'
-        if not live and clip.outcome in LANDING_PATHS:
-            detail = f'观察了 {event.landing_ms} 毫秒，原规则未确认。'
-        return f'{event.t/1000:.3f} 秒确认。{evidence}\n{detail}'
+        prefix = f'{event.t/1000:.3f} 秒 · {BADGES[event.landing]}'
+        if event.landing == 'OCCLUDED':
+            evidence = '轨迹中断，落点变化提供间接证据，建议复核。'
+        else:
+            evidence = '身体持续处于低位，落点附近运动减弱。'
+        detail = '原规则未确认' if not live and clip.outcome in LANDING_PATHS else f'观察 {event.landing_ms} 毫秒'
+        return f'{prefix} · {detail}\n{evidence}'
     if event:
         route = ROUTES[event.route]
         m = event.metrics
@@ -379,22 +510,48 @@ def explanation(clip, live=False):
             else '未发现标记，仍可能漏检。')
 
 
-HELP = """先判断是否快速下落并进入低位，再观察同一个人。
+def show_guide(parent):
+    guide = QDialog(parent)
+    guide.setWindowTitle('判定说明')
+    guide.setFixedWidth(660)
+    root = QVBoxLayout(guide)
+    root.setContentsMargins(22, 20, 22, 18)
+    root.setSpacing(10)
 
-落地复核
-下落后观察至少 320 毫秒。落点附近至少三次出现持续的画面变化，跨度至少 180 毫秒。还需要疑似提示和运动减弱的证据。骨架中断时，关节读数显示为短横线，画面复核仍可继续。仅丢失骨架不会确认摔倒。
+    def paragraph(text, role='minor'):
+        widget = QLabel(text)
+        widget.setObjectName(role)
+        widget.setWordWrap(True)
+        root.addWidget(widget)
 
-常规确认
-候选状态持续至少 1.8 秒，关节移动不超过 0.18 身高/秒。
+    paragraph('四种确认方式', 'title')
+    paragraph('单段可满足多种条件。片库优先标注姿态规则，回放按时间显示首次确认。')
+    for kind in BADGES:
+        if kind == 'review':
+            paragraph('其他结果', 'section')
+        row = QHBoxLayout()
+        badge = QLabel(BADGES[kind])
+        badge.setStyleSheet(f'background:#19293a;color:{ink(kind)};border-radius:7px;'
+                            'font-weight:600;padding:6px;')
+        badge.setFixedWidth(108)
+        badge.setAlignment(Qt.AlignCenter)
+        row.addWidget(badge)
+        description = QLabel(REASONS[kind])
+        description.setWordWrap(True)
+        row.addWidget(description, 1)
+        root.addLayout(row)
 
-快速确认
-候选状态持续至少 0.70 秒，峰值速度至少 0.80 身高/秒，下落至少 0.36 身高，躯干倾角超过 50°。低位中心需在 0.40 秒内有至少 3 次相近观测，跨度至少 180 毫秒。
-
-如何读数
-倾角从竖直方向算起。速度和下落幅度取最近 1.8 秒的轨迹，按估算的直立身高换算。关节移动取最近 0.5 秒，越小越稳。稳定跨度可以归零。蓝条表示读数相对参考值的大小，填满一项不代表确认。
-
-黄色提示
-姿态、低位或画面运动可触发疑似提示。时序分是各人的最高模型输出，达到 0.80 还需满足姿态与连续性条件。该分数不代表摔倒概率。红色表示原规则或落地复核已确认。"""
+    paragraph('怎样读图', 'section')
+    paragraph('落地复核至少观察 320 毫秒，需疑似信号、落点附近至少 3 次持续变化且跨度至少 180 毫秒，'
+              '并看到运动减弱。仅丢失骨架不会确认摔倒。')
+    paragraph('时序分达到 0.80 后还需满足姿态和连续性条件。青线与橙线分别表示正负贡献，灰格表示缺失。'
+              '时序分不等于摔倒概率。结果仅供本机回放参考。')
+    close = QPushButton('关闭')
+    close.setObjectName('primary')
+    close.clicked.connect(guide.accept)
+    root.addWidget(close, alignment=Qt.AlignRight)
+    guide.exec()
+    guide.deleteLater()
 
 
 class Readings(QWidget):
@@ -412,6 +569,11 @@ class Readings(QWidget):
     def display(self, frame, model):
         m = frame.metrics if frame else None
         elapsed = m.candidate_ms/1000 if m and m.candidate_ms is not None else None
+        self.motion = bool(frame and frame.motion_count is not None and not frame.poses)
+        if self.motion:
+            self.frame = frame
+            self.update()
+            return
         self.rows = [
             ('下落幅度', m.drop_heights if m else None, Limits.strong_drop, '.2f', '身高'),
             ('峰值速度', m.peak_heights_s if m else None, Limits.strong_velocity, '.2f', '身高/秒'),
@@ -420,7 +582,7 @@ class Readings(QWidget):
             ('关节移动', m.motion_heights_s if m else None, Limits.max_stillness, '.3f', '身高/秒'),
             ('快速稳定'+(f'   {m.stable_samples} 次' if m else ''),
              m.stable_ms if m else None, 180, 'd', '毫秒'),
-            ('时序分  ·  非概率', frame.score if frame and model and frame.poses else None,
+            ('时序分  ·  非概率', frame.score if frame and frame.inference else None,
              THRESHOLD, '.2f', ''),
         ]
         if model:
@@ -431,6 +593,24 @@ class Readings(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w = self.width()
+        if self.motion:
+            f = self.frame
+            lines = [('骨架中断', f'{f.lost_ms} 毫秒'),
+                     ('落地观察', f'{f.landing_ms} / 320 毫秒'),
+                     ('运动网格', '32 × 24'),
+                     ('运动峰值', f'{f.motion_peak} 格'),
+                     ('观察帧运动', f'{f.motion_count} 格')]
+            y = 0
+            step = (self.height()-68)//len(lines)
+            for name, value in lines:
+                draw_text(p, QRect(0, y, 130, step), name, PALE, 14)
+                draw_text(p, QRect(130, y, w-130, step), value, '#f2f7fc', 15, True, Qt.AlignRight)
+                y += step
+                p.setPen(QColor('#2e4256'))
+                p.drawLine(0, y, w, y)
+            draw_text(p, QRect(0, y+8, w, 24), '此帧没有关节读数或时序分。', GOLD, 14, True)
+            draw_text(p, QRect(0, y+32, w, 24), '通过下落前的姿态与落点附近的变化复核。', PALE, 13)
+            return
         h = self.height()/len(self.rows)
         for i, (name, val, limit, precision, unit) in enumerate(self.rows):
             y = int(i*h)

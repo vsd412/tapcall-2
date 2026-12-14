@@ -8,16 +8,17 @@ import sys
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPolygonF, QShortcut
+from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPolygonF, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame,
                                QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-                               QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
+                               QMessageBox, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from script_review import Script
 from video_review import DEFAULT_HOME, Engine, analyze
-from video_library import demo_matches, demo_playlist, discover, results, shuffled_round
-from review_widgets import (CORAL, GOLD, HELP, LANDINGS, MINT, ROUTES, Gallery, Menu,
-                            PlaylistEditor, Readings, explanation)
+from video_library import Stars, demo_matches, demo_playlist, discover, local_video, results, shuffled_round
+from review_network import NetworkPanel, ScoreStrip
+from review_widgets import (CORAL, GOLD, LANDINGS, MINT, ROUTES, Gallery, Menu,
+                            PlaylistEditor, Readings, StarButton, explanation, show_guide, toggle_star)
 
 LINKS = ((0, 1), (0, 2), (1, 3), (2, 4), (3, 5), (4, 6), (5, 6), (5, 7),
          (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12), (11, 13),
@@ -26,29 +27,39 @@ STATES = dict(UPRIGHT='身体直立', BENDING_OR_LOW='弯腰或低姿态', LYING
               FALL_CANDIDATE='疑似下落，观察中', FALL_CONFIRMED='规则确认', EMPTY='未追踪到人体')
 REVIEWS = dict(POSE='姿态变化', EDGE='画面下缘运动', LOW='持续低位', LOSS='追踪中断后运动')
 STYLE = """
-QWidget {background:#0e151e; color:#f1f6fb; font-size:14px;}
+QWidget {background:#0a111c; color:#f1f6fb; font-size:14px;}
 QLabel, QCheckBox {background:transparent;}
-QLabel#title {font-size:23px; font-weight:700;}
+QLabel#title {font-size:21px; font-weight:700;}
 QLabel#minor {color:#a2b5c9; font-size:13px;}
 QLabel#section {font-size:15px; font-weight:600;}
 QLabel#value {font-size:21px; font-weight:650;}
 QLabel#clock {font-family:Menlo,monospace; font-size:13px; color:#c4d4e2;}
-QFrame#card {background:#172330; border:1px solid #283848; border-radius:15px;}
-QPushButton, QComboBox {background:#223243; border:1px solid #344659; border-radius:8px;
+QFrame#card {background:#111d2b; border:1px solid #2a394b; border-radius:15px;}
+QPushButton, QComboBox {background:#182535; border:1px solid #344659; border-radius:8px;
  padding:8px 13px; font-weight:550; min-height:18px;}
 QComboBox::drop-down {border:0; width:22px;}
 QPushButton:hover, QComboBox:hover {background:#2f455b;}
 QPushButton:pressed {background:#192838;}
-QPushButton#primary {background:#53e0c4;color:#082522;border-color:#53e0c4;font-weight:700;}
+QPushButton#primary {background:#56e8c5;color:#082522;border-color:#56e8c5;font-weight:700;}
 QPushButton#primary:hover {background:#88efda;}
 QPushButton#link {color:#94c9ff; background:transparent; padding:0; border:none; font-size:13px;}
+QPushButton#tab {background:#0b1420;color:#b2c3d3;border:0;padding:8px 14px;font-size:15px;}
+QPushButton#tab:hover {background:#1e3041;}
+QPushButton#tab:checked {background:#15423f;color:#56e8c5;}
+QFrame#tabs {border:1px solid #304154;border-radius:12px;background:#0b1420;}
+QLabel#key {color:#d6e3f2;background:#182535;border:1px solid #344659;border-radius:5px;
+           padding:2px 7px;font-size:12px;font-weight:600;}
 QPushButton#link:hover {color:#ffffff;}
 QPushButton:disabled, QComboBox:disabled, QPushButton#primary:disabled {background:#1e2a37; color:#798da3; border-color:#253546;}
 QListWidget {background:transparent; border:0; outline:none;}
+QScrollBar:vertical {background:transparent;width:10px;}
+QScrollBar::handle:vertical {background:#375063;min-height:30px;border-radius:5px;}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
 QListWidget::item {background:#1e3041; border-radius:8px; padding:10px 8px; margin-bottom:6px;}
 QListWidget::item:selected, QListWidget::item:hover {background:#2d455a;}
 QProgressBar {border:0; background:#253649; border-radius:3px; height:6px;}
-QProgressBar::chunk {background:#53e0c4; border-radius:3px;}
+QProgressBar::chunk {background:#56e8c5; border-radius:3px;}
 """
 
 
@@ -131,7 +142,7 @@ class Stage(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumSize(460, 300)
+        self.setMinimumSize(410, 260)
         self.clip = None
         self.index = 0
         self.overlay = True
@@ -228,10 +239,11 @@ class Timeline(QWidget):
 class Viewer(QWidget):
     def __init__(self, home=DEFAULT_HOME, device=None):
         super().__init__()
-        self.setWindowTitle('TapCall  ·  摔倒检测回放  ·  落地复核版')
+        self.setWindowTitle('TapCall  ·  摔倒检测回放')
         self.setAcceptDrops(True)
-        self.resize(1160, 762)
+        self.resize(1240, 784)
         self.library = list(discover(home))
+        self.stars = Stars(home, self.library)
         self.gallery = None
         self.entry = None
         self.queue = []
@@ -252,28 +264,49 @@ class Viewer(QWidget):
         root.setSpacing(12)
         header = QHBoxLayout()
         root.addLayout(header)
-        header.addWidget(label('摔倒检测回放', 'title'))
-        header.addSpacing(6)
-        header.addWidget(label('落地复核版'))
+        brand = label('')
+        brand.setPixmap(QIcon(str(Path(__file__).with_name('vision.svg'))).pixmap(44, 44))
+        header.addWidget(brand)
+        header.addWidget(label('视觉摔倒检测', 'title'))
+        header.addStretch()
+        tabs = QFrame()
+        tabs.setObjectName('tabs')
+        tabbar = QHBoxLayout(tabs)
+        tabbar.setContentsMargins(4, 4, 4, 4)
+        tabbar.setSpacing(2)
+        self.tabs = []
+        for i, name in enumerate(('检测回放', '神经网络')):
+            tab = button(name, lambda checked=False, mode=i: self.set_view(mode))
+            tab.setObjectName('tab')
+            tab.setCheckable(True)
+            tab.setChecked(i == 0)
+            tabbar.addWidget(tab)
+            self.tabs.append(tab)
+        header.addWidget(tabs)
         header.addStretch()
         self.demo = button('开始演示', self.toggle_demo, True)
         self.demo.setVisible(bool(self.library))
         self.demo.setToolTip('循环播放精选摔倒与日常片段，按 Esc 结束')
         self.playlist = button('自选轮播', self.customize)
         self.examples = button(f'演示片库   {len(self.library)}', self.browse)
-        self.examples.setVisible(bool(self.library))
+        self.examples.setVisible(bool(self.library or self.stars.items))
         self.choose = button('选择视频', self.pick, not self.library)
         self.scripts = button('检测脚本', self.script_dialog)
         self.scripts.setToolTip('导入本机 Python 脚本，与内置检测对比。请先结束轮播。')
         for item in (self.scripts, self.demo, self.playlist, self.examples, self.choose):
             header.addWidget(item)
-        body = QHBoxLayout()
+        self.body = body = QHBoxLayout()
         body.setSpacing(16)
         root.addLayout(body, 1)
         left = card(body, 14)
         top = QHBoxLayout()
         left.addLayout(top)
+        self.star = StarButton()
+        self.star.clicked.connect(self.toggle_star)
+        top.addWidget(self.star)
         self.filename = label('等待视频', 'section')
+        self.filename.setMinimumWidth(80)
+        self.filename.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         top.addWidget(self.filename, 1)
         self.previous = button('上一段', lambda: self.neighbor(-1))
         self.following = button('下一段', lambda: self.neighbor(1))
@@ -308,6 +341,10 @@ class Viewer(QWidget):
         self.progress.hide()
         self.worker.progress.connect(self.progress.setValue)
         left.addWidget(self.progress)
+        self.strip = ScoreStrip()
+        self.strip.seek.connect(self.seek)
+        self.strip.hide()
+        left.addWidget(self.strip)
         self.timeline = Timeline()
         self.timeline.seek.connect(self.seek)
         left.addWidget(self.timeline)
@@ -326,12 +363,18 @@ class Viewer(QWidget):
         controls.addStretch()
         self.clock = label('00:00.000 / 00:00.000', 'clock')
         controls.addWidget(self.clock)
-        side = QWidget()
-        side.setFixedWidth(358)
+        self.side = side = QWidget()
+        side.setFixedWidth(368)
         body.addWidget(side)
+        self.network = NetworkPanel()
+        self.network.seek.connect(self.seek)
+        self.network.guide.connect(self.guide_dialog)
+        body.addWidget(self.network)
+        self.network.hide()
+        body.setStretch(0, 1)
         right = QVBoxLayout(side)
         right.setContentsMargins(0, 0, 0, 0)
-        right.setSpacing(10)
+        right.setSpacing(8)
         summary = card(right, 14)
         summary.setSpacing(6)
         line = QHBoxLayout()
@@ -347,7 +390,7 @@ class Viewer(QWidget):
         summary.addWidget(self.verdict)
         self.detail = label('疑似事件仅供人工复核。')
         self.detail.setWordWrap(True)
-        self.detail.setMinimumHeight(44)
+        self.detail.setMinimumHeight(40)
         summary.addWidget(self.detail)
         now = card(right, 14)
         now.setSpacing(6)
@@ -385,21 +428,80 @@ class Viewer(QWidget):
         right.addLayout(exports)
         exports.addWidget(self.csv)
         exports.addWidget(self.board)
-        self.footer = label('空格播放或暂停     左右键逐帧查看     本机推理与板端结果可能不同')
+        self.shortcuts = QWidget()
+        row = QHBoxLayout(self.shortcuts)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(7)
+        row.addStretch()
+        for keys, title in [('空格', '播放 / 暂停'), ('←  →', '逐帧查看'), ('S', '星标'),
+                            ('N', '切换视图'), ('⌘ L', '片库'), ('⌘ O', '打开视频'), ('Esc', '结束演示')]:
+            row.addWidget(label(keys, 'key'))
+            row.addWidget(label(title))
+            row.addSpacing(12)
+        row.addStretch()
+        root.addWidget(self.shortcuts)
+        self.footer = label('')
+        self.footer.hide()
         root.addWidget(self.footer)
+        self.notice = QTimer(self)
+        self.notice.setSingleShot(True)
+        self.notice.timeout.connect(self.hide_notice)
         self.set_ready(False)
-        for key, slot in [('Space', self.toggle), ('Left', lambda: self.step(-1)),
+        for key, slot in [('N', lambda: self.set_view(int(self.network.isHidden()))),
+                          ('S', self.toggle_star), ('Space', self.toggle), ('Left', lambda: self.step(-1)),
                           ('Right', lambda: self.step(1)), ('Ctrl+O', self.pick),
                           ('Ctrl+L', self.browse), ('Escape', self.stop_demo)]:
-            QShortcut(key, self, activated=slot)
+            shortcut = QShortcut(key, self, activated=slot)
+            shortcut.setAutoRepeat(key in ('Left', 'Right'))
+
+    def set_view(self, mode):
+        for i, tab in enumerate(self.tabs):
+            tab.setChecked(i == mode)
+        # Hide the outgoing pane first so Qt never sizes the window for both.
+        (self.side if mode else self.network).hide()
+        self.strip.setVisible(bool(mode))
+        (self.network if mode else self.side).show()
+        self.back.setText('退帧' if mode else '上一帧')
+        self.forward.setText('进帧' if mode else '下一帧')
+        self.play.setMinimumWidth(58 if mode else 78)
+        self.body.setStretch(0, 42 if mode else 1)
+        self.body.setStretch(2, 58 if mode else 0)
+        self.set_ready(bool(self.stage.clip))
+        if self.stage.clip:
+            self.show_frame(self.stage.index)
+
+    def hide_notice(self):
+        self.footer.hide()
+        self.shortcuts.show()
+
+    def notify(self, message):
+        self.shortcuts.hide()
+        self.footer.setText(message)
+        self.footer.show()
+        self.notice.start(4500)
+
+    def sync_star(self):
+        self.examples.setVisible(bool(self.library or self.stars.items))
+        self.star.setVisible(bool(self.star_entry))
+        self.star.update_state(bool(self.star_entry and self.star_entry.key in self.stars.items))
+
+    def toggle_star(self):
+        if self.star_entry and toggle_star(self, self.stars, self.star_entry):
+            self.sync_star()
 
     def set_ready(self, ready):
+        self.star_entry = None
+        if ready:
+            path = self.stage.clip.path
+            self.star_entry = (self.entry or next((e for e in self.library if e.path == path), None)
+                               or local_video(path))
+        self.sync_star()
         for w in (self.play, self.back, self.forward, self.csv, self.speed, self.skeleton):
             w.setEnabled(ready)
         self.board.setEnabled(ready and bool(self.stage.clip.params))
         for widget in (self.previous, self.following):
             widget.setVisible(ready and not self.demo_active and self.entry in self.queue and len(self.queue) > 1)
-        self.recompute.setVisible(ready and not self.demo_active and self.stage.clip.info.get('cached', False))
+        self.recompute.setVisible(ready and self.network.isHidden() and not self.demo_active and self.stage.clip.info.get('cached', False))
 
     def overlay(self, enabled):
         self.stage.overlay = enabled
@@ -422,7 +524,7 @@ class Viewer(QWidget):
 
     def guide_dialog(self):
         self.pause()
-        QMessageBox.information(self, '判定说明', HELP)
+        show_guide(self)
 
     def script_dialog(self):
         if self.stage.busy or self.demo_active or self.prefetching:
@@ -532,6 +634,7 @@ class Viewer(QWidget):
             self.begin_demo(editor.selected, custom=True, shuffle=editor.random_order())
         elif playing:
             self.toggle()
+        self.sync_star()
         editor.deleteLater()
 
     def begin_demo(self, playlist, custom=False, shuffle=False):
@@ -581,7 +684,7 @@ class Viewer(QWidget):
     def advance_demo(self):
         if self.buffer.clip is None:
             self.stop_demo()
-            self.footer.setText('下一段无法读取，轮播已结束。请检查本地片库。')
+            self.notify('下一段无法读取，轮播已结束。请检查本地片库。')
             return
         self.stage.clip.close()
         if self.next_round is not None:
@@ -620,7 +723,7 @@ class Viewer(QWidget):
         self.detail.setText(description)
 
     def browse(self):
-        if self.stage.busy or not self.library:
+        if self.stage.busy or not (self.library or self.stars.items):
             return
         self.stop_demo()
         self.pause()
@@ -629,6 +732,7 @@ class Viewer(QWidget):
         if self.gallery.exec():
             self.queue = self.gallery.visible.copy()
             self.example(self.gallery.chosen)
+        self.sync_star()
 
     def example(self, entry):
         self.load(entry.path, entry, use_cache=True)
@@ -691,7 +795,9 @@ class Viewer(QWidget):
         self.tracks.setText('人体追踪  /  暂无数据')
         self.detail.setText('分析完成后自动播放。')
         self.hint.setText('正在查找事件')
-        self.footer.setText('视频在本机处理。关闭视频时清除临时缓存。')
+        self.hide_notice()
+        self.network.clear()
+        self.strip.clear()
         self.worker.path = path
         self.worker.entry = entry if use_cache else None
         self.worker.error = self.worker.clip = None
@@ -731,9 +837,11 @@ class Viewer(QWidget):
             self.scripts.setEnabled(True)
             self.demo.setText('开始演示')
             self.present(index)
-            self.footer.setText('检测结果与片库索引不一致，已结束轮播。请重新分析片库。')
+            self.notify('检测结果与片库索引不一致，已结束轮播。请重新分析片库。')
             return
         self.set_ready(True)
+        self.network.prepare(clip)
+        self.strip.prepare(clip)
         self.items.clear()
         self.summary_title.setText(('内置判断' if self.demo_active else '内置结果') if clip.script
                                    else ('当前判断' if self.demo_active else '整段结果'))
@@ -752,7 +860,6 @@ class Viewer(QWidget):
             self.filename.setToolTip('按视频时间显示检测结果')
             self.tracked = list(accumulate(int(bool(frame.poses)) for frame in clip.frames))
             self.hint.setText('等待事件')
-            self.footer.setText(f'{name}      空格播放或暂停      Esc 结束演示      当前判断按视频进度显示')
             self.prefetching = True
             self.playlist.setEnabled(False)
             if self.shuffle and position == len(self.queue)-1:
@@ -778,13 +885,6 @@ class Viewer(QWidget):
         self.detail.setText(explanation(clip))
         self.reveal(len(clip.events))
         self.hint.setText('点击定位' if clip.events else '本段没有标记')
-        info = clip.info
-        view = '右半幅' if info['right'] else '完整画面'
-        clock = '同步时间' if info['sync'] else '估算时间' if info.get('estimated') else '视频时间'
-        origin = '片库姿态缓存' if info.get('cached') else '本机姿态推理'
-        model = '原规则 + 落地复核' if clip.params else '仅运行规则'
-        self.footer.setText(f"{view}    {info['width']} × {info['height']}    {clock}    {origin}    {model}"
-                            '      空格播放或暂停     左右键逐帧查看     本机与板端结果可能不同')
         self.show_frame(index)
 
     def reveal(self, count):
@@ -809,6 +909,9 @@ class Viewer(QWidget):
         self.timeline.pos = f.t
         self.timeline.update()
         active = bisect_right(self.mark_times, f.t)-1
+        if not self.network.isHidden():
+            self.network.display(self.stage.clip, index, self.demo_active, active+1)
+            self.strip.display(f.t, self.demo_active)
         if self.demo_active:
             self.demo_status(f, active+1)
         if active >= 0 and f.t-self.mark_times[active] > 1500:
@@ -830,8 +933,18 @@ class Viewer(QWidget):
                                              f.state == 'FALL_CANDIDATE' else '#f1f6fb'))
         track = f'轨迹 {f.metrics.track_id}' if f.metrics else (
             f'轨迹 {f.landing_track} 已中断' if f.landing_track is not None else '暂无轨迹')
-        self.tracks.setText(f'第 {f.index+1} 帧  ·  追踪 {len(f.poses)} 人  ·  {track}    当前 / 参考')
-        self.readings.display(f, bool(self.stage.clip.params))
+        suffix = '    当前 / 参考' if f.poses else ''
+        self.tracks.setText(f'第 {f.index+1} 帧  ·  追踪 {len(f.poses)} 人  ·  {track}{suffix}')
+        # Keep the evidence inspectable when the recording ends after an occlusion.
+        # The timestamp distinguishes that event from the untracked current frame.
+        evidence = clip.frames[clip.events[active][0]] if active >= 0 else None
+        if (not f.poses and f.motion_count is None and evidence
+                and evidence.landing == 'OCCLUDED' and evidence.motion_count is not None):
+            self.state.setText('骨架中断  ·  复核记录')
+            self.tracks.setText(f'第 {f.index+1} 帧无骨架    下列为 {evidence.t/1000:.3f} 秒的记录')
+            self.readings.display(evidence, bool(clip.params))
+        else:
+            self.readings.display(f, bool(clip.params))
 
     def jump(self, item):
         self.pause()
@@ -899,7 +1012,7 @@ class Viewer(QWidget):
                     '片段从空历史开始，结果可能不同。文件包含视频和本地模型，请勿上传或设为启动脚本。')
             else:
                 clip.report(path)
-                self.footer.setText('已导出检测记录    '+self.footer.fontMetrics().elidedText(
+                self.notify('已导出检测记录    '+self.footer.fontMetrics().elidedText(
                     path.name, Qt.ElideMiddle, 480))
         except Exception as exc:
             QMessageBox.warning(self, '导出失败', str(exc))
@@ -923,7 +1036,8 @@ def main():
     parser.add_argument('--device', choices=('cpu', 'mps'))
     args = parser.parse_args()
     app = QApplication([sys.argv[0]])
-    app.setApplicationName('TapCall')
+    app.setApplicationName('TapCall 摔倒检测')
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name('vision.svg'))))
     app.setStyle('Fusion')
     app.setStyleSheet(STYLE)
     viewer = Viewer(args.home.resolve(), args.device)
