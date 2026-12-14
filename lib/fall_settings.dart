@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'fall_alert.dart';
 import 'fall_detection.dart';
 import 'fall_monitor.dart';
+import 'camera_settings.dart';
 import 'words.dart';
 
 class FallSettings extends StatefulWidget {
@@ -239,6 +240,7 @@ class _FallSettingsState extends State<FallSettings> {
               value: m.standEnabled,
               onChanged: saving ? null : (v) => change('stand', v),
             ),
+            CameraSettings(link: m.camera),
             SwitchListTile(
               title: Text(w.pick('Shadow mode', '靜默測試', '静默测试')),
               subtitle: Text(
@@ -337,16 +339,20 @@ class _FallSettingsState extends State<FallSettings> {
                           : w.pick('Live telemetry', '即時數據', '实时数据'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    if (r != null)
+                    if (r?.cameraId != null)
+                      Text(w.pick('USB camera event', 'USB 相機事件', 'USB 相机事件'))
+                    else if (r != null)
                       Text(
                         r.mode == FallMode.carried
                             ? '${modeLabel(w, FallMode.carried)} · ${m.detector == FallDetector.neural ? w.pick("Neural Network (v2)", "神經網路 (v2)", "神经网络 (v2)") : w.pick("Threshold Only (No NN)", "純閾值（無神經網路）", "纯阈值（无神经网络）")}'
                             : modeLabel(w, r.mode),
                       ),
-                    Text(
-                      '${w.pick("Fall score", "跌倒分數", "摔倒分数")} · ${((r?.score ?? 0) * 100).round()}%',
-                    ),
-                    LinearProgressIndicator(value: r?.score ?? 0),
+                    if (r?.cameraId == null) ...[
+                      Text(
+                        '${w.pick("Fall score", "跌倒分數", "摔倒分数")} · ${((r?.score ?? 0) * 100).round()}%',
+                      ),
+                      LinearProgressIndicator(value: r?.score ?? 0),
+                    ],
                     if (r != null && r.features.isNotEmpty)
                       Text(
                         '${r.mode == FallMode.carried ? w.pick('Unloading / peak / energy / jerk / tilt / stillness / pre-energy / vertical change', '卸載／峰值／能量／加加速度／傾角／靜止度／前段能量／垂直變化', '卸载／峰值／能量／加加速度／倾角／静止度／前段能量／垂直变化') : w.pick('Drop / shape / dwell / quiet / quality', '下降／形狀／停留／靜止／品質', '下降／形状／停留／静止／质量')}\n${r.features.map((v) => v.toStringAsFixed(2)).join(' · ')}',
@@ -359,7 +365,7 @@ class _FallSettingsState extends State<FallSettings> {
                           '输入不可用，请检查硬件及权限。',
                         ),
                       )
-                    else if (!m.enabled)
+                    else if (!m.enabled && !m.camera.active)
                       Text(w.pick('Live monitoring off', '即時偵測已關閉', '实时检测已关闭'))
                     else if (r == null)
                       Text(w.pick('Collecting samples…', '正在收集樣本…', '正在收集样本…')),
@@ -416,7 +422,7 @@ class _FallSettingsState extends State<FallSettings> {
                       : w.pick("SOS triggered", "已啟動緊急呼叫", "已启动紧急呼叫")}',
                 ),
                 subtitle: Text(
-                  '${modeLabel(w, e.mode)} · ${(e.score * 100).round()}%\n${e.at.toLocal().toString().split(".").first}',
+                  '${e.score < 0 ? w.pick('USB camera', 'USB 相機', 'USB 相机') : '${modeLabel(w, e.mode)} · ${(e.score * 100).round()}%'}\n${e.at.toLocal().toString().split(".").first}',
                 ),
               ),
           ],

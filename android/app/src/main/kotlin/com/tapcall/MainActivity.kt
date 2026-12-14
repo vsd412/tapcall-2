@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private val sosLocation = lazy { SosLocation(applicationContext) }
     private var locationReply: MethodChannel.Result? = null
     private val tools by lazy { DeviceTools(this) }
+    private val usbCamera = lazy { CameraController(applicationContext) }
     private data class Shortcut(val uri: Uri, val client: String, val mime: String, val displayName: String?)
 
     private val videoPermissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
@@ -168,6 +169,19 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         io.flutter.plugin.common.EventChannel(engine.dartExecutor.binaryMessenger, "tapcall/fall").setStreamHandler(fallSensors)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
+            if (call.method.startsWith("cameraLink")) {
+                val link = usbCamera.value
+                when (call.method) {
+                    "cameraLinkStart" -> link.start(call.arguments as Map<*, *>)
+                    "cameraLinkStop" -> link.stop()
+                    "cameraLinkDecision" -> link.decide(call.argument<String>("id").orEmpty(),
+                        call.argument<String>("number").orEmpty(), call.argument<Boolean>("send") == true)
+                    "cameraLinkStatus" -> Unit
+                    else -> { reply.notImplemented(); return@setMethodCallHandler }
+                }
+                reply.success(link.status())
+                return@setMethodCallHandler
+            }
             when (call.method) {
                 "phoneCall" -> {
                     val number = call.argument<String>("number").orEmpty()
@@ -531,6 +545,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        if (usbCamera.isInitialized()) usbCamera.value.close()
         cancelLaunch()
         if (sosLocation.isInitialized()) sosLocation.value.close()
         locationReply?.success(false)

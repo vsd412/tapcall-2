@@ -202,6 +202,65 @@ class RecordingTests(unittest.TestCase):
                 self.assertNotIn(forbidden, code)
             with self.assertRaises(FileExistsError):
                 recording(root, target)
+            phone = root/'tapcall_phone.py'
+            with self.assertRaises(ValueError):
+                recording(root, phone, phone=True, test_at=15)
+            recording(root, phone, phone=True, seconds=300)
+            phone_code = phone.read_text()
+            self.assertIn('PhoneVideo(TC_SESSION, TC_PRE, TC_SUSPECTS, TC_TRIAL)',phone_code)
+            self.assertIn('28 if TC_TRIAL else 300',phone_code)
+            self.assertIn('self.next_preview = None',phone_code)
+            self.assertNotIn('class PhoneVideo', code)
+            self.assertNotIn('uart.send', phone_code)
+            self.assertNotIn('socket', phone_code)
             for opts in (dict(pre=16), dict(post=0), dict(test_at=10, seconds=20), dict(seconds=301)):
                 with self.assertRaises(ValueError):
                     recording(root, target, **opts)
+
+    def test_phone_signals_before_video_and_isolates_trial(self):
+        class LocalCamera:
+            def __init__(self, pre, post, suspects, test_at):
+                self.video = EventVideo(Sink(),pre,post,suspects)
+                self.test_at = test_at
+                self.test_mode = bool(test_at)
+
+            def update(self, t, confirmed, suspect):
+                self.video.append(t*1000,b'frame',True)
+                test = self.test_at and t >= self.test_at*1000
+                if test:
+                    self.test_at = 0
+                self.video.signal(confirmed,suspect,test)
+                return 'BUFFER'
+
+        src = Path(__file__).with_name('phone_video.py').read_text()
+        output = []
+        ns = dict(CameraVideo=LocalCamera,print=output.append)
+        exec(compile(src,'phone_video.py','exec'),ns)
+        camera = ns['PhoneVideo']
+        session = 'a'*32
+        prefix = 'TC1 '+session+' '
+        with self.assertRaises(ValueError):
+            camera('invalid',10,False,False)
+        for suspects, trial in ((False,False),(True,False),(True,True)):
+            output.clear()
+            live = camera(session,10,suspects,trial)
+            live.update(0,False,True)
+            live.update(30,True,True)
+            live.update(60,True,True)
+            expected = [prefix+'READY']
+            if not trial:
+                if suspects:
+                    expected.append(prefix+'EVENT 1 suspect')
+                expected.append(prefix+'EVENT 1 fall')
+            else:
+                self.assertIsNone(live.video.kind)
+                live.update(15000,False,False)
+                expected.append(prefix+'EVENT 1 test')
+            self.assertEqual(output,expected)
+            kind = 'test' if trial else 'fall'
+            self.assertEqual(live.video.kind,kind)
+            live.video.writer.published = ('00001-'+kind+'.mp4',100,12000)
+            live.video.saved += 1
+            live.publish()
+            live.publish()
+            self.assertEqual(output,expected+[prefix+'CLIP 1 00001-'+kind+'.mp4 100 12000'])

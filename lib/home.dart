@@ -793,6 +793,10 @@ class _HomeState extends State<Home>
         hardware('stopFallVoice', null);
       }
       nav.removeRoute(route);
+      final cameraId = reading.cameraId;
+      if (cameraId != null) {
+        unawaited(monitor.camera.decide(cameraId, trigger && !demo));
+      }
       final saved = FallHistory(monitor.prefs).add(
         FallEvent(
           at,
@@ -1148,7 +1152,8 @@ class _HomeState extends State<Home>
         pollFall();
         fallPoll ??= Timer.periodic(const Duration(seconds: 1), (_) {
           final monitor = falls;
-          if (monitor != null && (monitor.enabled || monitor.pending)) {
+          if (monitor != null &&
+              (monitor.enabled || monitor.pending || monitor.camera.active)) {
             pollFall();
           }
         });

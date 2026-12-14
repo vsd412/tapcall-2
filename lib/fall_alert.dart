@@ -94,7 +94,19 @@ class _FallAlertState extends State<FallAlert>
                   children: [
                     Chip(
                       label: Text(
-                        '${modeLabel(w, widget.reading.mode)} · ${(widget.reading.score * 100).round()}%',
+                        widget.reading.cameraId != null
+                            ? widget.reading.suspected
+                                  ? w.pick(
+                                      'Camera · Possible fall',
+                                      '相機 · 疑似跌倒',
+                                      '相机 · 疑似摔倒',
+                                    )
+                                  : w.pick(
+                                      'Camera · Fall detected',
+                                      '相機 · 偵測到跌倒',
+                                      '相机 · 检测到摔倒',
+                                    )
+                            : '${modeLabel(w, widget.reading.mode)} · ${(widget.reading.score * 100).round()}%',
                       ),
                     ),
                     const SizedBox(height: 16),

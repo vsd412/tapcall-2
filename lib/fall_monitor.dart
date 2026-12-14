@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fall_detection.dart';
+import 'camera_link.dart';
 
 class FallEvent {
   const FallEvent(this.at, this.mode, this.score, this.outcome, this.demo);
@@ -67,6 +68,21 @@ class FallMonitor extends ChangeNotifier {
   FallMonitor(this.prefs, this.alert);
   final SharedPreferences prefs;
   final void Function(FallReading, bool) alert;
+  late final camera = CameraLink(prefs, (id, suspect) {
+    if (_closed || pending || shadowMode) return false;
+    // USB reports an event class, without a calibrated confidence score.
+    _accept(
+      FallReading(
+        FallMode.standVision,
+        -1,
+        const [],
+        cameraId: id,
+        suspected: suspect,
+      ),
+      false,
+    );
+    return pending;
+  });
   final classifier = FallNeuralClassifier();
   bool get carriedEnabled => prefs.carriedEnabled;
   bool get standEnabled => prefs.standEnabled;
@@ -312,7 +328,7 @@ class FallMonitor extends ChangeNotifier {
       _lastPaint = _clock.elapsedMilliseconds;
       notifyListeners();
     }
-    if (result.score < sensitivity.threshold ||
+    if ((result.cameraId == null && result.score < sensitivity.threshold) ||
         (!demo &&
             _last != null &&
             _clock.elapsed - _last! < const Duration(seconds: 60))) {
@@ -349,6 +365,7 @@ class FallMonitor extends ChangeNotifier {
 
   @override
   void dispose() {
+    camera.dispose();
     standConnected = false;
     _closed = true;
     _generation++;

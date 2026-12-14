@@ -18,6 +18,7 @@ from event_video import EventVideo
 
 class ClipFile:
     folder = '/data/tapcall'
+    width, height, bitrate = 640, 480, 320
 
     def __init__(self):
         self.handle = self.track = self.partial = None
@@ -56,8 +57,8 @@ class ClipFile:
         video = k_mp4_track_info_s()
         video.track_type = K_MP4_STREAM_VIDEO
         video.time_scale = 1000
-        video.video_info.width = 640
-        video.video_info.height = 480
+        video.video_info.width = self.width
+        video.video_info.height = self.height
         video.video_info.codec_id = K_MP4_CODEC_ID_H264
         if kd_mp4_create_track(self.handle, ptr, video):
             raise OSError('Cannot create video track')
@@ -93,6 +94,7 @@ class ClipFile:
         dest = self.base + kind + '.mp4'
         os.rename(self.partial, dest)
         self.partial = None
+        self.published = (dest.split('/')[-1], length, self.duration//1000)
         print('Saved', dest, 'bytes frames ms', length, self.count, self.duration//1000)
 
     def abort(self):
@@ -132,17 +134,19 @@ class CameraVideo:
         Display.init(Display.ST7701, width=640, height=480, osd_num=1, to_ide=False)
         pl.display_size = [Display.width(), Display.height()]
         try:
-            self.video.writer.check_space()
-            sensor.set_framesize(width=640, height=480, chn=CAM_CHN_ID_1, alignment=12)
+            writer = self.video.writer
+            writer.check_space()
+            width, height = writer.width, writer.height
+            sensor.set_framesize(width=width, height=height, chn=CAM_CHN_ID_1, alignment=12)
             sensor.set_pixformat(Sensor.YUV420SP, chn=CAM_CHN_ID_1)
             # In v1.8 the encoder rate alone does not decimate the input.
             sensor._set_chn_fps(chn=CAM_CHN_ID_1, fps=15)
             enc = self.encoder
-            enc.SetOutBufs(0, 8, 640, 480)
+            enc.SetOutBufs(0, 8, width, height)
             src = sensor.bind_info(chn=CAM_CHN_ID_1)['src']
             self.link = MediaManager.link(src, (VIDEO_ENCODE_MOD_ID, VENC_DEV_ID, 0))
-            attr = ChnAttrStr(enc.PAYLOAD_TYPE_H264, enc.H264_PROFILE_MAIN, 640, 480,
-                              bit_rate=320, gopLen=15, src_frame_rate=15, dst_frame_rate=15)
+            attr = ChnAttrStr(enc.PAYLOAD_TYPE_H264, enc.H264_PROFILE_MAIN, width, height,
+                              bit_rate=writer.bitrate, gopLen=15, src_frame_rate=15, dst_frame_rate=15)
             enc.Create(0, attr)
             self.created = True
             enc.Start(0)

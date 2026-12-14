@@ -55,7 +55,15 @@ double _sigmoid(double value) {
 }
 
 class FallReading {
-  const FallReading(this.mode, this.score, this.features);
+  const FallReading(
+    this.mode,
+    this.score,
+    this.features, {
+    this.cameraId,
+    this.suspected = false,
+  });
+  final String? cameraId;
+  final bool suspected;
   final FallMode mode;
   final double score;
   final List<double> features;
