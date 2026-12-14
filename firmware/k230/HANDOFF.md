@@ -1,7 +1,6 @@
 # TapCall 视觉检测交接
 
-本版基线已并入 `main`，对应桌面预览版 `review-mac-v1.0.0-beta.1`。
-当前实验分支为 `experimental/k230-fall-confirmation`，从 `6b637c1` 分出。
+从 `main` 接手，对应桌面预览版 `review-mac-v1.0.0-beta.2`，应用构建号 7。
 先看[落地复核实验与复现步骤](LANDING.md)。本机安装的落地复核版已接入实验算法，
 正式告警和早期发布的预览版仍走原规则。
 本阶段用于离线演示和验证。桌面回放工具不会向手机或底座发警报。
@@ -30,12 +29,18 @@
    更换模型、解码器或取景后结果可能变化。视频和姿态缓存不随代码分发。
    安装版使用打包时的代码副本。修改仓库后要重新构建并重启应用。
    更改检测逻辑后请先运行 `prepare_library.py` 更新片库评测索引。
-4. 需要验证板载模型时，点击事件定位，再导出板端复测片段。
+4. 结束轮播后，点“检测脚本”另存示例或导入可信的单个 Python 文件。
+   [脚本接口](VIDEO_REVIEW.md#compare-a-python-script)支持原规则类和逐帧函数。
+   视频下方显示脚本结果，右侧保留内置结果。改动文件后重新导入。
+   CSV 保留两套结果。脚本只在本次会话中使用，不会写入设备。
+   用示例对比 03 号，原规则没有确认，内置复核在 6.391 秒确认。
+   用 05 号验证“定位首次检出”，原规则在 4.079 秒确认。
+5. 需要验证板载模型时，点击事件定位，再导出板端复测片段。
    在 IDE 中打开生成的脚本，确认 `TEST_ONLY = True` 和 `UART OFF`。
    不写启动文件。应用导出的复测脚本包含落地复核。命令行使用 `build_rgb_replay.py --landing`。
    本轮设备复测的 122 帧均通过校验。第 18、03 段分别在 1.668、6.459 秒
    通过落地复核，日常 33 没有提示。等待脚本退出后再断开 USB。
-5. 继续优化前先读[评测口径和后续方向](VIDEO_REVIEW.md#measured-behavior)。
+6. 继续优化前先读[评测口径和后续方向](VIDEO_REVIEW.md#measured-behavior)。
    公开样本已经用于调试。应另留未参与调参的录像，记录俯卧撑等误报场景，
    并分开统计规则确认和疑似事件。
 
@@ -55,14 +60,16 @@ KPU 加载卡上的 `/sdcard/kmodel/yolov8n-pose.kmodel`，输出 17 个关键�
 两端使用 `fall_logic.py` 提供的时序规则做最终确认。另行训练的时序 MLP 和
 画面运动分析只用于复核。常规 `k230_fall_stand_ide.py` 可能经 UART 发出真实事件。
 
-同一工作区的 `../k230-eval/k230_motion_test.py` 可供临时测试。下列命令可在仓库根目录
+同一工作区的 `../k230-eval/k230_landing_test.py` 可供临时测试。下列命令可在仓库根目录
 重新生成与当前源码一致的测试文件。用 IDE 临时运行它，验证屏幕显示 `UART OFF`。
-测试脚本约五分钟自动退出。无需修改启动脚本，桌面更新也不会自动更新板端。
+测试脚本约五分钟自动退出。红色 RULE、BODY、OCCLUDED 分别代表原规则、持续低位、
+跟踪中断后确认。黄色 REVIEW 表示疑似。已在实机用缩短至 12 秒的版本验证 337 帧
+空场景采集和正常退出。无需修改启动脚本，桌面更新也不会自动更新板端。
 
 ```sh
 work="$HOME/Library/Application Support/TapCall Review"
 mkdir -p ../k230-eval
-"$work/env/bin/python" -B firmware/k230/build_standalone.py --test-dir ../k230-eval --shadow-weights "$work/temporal/shadow.json" --motion
+"$work/env/bin/python" -B firmware/k230/build_standalone.py --test-dir ../k230-eval --shadow-weights "$work/temporal/shadow.json" --landing
 ```
 
 ## 开发约定
@@ -82,6 +89,6 @@ mkdir -p ../k230-eval
 ## 新对话可用的开场白
 
 > 继续开发 TapCall 的视觉摔倒检测。先读 firmware/k230/HANDOFF.md 和
-> firmware/k230/LANDING.md。继续 experimental/k230-fall-confirmation，复现 71/97
+> firmware/k230/LANDING.md。从 main 开新实验分支，复现 71/97
 > 和 1/123 的桌面对照，再用新场景比较关闭 UART 的板端回放。保留原有开发规范，
 > 不写板端启动脚本。用简体中文沟通。

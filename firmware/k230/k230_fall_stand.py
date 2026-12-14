@@ -83,7 +83,9 @@ def draw(osd, persons, frame, fps, last, disp_size):
                              (frame["status"],fps,angle,speed,last),color=(255,255,255,255))
 
 
-def main(shadow=None, motion=None):
+def main(shadow=None, motion=None, landing=None):
+    if landing is not None and motion is None:
+        raise ValueError("Landing review requires motion review")
     if motion is not None and shadow is None:
         raise ValueError("Motion review requires the shadow model")
     if shadow is not None and not TEST_ONLY:
@@ -119,6 +121,8 @@ def main(shadow=None, motion=None):
             exitpoint(os.EXITPOINT_ENABLE)
         start = prev = time.ticks_ms()
         elapsed = 0
+        confirmed_at = -3000
+        confirmation = ""
         last = "TEST" if TEST_ONLY else "--"
         while True:
             if exitpoint:
@@ -141,6 +145,7 @@ def main(shadow=None, motion=None):
             frame = detector.update(persons, elapsed/1000)
             event = frame["triggered_event"]
             if event:
+                confirmed_at, confirmation = elapsed, "RULE"
                 last = event["uart_line"].strip()
                 if TEST_ONLY:
                     last = "TEST " + str(event["score"])
@@ -158,18 +163,28 @@ def main(shadow=None, motion=None):
                 if last_hit == elapsed:
                     print("SHADOW", elapsed, peak)
                 if motion is not None:
+                    grid = sample_grid(img)
                     source = motion.update(elapsed, detector.tracks, frame["tracks"],
-                                           sample_grid(img), last_hit == elapsed)
+                                           grid, last_hit == elapsed)
                     if source:
                         print("REVIEW", elapsed, source)
                     notice = elapsed-motion.last_hit < 3000
                     label = motion.source + " REVIEW" if notice else "TEST"
+                    if landing is not None:
+                        hit = landing.update(elapsed, detector.tracks, frame["tracks"], grid, source)
+                        if hit:
+                            confirmed_at, confirmation = elapsed, hit[0]
+                            print("LANDING", elapsed, hit[0], hit[1], hit[2])
+                        if elapsed-confirmed_at < 3000:
+                            label = confirmation + " FALL"
                     text = "%s  NN %.2f  UART OFF" % (label,peak)
                 else:
                     notice = elapsed-last_hit < 3000
                     label = "REVIEW" if notice else "TEST"
                     text = "NN %s  %.2f  UART OFF" % (label,peak)
                 color = (255,255,215,0) if notice else (255,255,255,255)
+                if landing is not None and elapsed-confirmed_at < 3000:
+                    color = (255,255,80,80)
                 pl.osd_img.draw_rectangle(0,29,disp_size[0],29,color=(210,16,24,32),fill=True)
                 pl.osd_img.draw_string_advanced(5,31,17,text,color=color)
             pl.show_image()

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFrame,
                                QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
+from script_review import Script
 from video_review import DEFAULT_HOME, Engine, analyze
 from video_library import demo_matches, demo_playlist, discover, results, shuffled_round
 from review_widgets import (CORAL, GOLD, HELP, LANDINGS, MINT, ROUTES, Gallery, Menu,
@@ -107,6 +108,7 @@ class Worker(QThread):
     def __init__(self, home, device):
         super().__init__()
         self.home, self.device, self.engine = home, device, None
+        self.script = None
         self.clip = self.error = None
 
     def run(self):
@@ -116,7 +118,8 @@ class Worker(QThread):
                 self.engine = Engine(self.home, self.device)
             self.clip = analyze(self.engine, self.path, 'auto',
                                 self.progress.emit, self.isInterruptionRequested,
-                                self.entry if self.entry and not self.entry.local else None)
+                                self.entry if self.entry and not self.entry.local else None,
+                                script=self.script)
         except InterruptedError:
             pass
         except Exception as exc:
@@ -260,7 +263,9 @@ class Viewer(QWidget):
         self.examples = button(f'演示片库   {len(self.library)}', self.browse)
         self.examples.setVisible(bool(self.library))
         self.choose = button('选择视频', self.pick, not self.library)
-        for item in (self.demo, self.playlist, self.examples, self.choose):
+        self.scripts = button('检测脚本', self.script_dialog)
+        self.scripts.setToolTip('导入本机 Python 脚本，与内置检测对比。请先结束轮播。')
+        for item in (self.scripts, self.demo, self.playlist, self.examples, self.choose):
             header.addWidget(item)
         body = QHBoxLayout()
         body.setSpacing(16)
@@ -285,6 +290,19 @@ class Viewer(QWidget):
         self.stage = Stage()
         self.stage.clicked.connect(self.stage_click)
         left.addWidget(self.stage, 1)
+        self.compare = QWidget()
+        row = QHBoxLayout(self.compare)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.script_name = label('')
+        self.script_result = label('', 'section')
+        self.script_jump = button('定位首次检出', self.inspect_script)
+        self.script_jump.setObjectName('link')
+        row.addWidget(self.script_name)
+        row.addStretch()
+        row.addWidget(self.script_result)
+        row.addWidget(self.script_jump)
+        left.addWidget(self.compare)
+        self.compare.hide()
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.hide()
@@ -406,6 +424,90 @@ class Viewer(QWidget):
         self.pause()
         QMessageBox.information(self, '判定说明', HELP)
 
+    def script_dialog(self):
+        if self.stage.busy or self.demo_active or self.prefetching:
+            return
+        self.pause()
+        current = self.worker.script
+        box = QMessageBox(self)
+        box.setWindowTitle('检测脚本')
+        box.setTextFormat(Qt.PlainText)
+        box.setText('当前对比脚本  ' + current.name if current else '与内置检测逐帧对比')
+        box.setInformativeText(
+            '仅导入可信的单文件 Python 脚本。脚本在本机隔离运行，每段视频重新开始。'
+            '退出应用后清除选择。\n\n可使用示例中的 PoseFallDetector 类，或定义 '
+            'detect(t_ms, people, grid) 返回 True 或 False。\n\n'
+            '片库统计、右侧指标和板端导出始终使用内置算法。')
+        choose = box.addButton('导入脚本', QMessageBox.AcceptRole)
+        sample = box.addButton('另存示例', QMessageBox.ActionRole)
+        remove = box.addButton('移除脚本', QMessageBox.DestructiveRole) if current else None
+        box.addButton('取消', QMessageBox.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        try:
+            if clicked == sample:
+                target, _ = QFileDialog.getSaveFileName(self, '保存原规则示例',
+                    str(Path.home()/'Downloads/fall_example.py'), 'Python (*.py)')
+                if target:
+                    Path(target).write_bytes(Path(__file__).with_name('fall_logic.py').read_bytes())
+                return
+            if clicked == choose:
+                path, _ = QFileDialog.getOpenFileName(self, '选择可信的检测脚本',
+                                                       str(Path.home()/'Downloads'), 'Python (*.py)')
+                if path:
+                    self.set_script(Script.read(Path(path)))
+            elif remove is not None and clicked == remove:
+                self.set_script(None)
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, '无法读取或保存脚本', str(exc))
+
+    def set_script(self, script):
+        self.worker.script = self.buffer.script = script
+        self.compare.setVisible(bool(script))
+        self.scripts.setText('脚本对比中' if script else '检测脚本')
+        self.script_jump.hide()
+        if script:
+            name = self.script_name.fontMetrics().elidedText(script.name, Qt.ElideMiddle, 175)
+            self.script_name.setText('对比  ·  ' + name)
+            self.script_name.setToolTip(script.name + '\nSHA-256  ' + script.digest)
+            self.script_result.setText('选择视频开始对比')
+            if self.stage.clip:
+                self.load(self.stage.clip.path, self.entry, use_cache=self.stage.clip.info['cached'])
+        elif self.stage.clip:
+            self.summary_title.setText('整段结果')
+            self.stage.clip.script = None
+            self.stage.clip.script_hits = []
+            self.stage.clip.script_error = ''
+
+    def inspect_script(self):
+        clip = self.stage.clip
+        if clip.script_error:
+            self.pause()
+            box = QMessageBox(self)
+            box.setWindowTitle('脚本错误')
+            box.setTextFormat(Qt.PlainText)
+            box.setText(clip.script_error)
+            box.exec()
+        elif self.first_hit is not None:
+            self.seek(self.times[self.first_hit])
+
+    def show_comparison(self, index):
+        clip = self.stage.clip
+        if clip.script_error:
+            self.script_result.setText('脚本未完成')
+            self.script_result.setStyleSheet('color:'+GOLD)
+            self.script_jump.setText('查看错误')
+            self.script_jump.show()
+            return
+        seen = self.first_hit is not None and (not self.demo_active or index >= self.first_hit)
+        status = '尚未检出' if self.demo_active and index+1 < len(clip.frames) else '未检出'
+        if seen:
+            status = '检出摔倒  ' + stamp(self.times[self.first_hit])
+        self.script_result.setText(status)
+        self.script_result.setStyleSheet('color:'+(CORAL if seen else MINT))
+        self.script_jump.setText('定位首次检出')
+        self.script_jump.setVisible(seen)
+
     def toggle_demo(self):
         if self.demo_active:
             self.stop_demo()
@@ -433,6 +535,7 @@ class Viewer(QWidget):
         editor.deleteLater()
 
     def begin_demo(self, playlist, custom=False, shuffle=False):
+        self.scripts.setEnabled(False)
         self.custom, self.shuffle = custom, shuffle
         self.next_round = None
         self.queue = shuffled_round(playlist) if shuffle else list(playlist)
@@ -447,6 +550,7 @@ class Viewer(QWidget):
             return
         self.pause()
         self.demo_active = False
+        self.scripts.setEnabled(not self.prefetching and not self.stage.busy)
         self.demo.setVisible(bool(self.library))
         self.demo.setText('开始演示')
         self.demo.setToolTip('循环播放精选摔倒与日常片段，按 Esc 结束')
@@ -468,6 +572,7 @@ class Viewer(QWidget):
         self.prefetching = False
         self.playlist.setEnabled(not self.stage.busy)
         if not self.demo_active:
+            self.scripts.setEnabled(not self.stage.busy)
             self.release_buffer()
             self.demo.setEnabled(not self.stage.busy)
         if self.closing:
@@ -554,6 +659,10 @@ class Viewer(QWidget):
         if self.stage.clip:
             self.stage.clip.close()
         self.stage.clip = None
+        self.scripts.setEnabled(False)
+        self.script_jump.hide()
+        self.script_result.setStyleSheet('')
+        self.script_result.setText('正在对比')
         self.times = []
         self.set_ready(False)
         self.items.clear()
@@ -595,6 +704,7 @@ class Viewer(QWidget):
             self.close()
             return
         self.progress.hide()
+        self.scripts.setEnabled(not self.demo_active and not self.prefetching)
         self.demo.setEnabled(not self.prefetching)
         self.playlist.setEnabled(not self.prefetching)
         self.examples.setEnabled(True)
@@ -603,6 +713,7 @@ class Viewer(QWidget):
         clip = self.stage.clip
         if not clip:
             self.stop_demo()
+            self.script_result.setText('等待视频')
             self.verdict.setText('无法分析' if self.worker.error else '已取消')
             self.coverage.setText('请重新选择视频')
             self.detail.setText('支持 MP4、MOV 和 M4V')
@@ -617,17 +728,20 @@ class Viewer(QWidget):
         clip = self.stage.clip
         if self.demo_active and not self.custom and not demo_matches(self.entry, clip):
             self.demo_active = False
+            self.scripts.setEnabled(True)
             self.demo.setText('开始演示')
             self.present(index)
             self.footer.setText('检测结果与片库索引不一致，已结束轮播。请重新分析片库。')
             return
         self.set_ready(True)
         self.items.clear()
-        self.summary_title.setText('当前判断' if self.demo_active else '整段结果')
+        self.summary_title.setText(('内置判断' if self.demo_active else '内置结果') if clip.script
+                                   else ('当前判断' if self.demo_active else '整段结果'))
         if self.entry:
             self.filename.setText(self.filename.fontMetrics().elidedText(self.entry.title, Qt.ElideMiddle, 315))
             self.filename.setToolTip(str(self.entry.path))
         self.times = [f.t for f in clip.frames]
+        self.first_hit = next((i for i, hit in enumerate(clip.script_hits) if hit), None)
         self.timeline.end = self.times[-1]
         self.mark_times = [self.times[i] for i, _ in clip.events]
         self.timeline.marks = []
@@ -687,6 +801,8 @@ class Viewer(QWidget):
 
     def show_frame(self, index):
         self.stage.index = index
+        if self.stage.clip.script:
+            self.show_comparison(index)
         self.stage.update()
         f = self.stage.clip.frames[index]
         self.clock.setText(stamp(f.t)+' / '+stamp(self.times[-1]))

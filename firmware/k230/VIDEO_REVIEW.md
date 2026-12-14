@@ -5,6 +5,36 @@ Open **TapCall 摔倒检测** and drop one MP4 onto the window. You can also cli
 an account or an API. It never sends alerts. Use existing recordings for demos.
 Never ask anyone to fall for a test.
 
+## Compare a Python script
+
+End any rotation. Choose **检测脚本 → 另存示例** for a working copy of the original
+pose rules. Edit the copy and choose **检测脚本 → 导入脚本**. The current clip
+is reanalyzed. A separate line below the video shows the first positive time.
+**定位首次检出** jumps there. In a rotation this stays hidden until playback
+reaches the event. The right panel, timeline, gallery and camera export stay
+on the built-in detector. CSV adds the script source digest (`script_sha256`)
+and a flag per sample (`script_detected`). Blank flags mean no valid comparison.
+
+Use a trusted single UTF-8 Python file up to 256 KiB. Two interfaces are supported.
+
+- A function `detect(t_ms, people, grid)` returns a Python boolean for each sample.
+  Time is in milliseconds. Each person has 17 COCO joints with x, y and
+  confidence in the 640 by 480 coordinate system. The list can be empty.
+  The green grid is 768 bytes in row-major order, 32 columns by 24 rows.
+- A class `PoseFallDetector` with a zero-argument constructor and
+  `update(people, timestamp_s)` returning a dictionary with `triggered_event`,
+  as in [the example](fall_logic.py). Time for this interface is in seconds.
+  If both interfaces exist, the function takes precedence.
+
+Each clip starts a new local process with a system sandbox. It receives a
+snapshot of the script and sampled inputs. File and network access are blocked.
+Use simple Python with preloaded helpers such as `math`, `collections` or
+`statistics`. Hardware drivers, complete camera programs and third-party
+packages are unsupported. Runs time out after eight seconds. If isolation
+fails or the script raises an error, click **查看错误**. Built-in results remain
+available. Reimport after edits. **脚本对比中 → 移除脚本** or quitting clears
+the selection. Imported code never goes into a board export or the playlist.
+
 ## Demo library
 
 Click **开始演示** to loop through eight confirmed falls and eight daily clips
@@ -165,12 +195,13 @@ an incomplete frame count make a run inconclusive. See the
 
 ### Download the desktop preview
 
-The [earlier macOS arm64 preview](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.1)
+The [macOS arm64 preview](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2)
 contains the app, setup instructions, a requirements file and an optional
 `Setup.command`. The preview is unsigned and has no notarization. Keep the
 extracted folder together during setup. On a configured Mac account, launch
 the app directly. Switching chat accounts leaves this local installation intact.
-That release predates landing confirmation. Build this branch for the updated viewer.
+If upgrading from beta.1 with a populated library, rebuild the index with
+`prepare_library.py` as described below.
 
 For a new macOS user, install native Python 3.13 and review the setup script
 before running it. It installs the pinned packages in a dedicated environment,

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from build_rgb_replay import write_replay
+from build_standalone import render as render_camera
 from landing_eval import compare, evaluate, landing_time, score
 from landing_evidence import LandingEvidence
 from landing_report import render
@@ -144,6 +145,27 @@ class ComparisonTests(unittest.TestCase):
             engine.return_value.weights = None
             with self.assertRaises(ValueError):
                 list(compare(Path('.')))
+
+    def test_live_landing_build_excludes_uart_and_requires_test_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            params = root/'params.json'
+            params.write_text(json.dumps(dict(weights=constant_weights(), threshold=THRESHOLD)))
+            with self.assertRaises(ValueError):
+                render_camera(shadow_weights=params, landing=True)
+            with self.assertRaises(ValueError):
+                render_camera(root, landing=True)
+            target, source = render_camera(root, params, landing=True)
+            self.assertEqual(target.name, 'k230_landing_test.py')
+            compile(source, str(target), 'exec')
+            for text in ('TEST_ONLY = True', 'MotionReview(), LandingEvidence())',
+                         'pl.get_frame()', 'Landing test. UART OFF', '>= 300000'):
+                self.assertIn(text, source)
+            for text in ('YbUart', 'uart.send', 'from motion_review import'):
+                self.assertNotIn(text, source)
+            normal, source = render_camera()
+            self.assertEqual(normal.read_text(), source)
+            self.assertNotIn('LandingEvidence()', source)
 
     def test_landing_requires_opt_in_and_cannot_send(self):
         with tempfile.TemporaryDirectory() as tmp:

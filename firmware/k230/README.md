@@ -9,6 +9,12 @@ The [experimental landing comparison](LANDING.md) scores the original rules
 and a second check on the same recordings and builds a local video report.
 The normal camera script below can send real alerts.
 
+For live camera diagnostics, follow the [temporary build instructions](HANDOFF.md)
+to generate `k230_landing_test.py` with local weights and `--landing`.
+Run it in the IDE and check for **UART OFF**. It shows the original rule and
+the optional landing check, then exits after five minutes. Keep it off the
+boot path. Imported desktop comparison scripts stay on the workstation.
+
 ## Run on the camera
 
 Connect the K230 to CanMV IDE K230 on the Mac. Keep the firmware libraries and `/sdcard/kmodel/yolov8n-pose.kmodel` on the card. Open **k230_fall_stand_ide.py**, connect to the board, and click **Run**. Open **Frame Buffer** for the LCD video and skeleton overlay. The HUD shows the highest-priority visible state, frame rate, torso angle, descent speed, and last event. Watch the Serial Terminal for event lines. Tap the top-left corner or press Ctrl-C to stop.

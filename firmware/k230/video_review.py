@@ -270,6 +270,9 @@ class Clip:
         self.first_confirmation = None
         self.pixels = tempfile.SpooledTemporaryFile(max_size=48*1024*1024)
         self.last_review = -10000
+        self.script = None
+        self.script_error = ''
+        self.script_hits = []
 
     def close(self):
         self.pixels.close()
@@ -310,15 +313,18 @@ class Clip:
             writer.writerow(['frame_index', 'time_ms', 'tracks', 'state', 'rule_event',
                              'review', 'model_score', 'right_half', 'sync_csv', 'route',
                              'event_track', *columns, 'landing_path', 'landing_source',
-                             'landing_track', 'landing_elapsed_ms', 'confirmed_event'])
-            for f in self.frames:
+                             'landing_track', 'landing_elapsed_ms', 'confirmed_event',
+                             'script_sha256', 'script_detected'])
+            digest = self.script.digest if self.script else ''
+            for index, f in enumerate(self.frames):
                 values = astuple(f.metrics) if f.metrics else ['']*len(columns)
                 writer.writerow([f.index, f.t, len(f.poses), f.state, int(f.rule), f.review,
                                  round(f.score, 5) if self.params else '',
                                  int(self.info['right']), int(self.info['sync']), f.route, f.event_track,
                                  *(round(v, 5) if isinstance(v, float) else v for v in values),
                                  f.landing, f.landing_source, f.landing_track, f.landing_ms,
-                                 int(f.confirmed)])
+                                 int(f.confirmed), digest,
+                                 int(self.script_hits[index]) if self.script_hits else ''])
 
     def board(self, path, focus):
         from build_rgb_replay import pack_frames, write_replay
@@ -342,21 +348,33 @@ class Clip:
                     raise
 
 
-def analyze(engine, path, mode='auto', progress=lambda n: None, cancel=lambda: False, entry=None):
+def analyze(engine, path, mode='auto', progress=lambda n: None, cancel=lambda: False, entry=None,
+            script=None):
     clip = Clip(path, engine.params)
+    observations = []
     detector = Detector(engine.weights)
     try:
         args = (entry,) if entry else ()
         for i, t, image, people, grid in engine.extract(path, mode, clip.info, cancel, *args):
+            if script:
+                observations.append((t, people, grid))
             clip.append(detector.update(i, t, people, grid), image)
             if len(clip.frames) % 16 == 0:
                 progress(min(99, int((i+1)*100/max(1, clip.info['total']))))
+        if script:
+            clip.script = script
+            try:
+                clip.script_hits = script.run(observations, cancel)
+            except InterruptedError:
+                raise
+            except (ValueError, OSError) as exc:
+                clip.script_error = str(exc)
         return clip
     except ScheduleMismatch:
         clip.close()
         if not entry:
             raise
-        return analyze(engine, path, mode, progress, cancel)
+        return analyze(engine, path, mode, progress, cancel, script=script)
     except BaseException:
         clip.close()
         raise
