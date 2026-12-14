@@ -156,6 +156,10 @@ are outside this replay check.
 
 ## Motion during pose loss
 
+The measurements in this section and the onboard checks below describe revision
+`529c5a8`. The current test script adds LOW and LOSS. See the
+[local viewer report](VIDEO_REVIEW.md#measured-behavior) for the new results.
+
 This experiment reuses the MLP without retraining. A second diagnostic samples
 a 32 by 24 grid from the green channel. When a rapidly descending track vanishes
 near the bottom of the frame, it looks for motion shifting down the image near

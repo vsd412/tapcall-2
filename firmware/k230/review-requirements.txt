@@ -1,0 +1,7 @@
+# Local viewer and video replay. Tested on Python 3.13, macOS arm64.
+PySide6-Essentials==6.10.3
+numpy==2.5.5
+opencv-python==5.1.0.95
+torch==2.8.0
+torchvision==0.23.0
+ultralytics==8.4.236

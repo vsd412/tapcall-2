@@ -33,9 +33,10 @@ class MotionTests(unittest.TestCase):
     def frame(self, t, grid, y=None, ident=1, hit=False, speed=0.9, x=320):
         tracks, rows = [], []
         if y is not None:
-            tracks.append(SimpleNamespace(center=(x, y), id=ident, height=200))
+            tracks.append(SimpleNamespace(center=(x, y), id=ident, height=200,
+                                           history=[(t/1000, y, 0, [(x, y-90), (x, y+90)])]))
             rows.append(dict(track_id=ident, state='UPRIGHT' if y < 280 else 'BENDING_OR_LOW',
-                             drop_vel=speed, drop_dist=0.36))
+                             drop_vel=speed, drop_dist=0.36, aspect_ratio=0.3, torso_deg=0))
         return self.review.update(t, tracks, rows, grid, hit)
 
     def descend(self, **options):
@@ -55,6 +56,35 @@ class MotionTests(unittest.TestCase):
         self.descend()
         for t in range(450, 1200, 150):
             self.assertIsNone(self.frame(t, MID))
+
+    def test_interior_loss_needs_sustained_local_image_change(self):
+        interior = stripe(BLANK, 17, 6, 20)
+        for change in (BLANK, interior):
+            self.review = MotionReview()
+            self.frame(0, BLANK, 210)
+            self.frame(150, BLANK, 240)
+            self.frame(300, BLANK, 330)
+            for t in (450, 600, 750):
+                self.assertIsNone(self.frame(t, change))
+            self.assertEqual(self.frame(900, change), 'LOSS' if change == interior else None)
+            self.assertIsNone(self.frame(980, change))
+
+    def test_low_posture_needs_motion_and_cancels_on_recovery(self):
+        for supported, recovery in ((True, False), (False, False), (True, True)):
+            self.review = MotionReview()
+            self.frame(0, BLANK, 240)
+            grid = stripe(BLANK, 16, 4, 24) if supported else BLANK
+            track = SimpleNamespace(id=1, height=200, center=(320, 330),
+                                    history=[(0, 330, 75, [(260, 290), (380, 370)])])
+            row = dict(track_id=1, state='LYING_SLOW', drop_vel=0.7,
+                       drop_dist=0.4, torso_deg=75, aspect_ratio=1.5)
+            for t in (150, 220, 290):
+                self.assertIsNone(self.review.update(t, [track], [row], grid, False))
+            self.assertIsNone(self.frame(440, grid, 240 if recovery else None))
+            self.assertIsNone(self.frame(590, grid))
+            expected = 'LOW' if supported and not recovery else None
+            self.assertEqual(self.frame(740, grid), expected)
+            self.assertIsNone(self.frame(900, grid))
 
     def test_motion_alone_or_slow_or_switched_track_is_insufficient(self):
         for options in (None, dict(speed=0.1), dict(ident=2)):

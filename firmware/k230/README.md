@@ -1,5 +1,12 @@
 # Call Stand edge AI camera
 
+## Start with a recording
+
+For the demo, [open a local MP4](VIDEO_REVIEW.md) in the desktop viewer.
+Inspect event times, export a CSV or test a short segment on the device with
+UART disabled. The [handoff](HANDOFF.md) lists the current test status.
+The normal camera script below can send real alerts.
+
 ## Run on the camera
 
 Connect the K230 to CanMV IDE K230 on the Mac. Keep the firmware libraries and `/sdcard/kmodel/yolov8n-pose.kmodel` on the card. Open **k230_fall_stand_ide.py**, connect to the board, and click **Run**. Open **Frame Buffer** for the LCD video and skeleton overlay. The HUD shows the highest-priority visible state, frame rate, torso angle, descent speed, and last event. Watch the Serial Terminal for event lines. Tap the top-left corner or press Ctrl-C to stop.
@@ -54,7 +61,7 @@ python3 firmware/k230/build_standalone.py --test-dir /tmp
 Run `/tmp/k230_camera_test.py` in the IDE. Check for the UART-disabled startup message.
 Each TRACE line contains elapsed milliseconds, frame interval in milliseconds, box count,
 usable track count and state. Console output may reduce throughput. Test with recorded
-footage, keeping only the color view in frame. Never stage a physical fall.
+footage using the local viewer or onboard replay. Never stage a physical fall.
 The normal IDE script still sends alerts to a connected receiver.
 
 ## Temporal model in shadow mode
@@ -73,7 +80,9 @@ Follow [Motion during pose loss](URFD.md#motion-during-pose-loss) to generate
 the second line shows `UART OFF`. The first line still shows the rule state.
 The second line shows `POSE REVIEW` for a model decision or `EDGE REVIEW`
 when the skeleton has disappeared after a rapid descent and movement has slowed
-near the bottom of the image. A review stays visible for three seconds.
+near the bottom of the image. The current test script also shows
+`LOW REVIEW` for sustained low body geometry or `LOSS REVIEW` for persistent
+local image changes following an interrupted descent. A review stays visible for three seconds.
 The NN score is for the current frame and can be zero after pose loss.
 
 Keep the camera stationary and include the floor and the full person in the

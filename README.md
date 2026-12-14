@@ -8,6 +8,15 @@
 
 Contacts, photos and SOS history stay on the phone.
 
+## Local video demo
+
+[Open the video review guide](firmware/k230/VIDEO_REVIEW.md) to test a local MP4
+without filming a screen. The viewer shows skeletons and event times, exports a
+frame log and creates short, alert-free replays for the edge AI camera.
+[Measurements and next experiments](firmware/k230/VIDEO_REVIEW.md#measured-behavior)
+separate diagnostic markers from rule events. See the
+[developer handoff](firmware/k230/HANDOFF.md) to resume the experiment.
+
 ## Family messaging demo and remote rollout
 
 Use **Settings → Family & caregiver mode** on both phones. Keep the senior home on one and switch the other to the caregiver dashboard. Create a 10-minute invitation on the senior phone, enter it on the caregiver phone and compare the six digits before approving. Test with fictional messages. Read-aloud uses local speech. Only **I got it** confirms receipt.

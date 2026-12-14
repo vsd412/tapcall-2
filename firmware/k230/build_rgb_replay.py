@@ -96,10 +96,24 @@ def play_rgb(name, records):
             nn.shrink_memory_pool()
 
 
-def encode_frames(video, times, start, stop, stride):
+def pack_frames(frames):
+    """Compress the exact 320x240 BGR samples used for desktop inference."""
+    previous = None
+    for t, image in frames:
+        if image.shape != (240, 320, 3):
+            raise ValueError('Expected a 320x240 BGR frame')
+        rgb = image[:, :, ::-1].transpose(2, 0, 1)
+        digest = hashlib.sha256(rgb.tobytes()).digest()
+        delta = rgb if previous is None else rgb - previous
+        previous = rgb.copy()
+        data = zlib.compress(delta.tobytes())
+        chunks = [base64.b64encode(data[j:j+6000]) for j in range(0, len(data), 6000)]
+        yield t, digest, chunks
+
+
+def preview_frames(video, times, start, stop, stride):
     import cv2
     cap = cv2.VideoCapture(str(video))
-    previous = None
     try:
         for i in range(stop):
             ok, image = cap.read()
@@ -107,15 +121,13 @@ def encode_frames(video, times, start, stop, stride):
                 raise ValueError('Invalid preview at frame %d' % i)
             if i < start or (i-start) % stride:
                 continue
-            rgb = image[:, 320:, ::-1].transpose(2, 0, 1)
-            digest = hashlib.sha256(rgb.tobytes()).digest()
-            delta = rgb if previous is None else rgb - previous
-            previous = rgb.copy()
-            data = zlib.compress(delta.tobytes())
-            chunks = [base64.b64encode(data[j:j+6000]) for j in range(0, len(data), 6000)]
-            yield times[i], digest, chunks
+            yield times[i], image[:, 320:]
     finally:
         cap.release()
+
+
+def encode_frames(video, times, start, stop, stride):
+    return pack_frames(preview_frames(video, times, start, stop, stride))
 
 
 def build_rgb(root, weights, clips, cache, name, start, stop, stride):
@@ -126,22 +138,29 @@ def build_rgb(root, weights, clips, cache, name, start, stop, stride):
         raise ValueError('Invalid frame range')
     if any(t <= s for s, t in zip(times, times[1:])):
         raise ValueError('Invalid frame timestamps')
-    _, source = render(root, weights, motion=True)
+    records = encode_frames(clips/(name+'-cam0.mp4'), times, start, stop, stride)
+    tag = '%s_%d_%d_%d' % (name, start, stop, stride)
+    return write_replay(root/('rgb_'+tag+'.py'), weights, tag, records)
+
+
+def write_replay(target, weights, tag, records, max_bytes=None):
+    if target.name.lower() in ('main.py', 'boot.py'):
+        raise ValueError('Choose a test filename outside the boot path')
+    _, source = render(target.parent, weights, motion=True)
     if source.count('def draw(osd,') != 1 or 'TEST_ONLY = True' not in source:
         raise ValueError('Expected a camera test script')
     # Share preprocessing, pose parsing and decision code. Exclude all UART and live logic.
     source = source.split('def draw(osd,')[0] + inspect.getsource(play_rgb)
     if 'uart.send' in source or 'YbUart' in source:
         raise ValueError('Unexpected UART code')
-    records = encode_frames(clips/(name+'-cam0.mp4'), times, start, stop, stride)
-    tag = '%s_%d_%d_%d' % (name, start, stop, stride)
     source += '\n\nif __name__ == "__main__":\n    play_rgb(%r, [\n' % tag
     entries = []
     for t, digest, chunks in records:
         entries.append('        (%d, %r, [\n%s\n        ]),\n' %
                        (t, digest, '\n'.join('            %r,' % chunk for chunk in chunks)))
     source += ''.join(entries) + '    ])\n'
-    target = root/('rgb_'+tag+'.py')
+    if max_bytes and len(source.encode()) > max_bytes:
+        raise OverflowError('Replay too large for the IDE')
     compile(source, str(target), 'exec')
     target.write_text(source)
     print(target, len(entries), 'frames,', len(source), 'bytes')

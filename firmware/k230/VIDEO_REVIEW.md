@@ -1,0 +1,176 @@
+# Local video review
+
+Open **TapCall 摔倒检测** and drop one MP4 onto the window. You can also click
+**选择视频** or **示例视频**. The viewer runs locally without a camera, a phone,
+an account or an API. It never sends alerts. Use existing recordings for demos.
+Never ask anyone to fall for a test.
+
+## Reading the result
+
+The top card summarizes the entire recording. The middle card follows playback.
+Select an event to pause at its timestamp. The playback bar stays outside the image.
+Click the image or press Space to play or pause. Use Left and Right for adjacent
+analyzed frames, or select a slower playback speed. Hide the skeleton to inspect
+the source. The frame number in the window is one-based.
+
+| Display | Interpretation |
+| --- | --- |
+| 规则确认摔倒 | The rule detector produced an event in this replay. The tool does not forward it. |
+| 疑似摔倒 | At least one diagnostic requested human review. No rule event occurred. |
+| 未触发检测 | No event was found. Check the fraction of frames with usable tracks. A fall may have been missed. |
+| 未追踪到人体 | No usable track was observed. Check cropping, lighting, distance and occlusion. |
+
+The event list groups reviews no more than 1.2 seconds apart. CSV export records
+every analyzed frame, including zero-based source index, timestamp in milliseconds,
+track count, rule state, rule event, diagnostic source, raw model score and input
+options. The score is uncalibrated. A low or zero score can coincide with a motion
+review after pose loss.
+
+- **POSE** uses the temporal pose model with local motion checks.
+- **EDGE** detects motion slowing near the lower edge following a descent.
+- **LOW** requires a rapid descent, repeated low body geometry and nearby movement.
+  It waits another 450 ms to allow recovery. A fall toward the lens can compress
+  the visible body while leaving the torso almost vertical in the image.
+- **LOSS** looks for a steep descent from an upright position followed by loss of
+  the track. It compares the final visible grid with later images 350 to 700 ms
+  after disappearance. A persistent nearby change low in the image must span
+  at least 80 ms. Losing a skeleton alone is insufficient.
+
+### Video input
+
+MP4, MOV and M4V clips up to ten minutes are supported when decodable by the
+local video backend. Try H.264 MP4 if a recording fails to open. Audio is ignored.
+Long clips may require about 2.1 GB of local temporary space. Opening another
+clip or closing the window releases the cache. Exported files persist.
+
+Auto mode uses the right color half only for 640 by 240 previews named like
+`fall-03-cam0.mp4` or `adl-33-cam0.mp4`. Choose **仅右半幅** after renaming a
+split preview, or **完整画面** for a regular recording. Changing the mode reruns
+analysis. The selected view fits inside 320 by 240 with padding and preserved
+aspect ratio. Processing uses clean decoded pixels before any overlay, at about
+15 samples per second or the original rate for slower sources. Sampling uses
+nominal source FPS. Time follows the video clock with an estimated fallback
+when timestamps are unavailable. Matching reference previews with the original
+name and identical bytes can use their local sync CSV. An invalid length, such
+as the ADL-37 mismatch, falls back to the video clock.
+
+### Checking the device
+
+Select an event or seek to a time, then click **导出板端复测片段**. The exported
+Python file embeds up to 40 nearby frames, with at most 30 preceding frames.
+It shortens the window as needed to stay under 4.5 MB. Keep this file local.
+It contains images and model parameters. Open it in the camera IDE and run it
+temporarily. Verify `UART OFF`. Never install a replay as a startup script.
+
+The board verifies each RGB sample and uses the installed pose model. Read the
+first rule, neural and combined review times on its display. Times are on the
+recording clock. A value of -1 means no signal. Different model precision,
+limited history and a shorter window can change the result. USB timeouts or
+an incomplete frame count make a run inconclusive. See the
+[earlier onboard checks](URFD.md#onboard-rgb-replay) for the previous algorithm.
+
+## Set up another workstation
+
+Use Python 3.13 and a separate environment. The pinned packages were tested on
+an arm64 Mac. Start from the repository root. Keep the virtual environment,
+media, caches and weights outside the checkout. Only load trusted model files.
+
+```sh
+work="$HOME/Library/Application Support/TapCall Review"
+mkdir -p "$work/clips" "$work/temporal"
+python3.13 -m venv "$work/env"
+py="$work/env/bin/python"
+"$py" -m pip install -r firmware/k230/review-requirements.txt
+"$py" -m pip check
+```
+
+Place the trusted pose checkpoint at `$work/yolov8n-pose.pt`. The tested
+[pose checkpoint digest and preprocessing](URFD.md#reproduce) are recorded
+separately. The viewer requires no model downloads at runtime. With the pose
+checkpoint alone it shows rules only and disables board export. For all review
+modes, supply the matching `$work/temporal/shadow.json` or reproduce it locally
+using the [dataset instructions](URFD.md#temporal-shadow-experiment) and the
+following commands. The older `run2/shadow.json` layout is also recognized.
+
+```sh
+"$py" firmware/k230/urfd_extract.py "$work/clips" "$work/cache" "$work/yolov8n-pose.pt" --device mps
+"$py" firmware/k230/train_temporal.py "$work/cache" "$work/clips/urfall-cam0-falls.csv" "$work/temporal"
+"$py" firmware/k230/review_app.py --home "$work"
+```
+
+Use `--device cpu` for extraction or playback when GPU acceleration is unavailable.
+The examples menu appears only for available local recordings. For the desktop
+launcher on macOS, choose a new application name on each build.
+
+```sh
+mkdir -p "$HOME/Applications"
+"$py" firmware/k230/build_viewer.py "$HOME/Applications/TapCall 摔倒检测.app" --home "$work"
+```
+
+The launcher takes a snapshot of the source files and references that user's
+interpreter, dependencies and local data. Rebuild it after changing the code or
+moving the environment. Use a separate setup when switching Mac users.
+
+## Measured behavior
+
+These are desktop experiments on staged clips. The phone and the normal camera
+alert path do not use the review signals. Keep the two datasets separate because
+the scoring criteria differ.
+
+### URFD camera 0
+
+Using the original pose cache, the viewer dependencies and stride 2 at offset
+zero, the first diagnostic reached 29 of 30 falls at or after landing with
+0 of 40 daily clips flagged. There were 13 EDGE, 12 POSE and 4 LOW first
+signals. Median delay among hits was 167 ms on the recording clock. Fall 14 was
+missed. Starting one frame later yielded 26 of 30. At about 5 FPS the six
+offsets produced 11, 11, 12, 9, 8 and 9 hits, with one false review on ADL-39
+at offset 2. Decoder differences can change motion decisions. All 70 clips have
+been used during development. See [URFD details](URFD.md) for earlier results.
+
+### Additional home recordings
+
+We used E. Alam et al., [GMDCSA24 v1.1.0](https://zenodo.org/records/11216408),
+from the [authors' tagged release](https://github.com/ekramalam/GMDCSA24-A-Dataset-for-Human-Fall-Detection-in-Videos/tree/1.1.0),
+commit `b5ac9f5e126d442c7411cb53a06ab4e2ba503501`. All 150 MP4s were processed
+uncropped. Each recording starts with a fresh detector. The directory label
+specifies fall or daily activity. We count any signal in a clip once. This
+cannot measure landing time or rule out an early signal. Some clips depict
+falling onto a bed.
+
+| Output | Actors 1 and 2, falls / 30 | Daily / 42 | Actors 3 and 4, falls / 37 | Daily / 41 |
+| --- | ---: | ---: | ---: | ---: |
+| Rule event alone | 10 | 0 | 5 | 1 |
+| Previous POSE and EDGE review | 14 | 0 | 12 | 1 |
+| With LOW | 24 | 0 | 16 | 1 |
+| With LOW and LOSS | 26 | 0 | 23 | 1 |
+| Any visible marker, rule or review | 26 | 0 | 24 | 2 |
+
+Actors 1 and 2 informed LOW. The first evaluation on actors 3 and 4 was
+16/37 with one false review. We examined those misses when designing LOSS.
+The final 50/67 marked falls and 2/83 marked daily activities describe
+regression performance. Both daily clips showed push-ups, one triggering a
+review and the other a rule event. Only 15/67 falls triggered a rule event.
+The comparison did not retrain the neural model.
+
+For reproduction, put the release folders under `$work/external/Actor 1/Fall`,
+`$work/external/Actor 1/ADL` and similarly for actors 2 through 4.
+
+```sh
+"$py" firmware/k230/review_eval.py "$work/external" "$work/home-results.csv" --home "$work"
+"$py" -B -m unittest discover -s firmware/k230
+"$py" -B firmware/k230/sim_test.py --html "$work/sim.html"
+```
+
+## Next experiments
+
+1. Freeze the detector before collecting unseen rooms and subjects. Separate
+   people and camera placements across training and evaluation.
+2. Measure false alarms per hour on long daily recordings, including exercises,
+   kneeling, intentionally lying down, multiple people and leaving the room.
+3. Compare original timestamps and actual camera intervals with the same pixels.
+   Record missed tracks, jitter, low light and camera placement. Test short
+   device replays before considering changes to the alert path.
+4. Investigate per-person motion and floor calibration, then compare a temporal
+   model trained across datasets against the frozen rules. Retain local review
+   until field errors and response times have been measured independently.
