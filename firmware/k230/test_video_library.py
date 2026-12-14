@@ -78,7 +78,7 @@ class LibraryTests(unittest.TestCase):
         import os
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
         try:
-            from review_app import QApplication, Viewer, Worker
+            from review_app import QApplication, Viewer, Worker, same_fall
         except ModuleNotFoundError as exc:
             if exc.name == 'PySide6':
                 self.skipTest('Install desktop dependencies for playback tests')
@@ -104,6 +104,14 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(viewer.verdict.text(), '疑似摔倒')
         viewer.seek(600)
         self.assertEqual(viewer.verdict.text(), '复核确认摔倒')
+        later = Frame(3, 700, 'FALL_CANDIDATE', [[1]], False, 'POSE', 0,
+                      metrics=SimpleNamespace(track_id=1))
+        self.assertTrue(same_fall(later, clip.first_confirmation))
+        later.metrics.track_id = 2
+        self.assertFalse(same_fall(later, clip.first_confirmation))
+        later.metrics.track_id = 1
+        later.t = 2101
+        self.assertFalse(same_fall(later, clip.first_confirmation))
         self.assertIn('轨迹中断', viewer.detail.text())
         self.assertNotIn('原规则未确认', viewer.detail.text())
         self.assertEqual(viewer.timeline.marks[-1], (600, 'OCCLUDED'))

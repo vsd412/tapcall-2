@@ -107,7 +107,10 @@ measurements show a dash. The temporal score is the maximum across tracks.
 | 未追踪到人体 | No usable track was observed. Check cropping, lighting, distance and occlusion. |
 
 The event list groups reviews no more than 1.2 seconds apart. A confirmation
-takes precedence over a simultaneous review. CSV export retains both, including
+takes precedence over a simultaneous review. For a single visible track the
+viewer keeps the confirmation color for up to 1.5 seconds while the same
+person remains low. The measurements continue to show the current frame.
+CSV export retains both, including
 the landing path, its supporting cue, track ID, elapsed time and combined event flag.
 The CSV records
 every analyzed frame, including zero-based source index, timestamp in milliseconds,

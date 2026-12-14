@@ -59,6 +59,14 @@ def confirmation_title(event):
     return '规则确认摔倒' if event.rule else '复核确认摔倒'
 
 
+def same_fall(frame, event):
+    """Preserve the last marker's color briefly for one uninterrupted track."""
+    return (event.confirmed and 0 < frame.t-event.t <= 1500
+            and frame.state != 'UPRIGHT' and len(frame.poses) == 1
+            and frame.metrics is not None
+            and frame.metrics.track_id == (event.event_track if event.rule else event.landing_track))
+
+
 def marker_name(kind, frame):
     if kind == 'RULE':
         return ROUTES[frame.route]
@@ -124,6 +132,7 @@ class Stage(QWidget):
         self.clip = None
         self.index = 0
         self.overlay = True
+        self.after_confirmation = False
         self.busy = False
         self.setCursor(Qt.PointingHandCursor)
 
@@ -163,7 +172,8 @@ class Stage(QWidget):
         img = self.clip.image(self.index)
         p.drawImage(QRectF(0, 0, 640, 480), QImage(img.data, 320, 240, 960, QImage.Format_BGR888))
         if self.overlay:
-            color = CORAL if frame.confirmed or frame.state == 'FALL_CONFIRMED' else GOLD if frame.review else MINT
+            confirmed = frame.confirmed or self.after_confirmation or frame.state == 'FALL_CONFIRMED'
+            color = CORAL if confirmed else GOLD if frame.review else MINT
             for pose in frame.poses:
                 pts = [QPointF(x, y) if c >= .25 else None for x, y, c in pose]
                 for width, ink in [(4.5, '#90202d37'), (2.5, color)]:
@@ -689,10 +699,14 @@ class Viewer(QWidget):
             active = -1
         if self.items.currentRow() != active:
             self.items.setCurrentRow(active)
-        confirmed = f.state == 'FALL_CONFIRMED' or f.confirmed
+        clip = self.stage.clip
+        self.stage.after_confirmation = active >= 0 and same_fall(f, clip.frames[clip.events[active][0]])
+        confirmed = f.state == 'FALL_CONFIRMED' or f.confirmed or self.stage.after_confirmation
         title = STATES[f.state]
         if f.confirmed:
             title = marker_name('RULE' if f.rule else f.landing, f)
+        elif self.stage.after_confirmation:
+            title = '确认后  ·  逐帧指标'
         elif f.review and not confirmed:
             title = marker_name(f.review, f)
         self.state.setText(title)
