@@ -63,6 +63,8 @@ uses eight 150 ms intervals covering 1.2 seconds. Its score is a diagnostic cue.
 Only the [original rules](firmware/k230/fall_logic.py) can send an alert in normal firmware.
 The camera demo disables that connection. Phone motion detection uses a separate model.
 
+The [wireless video experiment](firmware/k230/PHONE_VIDEO.md) keeps the Bluetooth alert independent of video transfer. A paired phone can fetch a new clip over local Wi-Fi and submit a video MMS after an uncancelled SOS. Sharing is off by default. A separate manual test sends one SMS and one synthetic video MMS, with independent carrier results. Both may incur charges.
+
 ### Results on staged recordings
 
 | Desktop configuration | Falls detected | Daily clips flagged |

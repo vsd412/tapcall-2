@@ -152,7 +152,8 @@ class _HomeState extends State<Home>
     WidgetsBinding.instance.addObserver(this);
     family.addListener(familyChanged);
     board.onVolume = (v) => hardware('volume', v);
-    board.onFall = (score) => falls?.reportStandVisionFall(score);
+    board.onFall = (score) =>
+        falls?.reportStandVisionFall(score, words: Words(context));
     // PIR is paused pending hardware validation. Ignore wake and activity.
     board.onMotion = null;
     load();
@@ -674,6 +675,7 @@ class _HomeState extends State<Home>
     setState(() => working = true);
     try {
       if (connected) {
+        await falls?.camera.disarm();
         await preferences.value?.remove('board');
         await board.close();
         if (mounted) setState(() => connected = false);

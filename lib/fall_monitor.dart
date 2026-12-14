@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fall_detection.dart';
 import 'camera_link.dart';
+import 'words.dart';
 
 class FallEvent {
   const FallEvent(this.at, this.mode, this.score, this.outcome, this.demo);
@@ -259,8 +260,33 @@ class FallMonitor extends ChangeNotifier {
     }
   }
 
-  void reportStandVisionFall(int scorePercent) {
+  void reportStandVisionFall(int scorePercent, {Words? words}) {
     if (_closed || !standEnabled) return;
+    if (standConnected &&
+        !pending &&
+        camera.armed &&
+        (scorePercent == 100 ||
+            (scorePercent == 1 && camera.includeSuspects))) {
+      final id = 'stand-${_clock.elapsedMicroseconds}';
+      final evt = FallReading(
+        FallMode.standVision,
+        -1,
+        const [],
+        cameraId: id,
+        suspected: scorePercent == 1,
+      );
+      _accept(evt, false);
+      if (pending && identical(reading, evt)) {
+        unawaited(
+          camera.fetch(
+            id,
+            scorePercent,
+            words ?? Words.forLocale(PlatformDispatcher.instance.locale),
+          ),
+        );
+      }
+      return;
+    }
     final score = scorePercent.clamp(0, 100) / 100.0;
     _accept(FallReading(FallMode.standVision, score, const <double>[]), false);
   }

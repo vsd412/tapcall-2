@@ -14,6 +14,11 @@ Future<void> savePreference(
   bool notify = true,
 }) async {
   final prefs = preferences.value!;
+  if (key == 'sos' &&
+      value != prefs.getString(key) &&
+      prefs.containsKey('video.number')) {
+    await prefs.remove('video.number');
+  }
   final ok = switch (value) {
     bool v => await prefs.setBool(key, v),
     int v => await prefs.setInt(key, v),

@@ -9,6 +9,9 @@ The [experimental landing comparison](LANDING.md) scores the original rules
 and a second check on the same recordings and builds a local video report.
 The normal camera script below can send real alerts.
 
+For paired Wi-Fi video and Bluetooth alerts, see the [wireless camera guide](PHONE_VIDEO.md).
+Use the separate wireless test script for pairing without real alerts.
+
 The [cross-scene experiment](CROSS_SCENE.md) tests a separate viewer script
 on the development set and 100 recordings from a different camera setup.
 It also compares two pose input sizes. Its board comparison uses temporary

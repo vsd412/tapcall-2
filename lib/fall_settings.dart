@@ -156,6 +156,10 @@ class _FallSettingsState extends State<FallSettings> {
         _ => false,
       };
       if (!ok) throw StateError('save');
+      if ((key == 'stand' && value == false) ||
+          (key == 'shadow' && value == true)) {
+        await m.camera.disarm();
+      }
       if (key == 'carried' || key == 'stand') {
         m.refresh(
           source: key == 'carried' ? FallMode.carried : FallMode.standVision,
@@ -240,7 +244,11 @@ class _FallSettingsState extends State<FallSettings> {
               value: m.standEnabled,
               onChanged: saving ? null : (v) => change('stand', v),
             ),
-            CameraSettings(link: m.camera),
+            CameraSettings(
+              link: m.camera,
+              connected: m.standConnected,
+              stand: m.standEnabled,
+            ),
             SwitchListTile(
               title: Text(w.pick('Shadow mode', '靜默測試', '静默测试')),
               subtitle: Text(
@@ -340,7 +348,7 @@ class _FallSettingsState extends State<FallSettings> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     if (r?.cameraId != null)
-                      Text(w.pick('USB camera event', 'USB 相機事件', 'USB 相机事件'))
+                      Text(w.pick('Camera event', '相機事件', '相机事件'))
                     else if (r != null)
                       Text(
                         r.mode == FallMode.carried
@@ -422,7 +430,7 @@ class _FallSettingsState extends State<FallSettings> {
                       : w.pick("SOS triggered", "已啟動緊急呼叫", "已启动紧急呼叫")}',
                 ),
                 subtitle: Text(
-                  '${e.score < 0 ? w.pick('USB camera', 'USB 相機', 'USB 相机') : '${modeLabel(w, e.mode)} · ${(e.score * 100).round()}%'}\n${e.at.toLocal().toString().split(".").first}',
+                  '${e.score < 0 ? w.pick('Edge camera', '邊緣相機', '边缘相机') : '${modeLabel(w, e.mode)} · ${(e.score * 100).round()}%'}\n${e.at.toLocal().toString().split(".").first}',
                 ),
               ),
           ],

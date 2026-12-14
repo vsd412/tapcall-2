@@ -18,14 +18,15 @@ import java.util.UUID
 class FallMms : BroadcastReceiver() {
     companion object {
         private const val TTL = 15 * 60_000L
-        private fun prefs(c: Context) = c.getSharedPreferences("camera-mms", Context.MODE_PRIVATE)
+        private fun prefs(c: Context, test: Boolean = false) =
+            c.getSharedPreferences(if (test) "camera-test-mms" else "camera-mms", Context.MODE_PRIVATE)
         private fun folder(c: Context) = File(c.cacheDir, "fall-mms")
         private fun file(c: Context, id: String) = File(folder(c), "$id.pdu")
         private fun uri(c: Context, id: String) =
             FileProvider.getUriForFile(c, c.packageName + ".fallmms", file(c, id))
         private val main = Handler(Looper.getMainLooper())
 
-        fun status(c: Context): String = prefs(c).getString("state", "").orEmpty()
+        fun status(c: Context, test: Boolean = false): String = prefs(c, test).getString("state", "").orEmpty()
 
         fun prune(c: Context) {
             val cutoff = System.currentTimeMillis() - TTL
@@ -34,8 +35,9 @@ class FallMms : BroadcastReceiver() {
         }
 
         private fun finish(c: Context, id: String, state: String) {
-            val record = prefs(c)
-            if (record.getString("id", null) == id && status(c) in listOf("pending", "unknown")) {
+            val test = prefs(c, true).getString("id", null) == id
+            val record = prefs(c, test)
+            if (record.getString("id", null) == id && status(c, test) in listOf("pending", "unknown")) {
                 record.edit().putString("state", state).apply()
             }
             runCatching { c.revokeUriPermission(uri(c, id), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -54,11 +56,12 @@ class FallMms : BroadcastReceiver() {
         }
 
         // Called on a worker only after the associated alert has been approved.
-        fun submit(c: Context, number: String, text: String, video: ByteArray, duration: Long): String {
+        fun submit(c: Context, number: String, text: String, video: ByteArray, duration: Long,
+                   test: Boolean = false): String {
             val id = UUID.randomUUID().toString().replace("-", "")
             fun result(value: String): String {
-                prefs(c).edit().putString("id", id).putString("state", value)
-                    .remove("resultCode").commit()
+                prefs(c, test).edit().clear().putString("id", id).putString("state", value)
+                    .putLong("time", System.currentTimeMillis()).commit()
                 return value
             }
             try {
@@ -69,14 +72,15 @@ class FallMms : BroadcastReceiver() {
                 folder(c).mkdirs()
                 file(c, id).writeBytes(data)
                 val intent = Intent(c, FallMms::class.java).setData(Uri.parse("tapcall://mms/$id"))
+                // The explicit, one-shot broadcast receives the carrier's M-Send.conf extras.
                 val callback = PendingIntent.getBroadcast(c, 0, intent,
-                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE)
+                    PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_MUTABLE)
                 result("pending")
                 manager.sendMultimediaMessage(c, uri(c, id), null, null, callback)
                 main.postDelayed({
                     if (file(c, id).exists()) finish(c, id, "unknown")
                 }, TTL)
-                return status(c)
+                return status(c, test)
             } catch (_: Exception) {
                 file(c, id).delete()
                 return result("failed")
@@ -87,10 +91,18 @@ class FallMms : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.lastPathSegment ?: return
         if (id.matches(Regex("[a-f0-9]{32}"))) {
-            if (prefs(context).getString("id", null) == id) {
-                prefs(context).edit().putInt("resultCode", resultCode).apply()
+            val test = prefs(context, true).getString("id", null) == id
+            val record = prefs(context, test)
+            val response = MmsConfirmation.response(intent.getByteArrayExtra(SmsManager.EXTRA_MMS_DATA),
+                "T" + id.take(16))
+            if (record.getString("id", null) == id) {
+                val edit = record.edit().putInt("resultCode", resultCode)
+                if (response != null) edit.putInt("response", response)
+                val http = intent.getIntExtra(SmsManager.EXTRA_MMS_HTTP_STATUS, 0)
+                if (http > 0) edit.putInt("http", http)
+                edit.apply()
             }
-            finish(context, id, if (resultCode == Activity.RESULT_OK) "submitted" else "failed")
+            finish(context, id, MmsConfirmation.outcome(resultCode == Activity.RESULT_OK, response))
         }
     }
 }

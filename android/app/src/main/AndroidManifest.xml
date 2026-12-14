@@ -43,6 +43,7 @@
         </receiver>
         <receiver android:name=".SosSms" android:exported="false" />
         <receiver android:name=".FallMms" android:exported="false" />
+        <receiver android:name=".MessageTest" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fallmms"

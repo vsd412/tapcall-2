@@ -213,6 +213,20 @@ class RecordingTests(unittest.TestCase):
             self.assertNotIn('class PhoneVideo', code)
             self.assertNotIn('uart.send', phone_code)
             self.assertNotIn('socket', phone_code)
+            for trial in (True, False):
+                name = 'tapcall_wireless_test.py' if trial else 'tapcall_wireless.py'
+                dest = root/name
+                args = dict(wireless_test=trial, wireless=not trial)
+                recording(root, dest, **args)
+                bundle = dest.read_text()
+                self.assertIn('StandVideo(PRE_SECONDS, SAVE_SUSPECTS, %r)' % trial, bundle)
+                self.assertIn("live_window(pl, app, 'rescue', %d, recorder)" % (40 if trial else 0),bundle)
+                self.assertIn('recorder.shutdown()',bundle)
+                self.assertNotIn('main.py',bundle)
+                with self.assertRaises(ValueError):
+                    recording(root, root/'main.py', **args)
+                with self.assertRaises(ValueError):
+                    recording(root, dest, test_at=10, **args)
             for opts in (dict(pre=16), dict(post=0), dict(test_at=10, seconds=20), dict(seconds=301)):
                 with self.assertRaises(ValueError):
                     recording(root, target, **opts)

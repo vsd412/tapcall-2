@@ -1,37 +1,77 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'camera_link.dart';
+import 'message_test_panel.dart';
 import 'words.dart';
 
 class CameraSettings extends StatefulWidget {
-  const CameraSettings({super.key, required this.link});
+  const CameraSettings({
+    super.key,
+    required this.link,
+    required this.connected,
+    required this.stand,
+  });
   final CameraLink link;
+  final bool connected, stand;
   @override
   State<CameraSettings> createState() => _CameraSettingsState();
 }
 
 class _CameraSettingsState extends State<CameraSettings> {
-  int pre = 10;
-  bool suspects = false, busy = false;
-  Future<void> launch(bool test) async {
-    final link = widget.link, w = Words(context), number = link.recipient;
+  bool busy = false;
+  String address = '', feedback = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.link.pairing('Address').then((ip) {
+      if (mounted && ip != null) setState(() => address = ip);
+    });
+  }
+
+  Future<void> connect({bool edit = false, bool forget = false}) async {
+    final w = Words(context), link = widget.link;
     if (busy || link.active) return;
     setState(() => busy = true);
+    var ip = address, code = '';
     try {
-      if (!test) {
-        if (!link.eligible) return;
-        final accepted = await showDialog<bool>(
+      if (edit) {
+        final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
             title: Text(
-              w.pick(
-                'Send video to SOS contact?',
-                '傳送影片給緊急聯絡人？',
-                '发送视频给紧急联系人？',
-              ),
+              w.pick('Pair Wi-Fi camera', '配對 Wi-Fi 相機', '配对 Wi-Fi 相机'),
             ),
-            content: Text(
-              '+$number\n\n${w.pick('With consent, record for 5 minutes. If SOS is not cancelled, the phone will also send a video by MMS. Charges may apply. Keep this app in front.', '請先取得拍攝同意。監測 5 分鐘，若未取消 SOS，手機會另發含影片的多媒體訊息，可能收費。請保持應用程式在前景。', '请先取得拍摄同意。监测 5 分钟，若未取消 SOS，手机会另发含视频的彩信，可能收费。请保持应用在前台。')}',
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    w.pick(
+                      'Enter the address on the camera display. Leave the code blank to reuse this pairing.',
+                      '輸入相機畫面上的位址。沿用原配對時可留空配對碼。',
+                      '输入相机屏幕上的地址。沿用原配对时可留空配对码。',
+                    ),
+                  ),
+                  TextFormField(
+                    initialValue: ip,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'IP'),
+                    onChanged: (v) => ip = v.trim(),
+                  ),
+                  TextField(
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: w.pick('Pairing code', '配對碼', '配对码'),
+                    ),
+                    onChanged: (v) => code = v.trim(),
+                  ),
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -40,24 +80,128 @@ class _CameraSettingsState extends State<CameraSettings> {
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(c, true),
-                child: Text(w.pick('Start this session', '開始本次監測', '开始本次监测')),
+                child: Text(w.pick('Verify', '驗證', '验证')),
               ),
             ],
           ),
         );
-        if (accepted != true || !mounted) return;
-        if (await const MethodChannel(
-              'tapcall/device',
-            ).invokeMethod<bool>('allowSms') !=
-            true) {
-          throw StateError('permission');
-        }
+        if (ok != true || !mounted || link.active) return;
       }
+      if (forget || code.isNotEmpty) await link.disarm();
+      final result = await link.pairing(
+        forget ? 'Forget' : 'Pair',
+        ip: ip,
+        code: code,
+      );
+      if (mounted) {
+        setState(() {
+          address = result ?? address;
+          feedback = result == null
+              ? w.pick(
+                  'Check the address, code, camera script and Wi-Fi.',
+                  '請檢查位址、配對碼、相機程式和 Wi-Fi。',
+                  '请检查地址、配对码、相机脚本和 Wi-Fi。',
+                )
+              : forget
+              ? ''
+              : w.pick('Camera verified', '已驗證相機', '已验证相机');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> arm(bool enable) async {
+    final link = widget.link,
+        w = Words(context),
+        number = link.recipient,
+        stand = link.board;
+    if (!enable) {
+      await link.disarm();
+      return;
+    }
+    var suspects = false;
+    setState(() => busy = true);
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (c) => StatefulBuilder(
+          builder: (c, update) => AlertDialog(
+            title: Text(w.pick('Share fall videos?', '分享跌倒影片？', '分享摔倒视频？')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '+$number\n\n${w.pick("With consent, send a video MMS after an uncancelled stand SOS. Charges may apply. Keep the app in front.", "請先取得拍攝同意。若未取消底座求救，手機會傳送影片多媒體訊息，可能收費。請保持應用程式在前景。", "请先取得拍摄同意。若未取消底座求助，手机会发送视频彩信，可能收费。请保持应用在前台。")}',
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      w.pick('Include suspected falls', '包括疑似跌倒', '包括疑似摔倒'),
+                    ),
+                    subtitle: Text(
+                      w.pick(
+                        'Requires the camera’s suspect mode. Also starts SOS.',
+                        '相機也須啟用疑似模式，會啟動求救倒數。',
+                        '相机也须启用疑似模式，会启动求助倒计时。',
+                      ),
+                    ),
+                    value: suspects,
+                    onChanged: (v) => update(() => suspects = v),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: Text(w.pick('Cancel', '取消', '取消')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: Text(w.pick('Enable', '啟用', '启用')),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (accepted != true || !mounted) return;
+      if (await const MethodChannel(
+            'tapcall/device',
+          ).invokeMethod<bool>('allowSms') !=
+          true) {
+        throw StateError('permission');
+      }
+      if (mounted && widget.connected && widget.stand) {
+        await link.arm(number, stand, suspects);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => feedback = w.pick(
+            'Check messaging permission.',
+            '請檢查訊息權限。',
+            '请检查短信权限。',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> launch() async {
+    final link = widget.link, w = Words(context), number = link.recipient;
+    if (busy || link.active) return;
+    setState(() => busy = true);
+    try {
       if (!mounted) return;
       await link.start(
-        test: test,
-        pre: pre,
-        suspects: suspects,
+        test: true,
+        pre: 10,
+        suspects: false,
         number: number,
         fall: w.pick(
           'A fall was detected. Please check on me.',
@@ -111,7 +255,19 @@ class _CameraSettingsState extends State<CameraSettings> {
               '正在监测，请保持在前台',
             ),
     'done' => w.pick('Session finished', '本次已結束', '本次已结束'),
+    'wireless' => w.pick(
+      'Receiving via Wi-Fi',
+      '正在透過 Wi-Fi 接收',
+      '正在通过 Wi-Fi 接收',
+    ),
     'recording' => w.pick('Saving event video', '正在儲存事件影片', '正在保存事件视频'),
+    'rejected' => w.pick('MMS rejected by carrier', '電訊商拒絕多媒體訊息', '运营商拒绝彩信'),
+    'credit' => w.pick('Insufficient credit', '餘額不足', '余额不足'),
+    'accepted' => w.pick(
+      'Carrier accepted · receipt unknown',
+      '電訊商已接受，未確認送達',
+      '运营商已接受，未确认送达',
+    ),
     'tested' => w.pick(
       'Video received and packed. Nothing sent.',
       '已收到影片並完成封裝，未傳送。',
@@ -173,11 +329,7 @@ class _CameraSettingsState extends State<CameraSettings> {
         final state = status(w, d['state']),
             delivery = status(w, d['delivery']);
         final bytes = d['bytes'] as int? ?? 0;
-        final title = w.pick(
-          'USB camera · SOS video',
-          'USB 相機 · 求救影片',
-          'USB 相机 · 求助视频',
-        );
+        final title = w.pick('SOS video and messaging', '求救影片與訊息', '求助视频与消息');
         return Card(
           child: ExpansionTile(
             leading: const Icon(Icons.videocam_outlined),
@@ -185,21 +337,103 @@ class _CameraSettingsState extends State<CameraSettings> {
             subtitle: Text(
               state.isEmpty
                   ? w.pick(
-                      'Local test or 5-minute MMS session',
-                      '本機測試或 5 分鐘多媒體訊息監測',
-                      '本机测试或 5 分钟彩信监测',
+                      'Test SMS and video MMS',
+                      '測試短訊和影片多媒體訊息',
+                      '测试短信和视频彩信',
                     )
                   : state,
             ),
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              MessageTestPanel(link: link),
+              if (link.recipient.isEmpty)
+                Text(
+                  w.pick(
+                    'Choose an SOS contact first.',
+                    '請先選擇緊急聯絡人。',
+                    '请先选择紧急联系人。',
+                  ),
+                ),
+              const Divider(),
               Text(
                 w.pick(
-                  'Use the phone camera script and a USB data cable. The camera keeps silent video on its card. No stand required.',
-                  '使用手機聯動程式和 USB 數據線。無聲影片保存在相機記憶卡上，無需底座。',
-                  '使用手机联动脚本和 USB 数据线。无声视频保存在相机存储卡上，无需底座。',
+                  'Bluetooth alerts · Wi-Fi video',
+                  '藍牙警報 · Wi-Fi 影片',
+                  '蓝牙警报 · Wi-Fi 视频',
                 ),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(
+                w.pick(
+                  'Run the wireless camera script before checking Wi-Fi. A missing video never delays a stand alert.',
+                  '測試 Wi-Fi 前，請先在相機上執行無線程式。底座警報無需等候影片。',
+                  '测试 Wi-Fi 前，请先在相机上运行无线脚本。底座警报无需等待视频。',
+                ),
+              ),
+              if (address.isNotEmpty)
+                Text('${w.pick("Paired", "已配對", "已配对")} · $address'),
+              if (feedback.isNotEmpty) Text(feedback),
+              Wrap(
+                spacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: busy || active
+                        ? null
+                        : () => connect(edit: true),
+                    child: Text(
+                      address.isEmpty
+                          ? w.pick('Pair camera', '配對相機', '配对相机')
+                          : w.pick('Edit pairing', '更改配對', '更改配对'),
+                    ),
+                  ),
+                  if (address.isNotEmpty) ...[
+                    OutlinedButton(
+                      onPressed: busy || active ? null : () => connect(),
+                      child: Text(
+                        w.pick('Check Wi-Fi', '測試 Wi-Fi', '测试 Wi-Fi'),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: busy || active
+                          ? null
+                          : () => connect(forget: true),
+                      child: Text(w.pick('Forget', '解除配對', '解除配对')),
+                    ),
+                  ],
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  w.pick('Send video after SOS', '求救後傳送影片', '求助后发送视频'),
+                ),
+                subtitle: Text(
+                  link.armed
+                      ? '+${link.recipient}'
+                      : link.shadow
+                      ? w.pick(
+                          'Turn off shadow mode first.',
+                          '請先關閉靜默測試。',
+                          '请先关闭静默测试。',
+                        )
+                      : w.pick(
+                          'Pair the camera, connect the stand and turn on stand vision.',
+                          '請配對相機、連接底座並開啟底座視覺。',
+                          '请配对相机、连接底座并开启底座视觉。',
+                        ),
+                ),
+                value: link.armed,
+                onChanged:
+                    busy ||
+                        (!link.armed &&
+                            (!widget.stand ||
+                                !widget.connected ||
+                                address.isEmpty ||
+                                !link.eligible ||
+                                active))
+                    ? null
+                    : arm,
               ),
               if (delivery.isNotEmpty)
                 Padding(
@@ -209,85 +443,24 @@ class _CameraSettingsState extends State<CameraSettings> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-              if (active)
+              if (active && link.trial)
                 FilledButton.tonal(
                   onPressed: link.stop,
                   child: Text(w.pick('Stop camera', '停止相機', '停止相机')),
                 )
-              else ...[
+              else if (!active) ...[
                 const SizedBox(height: 14),
-                Text(
-                  w.pick(
-                    'Before event · 10 s after',
-                    '事件前錄影 · 事後 10 秒',
-                    '事件前录像 · 事后 10 秒',
-                  ),
-                ),
-                Wrap(
-                  spacing: 12,
-                  children: [
-                    for (final sec in [5, 10])
-                      ChoiceChip(
-                        label: Text('$sec s'),
-                        selected: pre == sec,
-                        onSelected: busy
-                            ? null
-                            : (_) => setState(() => pre = sec),
-                      ),
-                  ],
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    w.pick('Include suspected falls', '包括疑似跌倒', '包括疑似摔倒'),
-                  ),
-                  subtitle: Text(
-                    w.pick(
-                      'Also starts the SOS countdown.',
-                      '疑似跌倒也會啟動 SOS 倒數。',
-                      '疑似摔倒也会启动 SOS 倒计时。',
-                    ),
-                  ),
-                  value: suspects,
-                  onChanged: busy ? null : (v) => setState(() => suspects = v),
-                ),
                 OutlinedButton(
-                  onPressed: busy ? null : () => launch(true),
+                  onPressed: busy || link.armed ? null : launch,
                   child: Text(
                     w.pick(
-                      '28 s self-test · no sending',
-                      '28 秒自檢，不傳送',
-                      '28 秒自检，不发送',
+                      'USB · 28 s self-test · no sending',
+                      'USB · 28 秒自檢，不傳送',
+                      'USB · 28 秒自检，不发送',
                     ),
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (!link.eligible)
-                  Text(
-                    link.shadow
-                        ? w.pick(
-                            'Turn off shadow mode for live SOS.',
-                            '正式求救需關閉靜默測試。',
-                            '正式求助需关闭静默测试。',
-                          )
-                        : w.pick(
-                            'Choose an SOS contact first.',
-                            '請先選擇緊急聯絡人。',
-                            '请先选择紧急联系人。',
-                          ),
-                  ),
-                FilledButton(
-                  onPressed: busy || !link.eligible
-                      ? null
-                      : () => launch(false),
-                  child: Text(
-                    w.pick(
-                      'Start 5 min · SOS and MMS',
-                      '開始 5 分鐘 · SOS 和多媒體訊息',
-                      '开始 5 分钟 · SOS 和彩信',
-                    ),
-                  ),
-                ),
               ],
             ],
           ),

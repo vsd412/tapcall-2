@@ -11,8 +11,9 @@ import androidx.core.content.ContextCompat
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/** Manually started, foreground camera demonstration. All cable I/O runs off the UI thread. */
+/** BLE starts SOS independently. Only the associated video uses the network. */
 class CameraController(private val context: Context) {
+    val wifi = CameraWifi(context)
     private val worker = Executors.newSingleThreadExecutor()
     private val sends = Executors.newSingleThreadExecutor()
     private val manager = context.getSystemService(UsbManager::class.java)
@@ -28,7 +29,7 @@ class CameraController(private val context: Context) {
 
     private class Run(
         val number: String, val pre: Int, val suspects: Boolean, val trial: Boolean,
-        val confirmedText: String, val suspectedText: String
+        val confirmedText: String, val suspectedText: String, val wireless: Boolean = false
     ) {
         val session = UUID.randomUUID().toString().replace("-", "")
         val frames = CameraFrames(session, trial, suspects)
@@ -36,6 +37,49 @@ class CameraController(private val context: Context) {
     }
 
     init { worker.execute { FallMms.prune(context) } }
+
+    @Synchronized
+    fun wireless(options: Map<*, *>) {
+        if (current != null) return
+        val score = options["score"] as? Int ?: return
+        val id = options["id"] as? String ?: return
+        val number = options["number"] as? String ?: return
+        val run = Run(number, 10, score == 1, false, options["fall"] as? String ?: "",
+            options["suspect"] as? String ?: "", true)
+        if (score !in listOf(1, 100) || id.isBlank() || !armed(run)) {
+            delivery = "permission"
+            return
+        }
+        current = run
+        gate = ClipApproval(id, number, if (score == 1) "suspect" else "fall", now)
+        signal = null
+        size = 0
+        state = "wireless"
+        delivery = "recording"
+        worker.execute {
+            try {
+                val movie = wifi.fetch(score) { run.stopped }
+                val kind = if (score == 1) "suspect" else "fall"
+                received(run, CameraEvent.File(id, "event-$kind.mp4", movie.bytes.size, movie.ms), movie.bytes)
+            } catch (_: Exception) {
+                // The existing SOS flow is independent of video availability.
+            } finally {
+                complete(run, "done")
+            }
+        }
+    }
+
+    private fun armed(run: Run): Boolean {
+        val settings = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        return run.number.matches(Regex("[1-9][0-9]{5,14}")) && SosSms.permitted(context) &&
+            run.number == settings.getString("flutter.sos", null) &&
+            run.number == settings.getString("flutter.video.number", null) &&
+            !settings.getString("flutter.board", null).isNullOrEmpty() &&
+            settings.getString("flutter.board", null) == settings.getString("flutter.video.board", null) &&
+            !settings.getBoolean("flutter.fall.shadow", false) &&
+            settings.getBoolean("flutter.fall.stand", false) &&
+            (!run.suspects || settings.getBoolean("flutter.video.suspects", false))
+    }
 
     @Synchronized
     fun status(): Map<String, Any?> {
@@ -198,7 +242,15 @@ class CameraController(private val context: Context) {
         signal = null
         if (event.closed) return
         event.allow(number, send)
-        if (event.closed) delivery = "cancelled"
+        if (event.closed) {
+            delivery = "cancelled"
+            if (current?.wireless == true) {
+                current?.stopped = true
+                current = null
+                wifi.cancel()
+                state = "done"
+            }
+        }
         current?.let { dispatch(it) }
     }
 
@@ -210,6 +262,10 @@ class CameraController(private val context: Context) {
         delivery = "preparing"
         sends.execute {
             if (run.stopped) return@execute
+            if (run.wireless && !armed(run)) {
+                synchronized(this) { if (gate === event) delivery = "cancelled" }
+                return@execute
+            }
             FallMms.submit(context, event.recipient, message, clip.bytes, clip.ms)
             synchronized(this) { if (gate === event) delivery = "mms" }
         }
@@ -230,6 +286,7 @@ class CameraController(private val context: Context) {
     @Synchronized
     fun stop() {
         current?.stopped = true
+        wifi.cancel()
         unregister()
         current = null
         gate?.close()

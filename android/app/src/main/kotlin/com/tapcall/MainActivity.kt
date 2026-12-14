@@ -29,7 +29,7 @@ class MainActivity : FlutterActivity() {
     private val sosLocation = lazy { SosLocation(applicationContext) }
     private var locationReply: MethodChannel.Result? = null
     private val tools by lazy { DeviceTools(this) }
-    private val usbCamera = lazy { CameraController(applicationContext) }
+    private val cameraController = lazy { CameraController(applicationContext) }
     private data class Shortcut(val uri: Uri, val client: String, val mime: String, val displayName: String?)
 
     private val videoPermissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
@@ -170,8 +170,24 @@ class MainActivity : FlutterActivity() {
         io.flutter.plugin.common.EventChannel(engine.dartExecutor.binaryMessenger, "tapcall/fall").setStreamHandler(fallSensors)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tapcall/device").setMethodCallHandler { call, reply ->
             if (call.method.startsWith("cameraLink")) {
-                val link = usbCamera.value
+                val link = cameraController.value
                 when (call.method) {
+                    "cameraLinkWifi" -> link.wireless(call.arguments as Map<*, *>)
+                    "cameraLinkPair", "cameraLinkAddress", "cameraLinkForget" -> {
+                        val ip = call.argument<String>("ip").orEmpty()
+                        val code = call.argument<String>("code").orEmpty()
+                        Thread {
+                            val result = runCatching {
+                                when (call.method) {
+                                    "cameraLinkPair" -> link.wifi.pair(ip, code)
+                                    "cameraLinkForget" -> link.wifi.forget()
+                                }
+                                link.wifi.address()
+                            }.getOrNull()
+                            runOnUiThread { reply.success(result) }
+                        }.start()
+                        return@setMethodCallHandler
+                    }
                     "cameraLinkStart" -> link.start(call.arguments as Map<*, *>)
                     "cameraLinkStop" -> link.stop()
                     "cameraLinkDecision" -> link.decide(call.argument<String>("id").orEmpty(),
@@ -183,6 +199,9 @@ class MainActivity : FlutterActivity() {
                 return@setMethodCallHandler
             }
             when (call.method) {
+                "messageTestStatus" -> reply.success(MessageTest.status(applicationContext))
+                "messageTestSend" -> reply.success(resumed && MessageTest.start(applicationContext,
+                    call.argument<String>("number").orEmpty(), call.argument<String>("locale").orEmpty()))
                 "phoneCall" -> {
                     val number = call.argument<String>("number").orEmpty()
                     when {
@@ -545,7 +564,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        if (usbCamera.isInitialized()) usbCamera.value.close()
+        if (cameraController.isInitialized()) cameraController.value.close()
         cancelLaunch()
         if (sosLocation.isInitialized()) sosLocation.value.close()
         locationReply?.success(false)

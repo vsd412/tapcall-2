@@ -127,15 +127,21 @@ def live_window(pl, app, mode, seconds, recorder=None):
     gaps = []
     if recorder:
         os.exitpoint(os.EXITPOINT_ENABLE)
-    while time.ticks_diff(time.ticks_ms(), started) < seconds*1000:
+    last_tick = started
+    elapsed_ms = 0
+    while seconds == 0 or time.ticks_diff(time.ticks_ms(), started) < seconds*1000:
         if recorder:
             os.exitpoint()
         image = pl.get_frame()
         if image is None:
             continue
-        t = time.ticks_diff(time.ticks_ms(), started)
+        tick = time.ticks_ms()
+        elapsed_ms += time.ticks_diff(tick, last_tick)
+        last_tick = tick
+        t = elapsed_ms
         if prev:
-            gaps.append(t-prev)
+            if seconds:
+                gaps.append(t-prev)
         prev = t
         _, people = parse_people(app.run(image))
         grid = sample_grid(image)
@@ -154,8 +160,8 @@ def live_window(pl, app, mode, seconds, recorder=None):
             event = t
         count += 1
         tracked += int(bool(result['tracks']))
-        label = 'TEST FALL' if t-event < 2500 else mode
-        elapsed = time.ticks_diff(time.ticks_ms(), started)
+        label = ('TEST FALL' if seconds else 'FALL') if t-event < 2500 else mode
+        elapsed = t
         draw(pl.osd_img, chosen, result, count*1000/max(1, elapsed), label, size)
         if region:
             w, h = size
@@ -165,10 +171,16 @@ def live_window(pl, app, mode, seconds, recorder=None):
         if recorder:
             suspect = result['status'] == 'FALL_CANDIDATE' or review.motion.last_hit == t
             state = recorder.update(t, review.confirmed, suspect)
-            state += '   %ds left' % max(0, seconds - t//1000)
+            if seconds:
+                state += '   %ds left' % max(0, seconds - t//1000)
         else:
             state = '%s   %d/%d' % (mode, accepted, attempts)
-        pl.osd_img.draw_string_advanced(6, 32, 17, 'UART OFF   ' + state,
+        transport = 'UART OFF'
+        if recorder and hasattr(recorder, 'overlay'):
+            recorder.overlay(pl.osd_img, t)
+            if recorder.uart:
+                transport = 'STAND'
+        pl.osd_img.draw_string_advanced(6, 32, 17, transport + '   ' + state,
                                         color=(255, 255, 255, 255))
         pl.show_image()
         if recorder:

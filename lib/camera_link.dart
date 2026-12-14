@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'words.dart';
 
 class CameraLink extends ChangeNotifier {
   CameraLink(this.prefs, this.alert);
@@ -19,6 +20,77 @@ class CameraLink extends ChangeNotifier {
   bool get shadow => prefs.getBool('fall.shadow') == true;
   bool get eligible =>
       !shadow && RegExp(r'^[1-9][0-9]{5,14}$').hasMatch(recipient);
+  String get board => prefs.getString('board') ?? '';
+  bool get armed =>
+      eligible &&
+      board.isNotEmpty &&
+      prefs.getString('video.number') == recipient &&
+      prefs.getString('video.board') == board &&
+      prefs.getBool('fall.stand') == true;
+  bool get includeSuspects => armed && prefs.getBool('video.suspects') == true;
+  String? _wirelessId;
+
+  Future<void> disarm() async {
+    await prefs.remove('video.number');
+    await prefs.remove('video.board');
+    await prefs.remove('video.suspects');
+    if (_wirelessId != null && active) await stop();
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> arm(String number, String stand, bool suspects) async {
+    if (!eligible || recipient != number || board.isEmpty || board != stand) {
+      return;
+    }
+    await prefs.remove('video.number');
+    if (!await prefs.setString('video.board', stand) ||
+        !await prefs.setBool('video.suspects', suspects)) {
+      return;
+    }
+    await prefs.setString('video.number', number);
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<String?> pairing(
+    String action, {
+    String ip = '',
+    String code = '',
+  }) async {
+    if (_disposed) return null;
+    try {
+      return await _device.invokeMethod<String>('cameraLink$action', {
+        'ip': ip,
+        'code': code,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> fetch(String id, int score, Words w) async {
+    if (_disposed ||
+        !armed ||
+        active ||
+        (score != 100 && !(score == 1 && includeSuspects))) {
+      return;
+    }
+    _wirelessId = id;
+    await _request('Wifi', {
+      'id': id,
+      'score': score,
+      'number': recipient,
+      'fall': w.pick(
+        'A fall was detected. Please check on me.',
+        '偵測到跌倒，請聯絡我確認平安。',
+        '检测到摔倒，请联系我确认平安。',
+      ),
+      'suspect': w.pick(
+        'I may have fallen. Please check on me.',
+        '我可能跌倒了，請聯絡我確認平安。',
+        '我可能摔倒了，请联系我确认平安。',
+      ),
+    });
+  }
 
   Future<void> start({
     required bool test,
@@ -32,6 +104,7 @@ class CameraLink extends ChangeNotifier {
       return;
     }
     _seen = null;
+    _wirelessId = null;
     await _request('Start', {
       'trial': test,
       'pre': pre,
@@ -46,14 +119,23 @@ class CameraLink extends ChangeNotifier {
   Future<void> decide(String id, bool send) => _request('Decision', {
     'id': id,
     'number': recipient,
-    'send': send && eligible && recipient == data['number'] && !trial,
+    'send':
+        send &&
+        eligible &&
+        recipient == data['number'] &&
+        !trial &&
+        (_wirelessId == null || (_wirelessId == id && armed)),
   });
 
   Future<void> _poll() async {
     if (_reading || _disposed) return;
     _reading = true;
     try {
-      if (active && !trial && (!eligible || recipient != data['number'])) {
+      if (active &&
+          !trial &&
+          (!eligible ||
+              recipient != data['number'] ||
+              (_wirelessId != null && !armed))) {
         await stop();
       } else {
         await _request('Status');
