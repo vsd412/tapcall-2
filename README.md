@@ -8,6 +8,8 @@
 
 Contacts, photos and SOS history stay on the phone.
 
+[System mechanism and architecture guide](docs/TapCall_Mechanism_Guide.md) · [Illustrated PDF](docs/TapCall_Mechanism_Guide.pdf). Pages 15–19 explain how the phone and camera detect falls, what the replay results measure and when the phone can share a clip.
+
 ## Phone IMU demo · Motion Replay
 
 [Download the Mac kit](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-demo/Motion-Replay-Mac.zip) · [Download the 10-second video](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-demo/Motion-Replay.mp4) · [简体中文 / 繁體中文 / English](tools/phone_fall/demo/Guide.txt)

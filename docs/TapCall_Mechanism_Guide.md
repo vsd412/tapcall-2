@@ -1,331 +1,284 @@
 # TapCall System Mechanism & Architecture Guide
 
-> [!NOTE]
-> **Overview**
-> This technical guide explains **how TapCall works under the hood**. Every diagram, formula, and benchmark below comes directly from the actual TapCall Android/Flutter codebase, Google Colab training experiments, and four peer-reviewed fall-detection papers.
+**16 December 2026**   /   Android, Call Stand and desktop demonstrations
+
+TapCall lets an older adult reach a saved contact in one tap. It can also prompt the user to check in, record medication responses and start a cancelable countdown after a possible fall. A caregiver configures these features on the phone. A separate family messaging mode connects two phones.
 
 ### Contents
+
 - [Introduction & Two-Layer Architecture](#introduction--two-layer-architecture)
 - [1. One-Tap Video Calling Mechanism](#1-one-tap-video-calling-mechanism)
 - [2. SOS Emergency Mechanism (Parallel Non-Blocking Pipeline)](#2-sos-emergency-mechanism-parallel-non-blocking-pipeline)
-- [3. Phone-Based Fall Detection (Neural Network vs. Threshold-Only)](#3-phone-based-fall-detection-neural-network-vs-threshold-only)
-- [4. Voice Assistant Mechanism (Local vs. External LLM & What Is an API?)](#4-voice-assistant-mechanism-local-vs-external-llm--what-is-an-api)
-- [5. Key Engineering Takeaways](#5-key-engineering-takeaways)
+- [3. Fall detection on the phone and edge camera](#3-fall-detection-on-the-phone-and-edge-camera)
+- [3.7 Motion Replay and USB Live](#37-motion-replay-and-usb-live)
+- [3.8 Edge camera fall detection](#38-edge-camera-fall-detection)
+- [3.9 Vision replay results](#39-vision-replay-results)
+- [3.10 Camera alerts and optional video sharing](#310-camera-alerts-and-optional-video-sharing)
+- [4. Voice assistant and optional LLM](#4-voice-assistant-and-optional-llm)
+- [5. Medication, check-ins and daily briefings](#5-medication-check-ins-and-daily-briefings)
+- [6. Family messages and receipts](#6-family-messages-and-receipts)
+- [7. Key engineering takeaways](#7-key-engineering-takeaways)
 - [References](#references)
 
----
+### What each demonstration shows
+
+| Demonstration | Evidence on screen |
+| --- | --- |
+| Phone motion | An accelerometer trace, eight input features and the decision for a moving window. |
+| Camera replay | A tracked skeleton, a temporal score when available and the evidence for an event. |
+| Family messages | A message arriving on the senior phone and a separate acknowledgment by the user. |
+
+### For a live demonstration
+
+Use the [phone presenter guide](./TapCall-Phone-Fall-Guide.pdf) for motion clips 01, 06 and 07. Use the [vision presenter guide](./TapCall-Vision-Fall-Guide.pdf) for fall 03, daily 33 and fall 18. Both guides include diagrams, sample readings and questions to rehearse.
+
+> **Demonstration boundary**
+> Both fall detectors are experimental. Use recorded clips and silent test for demonstrations. A live alert can call a real contact or send messages. Never ask a visitor to perform a fall.
 
 ## Introduction & Two-Layer Architecture
 
-**TapCall** is a senior-friendly Android communication and safety app built around a clean, high-contrast interface with **three large action tiles per Home page**. Each tile represents either a family contact (for one-tap video calling) or a utility action (Time, Weather, SOS, or Voice Assistant).
+**TapCall** opens on page 1 with three large action tiles per regular page. Each tile starts a saved contact call or a utility such as SOS, time, weather, combined time and weather, or the voice assistant. The separate medication list sits to the left on page 0. A scheduled safety check-in appears as a prompt, leaving regular tiles available.
 
-Behind that simple three-button screen, two software layers divide the work cleanly:
+### How the Android app divides the work
 
-1. **Flutter / Dart UI & Logic Layer (`lib/`):** Draws the big accessible buttons, manages pages and caregiver settings, parses local voice intents, and communicates with external LLM APIs when enabled.
-2. **Kotlin Native Android OS & Hardware Layer (`android/.../com/tapcall/`):** Talks directly to Android system APIs and phone sensors — querying the Contacts database, launching WhatsApp intents, reading GPS/network location, sending background SMS, sampling the accelerometer at 50 Hz even when the screen is off, and bridging Android's Speech-to-Text (STT) and Text-to-Speech (TTS) engines.
+**Flutter and Dart** draw the interface, manage caregiver settings, match local voice commands and coordinate requests. The home screen waits for asynchronous results without blocking other work. For example, the SOS call starts while the phone looks for a location.
 
-The two layers communicate across an Android **`MethodChannel`** — think of it as a dedicated intercom line between Flutter and Android. Dart sends a command name and arguments (for example, *"find a video-call shortcut for this phone number"*), Kotlin executes the native Android operation, and returns the result asynchronously so the user interface never freezes. Continuous safety tasks like fall monitoring live inside a native Android **Foreground Service** so they keep running even when the Flutter screen is closed or locked.
+**Native Kotlin services** query contact actions, start calls, sample the accelerometer, request location, handle messaging and use Android speech services. The Android package is `com.tapcall`. Flutter calls native code over a `MethodChannel`. Event streams carry updates back to the interface.
 
-```mermaid
-flowchart TD
-    UI["Flutter and Dart Layer: 3-Tile Home UI, Caregiver Settings, and App Logic"]
-    Bridge["Android MethodChannel Bridge"]
-    Native["Kotlin Native Android OS and Hardware Layer"]
+![Figure 1. The phone coordinates local services, optional hardware and network requests.](./mechanism_assets/path_overview.png)
 
-    UI <--> Bridge
-    Bridge <--> Native
+### Where detection runs
 
-    Native --> Call["1. One-Tap Video Calling: ContactsContract and WhatsApp Intents"]
-    Native --> SOS["2. SOS Emergency: Fused Location and Background SmsManager"]
-    Native --> Fall["3. Fall Detection: 50 Hz Accelerometer Foreground Service"]
-    Native --> Voice["4. Speech Hardware: Android SpeechRecognizer and Offline TTS"]
-    UI --> LLM["Optional External LLM via HTTPS or Private LAN API"]
-```
+The carried monitor runs in an Android foreground service. The optional **edge AI camera** runs its own detector and reports events through the Call Stand. The two detectors can operate independently. TapCall does not combine their scores. The desktop replay tools help explain and test the decisions.
 
----
+**Trust boundaries.** A contact shortcut passes the intended recipient to the calling app. Weather queries, optional language generation, family messages and carrier messages use different services. Pairing a caregiver for text messages does not grant access to the camera or its recordings.
+
+**Implementation**   [Home controller](../lib/home.dart), [native activity](../android/app/src/main/kotlin/com/tapcall/MainActivity.kt) and [fall monitor](../lib/fall_monitor.dart).
 
 ## 1. One-Tap Video Calling Mechanism
 
-Normally, making a video call requires unlocking the phone, opening a messaging app, scrolling through a list of chats, checking the right person, and pressing a small camera icon. For older adults with vision, tremor, or memory challenges, any one of those steps can cause confusion.
+A tap on a saved contact starts a video call through the installed calling app. Android supplies a contact shortcut when available. The calling app controls the final connection, and some devices require a permission or confirmation step.
 
-TapCall compresses that entire workflow into **a single tap** by using an official Android contact-integration mechanism rather than brittle screen automation:
+### 1.1 From a saved number to a video shortcut
 
-1. **Phone Number Normalization (`lib/contacts.dart`):**
-   TapCall strips spaces, parentheses, periods, and hyphens from the saved number. An 8-digit local number defaults to Hong Kong's `852` country code (for example, `9123 4567` is stored internally as `85291234567`) so contact lookups match consistently.
-2. **Contacts Database Shortcut Lookup (`MainActivity.kt`):**
-   With `READ_CONTACTS` permission, Kotlin queries Android's `ContactsContract` database (`Data.CONTACT_ID IS NOT NULL`, enumerating all exact matching rows in descending `Data._ID` order) for rows belonging to that phone number, while reading the row's Contacts `DISPLAY_NAME`. Apps like WhatsApp publish special **action rows** tagged by MIME type:
+**Normalize the number.** TapCall strips common formatting characters. An eight-digit local number defaults to the Hong Kong country code 852. The app keeps the selected contact's number and expected display name together for verification.
 
-    - `vnd.android.cursor.item/vnd.com.whatsapp.video.call` (WhatsApp)
-    - `vnd.android.cursor.item/vnd.com.whatsapp.w4b.video.call` (WhatsApp Business)
+**Find the action.** With contacts permission, the native activity queries Android's `ContactsContract` for matching phone rows and video MIME types. It checks the associated contact, reads the display name and considers the supported personal and business variants of the calling app.
 
-3. **Direct Android Intent Handoff:**
-   When a matching row is found and `CALL_PHONE` permission is granted, Kotlin starts a native **`CallLaunchSession`** state machine (`CallLaunchSession.kt`) and fires an Android `Intent.ACTION_VIEW` pointing to that row's content URI along with `FLAG_GRANT_READ_URI_PERMISSION` (a temporary, scoped pass letting WhatsApp read that contact row). Launching the shortcut requires no Accessibility permission.
-4. **Trilingual Auto-Confirm for External Video Dialog (Optional Accessibility, `CallServices.kt`):**
-   Recent Android builds of WhatsApp display a confirmation dialog (*"Start video call?"* / *"開始視像通話嗎？"* / *"開始視訊通話嗎？"* / *"开始视频通话吗？"*) when an external app launches a video-call shortcut. When the caregiver enables the optional **One-tap video confirm & return after calls** Accessibility service (`ReturnService`), TapCall arms a strict **4.5-second** single-shot window immediately upon dispatch. It inspects WhatsApp's dialog window and confirms **only** when all checks pass:
+**Open the shortcut.** With the required permissions, Android launches `ACTION_VIEW` on the matching content URI with a temporary read grant. A launch session records the intended recipient and package. A roughly 2.3-second cover reduces transition flashes and repeat taps.
 
-    - The window belongs to the targeted WhatsApp package and is neither a chat screen (no message input field) nor an already-active call screen.
-    - Explicit video-call confirmation wording appears in **English**, **Traditional Chinese (HK/TW)**, or **Simplified Chinese**, alongside a visible Cancel button and **exactly one** enabled, clickable Video Call confirmation button.
-    - The dialog text matches either the normalized target phone number or the contact's expected display name (with word-boundary protection for short names).
-    - Pending authorization is cleared atomically **before** performing the single confirmation click, restoring true one-tap dialing without risking stray taps.
+![Figure 2. A dialog and an unexpected return lead to different checks.](./mechanism_assets/path_call.png)
 
-5. **Fast-Bounce Detection & Verified In-Chat Fallback (`CallLaunchSession.kt` & `CallServices.kt`):**
-   On some OEM Android / WhatsApp combinations, adding a structured display name or reaggregating a contact causes WhatsApp's `CallContactLandingActivity` to exit within ~130–285 ms (even when launched from the phone's own Contacts app). Rather than assuming `startActivity()` succeeded, TapCall's native launch state machine monitors the transition:
+### 1.2 Optional one-tap confirmation
 
-    - **Conservative Bounce Detection:** If TapCall returns to the foreground within **1.8 seconds** without observing a confirmation dialog or active call screen, it waits **350 ms** to confirm a stable foreground return (preventing false triggers during normal trampoline flashes or manual cancellations).
-    - **Seamless Package-Bound Chat Handoff:** When `ReturnService` is enabled and a genuine fast bounce is confirmed, TapCall automatically opens that exact recipient's conversation in the same WhatsApp package (`whatsapp://send?phone=<digits>` with `https://wa.me/<digits>` fallback) and arms a strict **6.5-second** single-shot chat-video token.
-    - **Recipient-Verified Video Tap & In-Chat Confirmation:** `ReturnService` confirms the active window is a chat screen (editable message composer present, no active call), verifies the top title row matches the expected contact name or phone number (rejecting conflicting numbers), locates the **unique** top-toolbar Video Call button across Simplified Chinese, Traditional Chinese, and English (excluding voice-call buttons), atomically clears the token before tapping once, and immediately arms a 4.5-second in-chat confirmation token. Because the recipient was just verified in the chat header, this in-chat confirmation accepts WhatsApp's shorter in-chat dialog (*"开始视频通话吗？"* / *"Start video call?"* with **Call / 通话 / 通話** + **Cancel / 取消**) while still strictly requiring explicit video-call wording and rejecting voice-call dialogs or conflicting numbers.
-    - **Adaptive Short-Term Routing:** If a phone number hits two confirmed direct-shortcut bounces within **10 minutes**, TapCall temporarily routes that number directly to the verified chat fallback for **10 minutes** after the latest bounce (while Accessibility is enabled), eliminating the brief bounce flash altogether.
+Launching the shortcut works independently of the optional accessibility service. When enabled, the service has a **4.5-second, single-use window**. It checks the target package, explicit video wording, a matching recipient, a visible cancel action and exactly one enabled video confirmation button.
 
-6. **Hiding Transition Flash (`lib/home.dart`):**
-   During the brief handoff (and any 350 ms bounce-confirmation fallback), TapCall displays a clean `"Connecting..."` cover overlay (~2.3 seconds) to keep the screen calm and prevent accidental double taps.
-7. **Manual Chat Fallback & Fast Post-Call Auto-Return (`CallServices.kt`):**
-   If a contact has no published video-call row yet, TapCall offers a clean manual **Open chat** prompt (trying `whatsapp://send?phone=<digits>` first, then `https://wa.me/<digits>`). When the optional Accessibility service is enabled, it watches calls initiated from TapCall and **automatically returns to TapCall when the call ends**. Auto-return never uses a fixed call-duration timer; instead, it waits until WhatsApp leaves the active call screen (hang-up control gone, post-call chat visible) **and** Android releases the communication audio mode (`AudioManager.MODE_NORMAL`). As soon as the post-call screen appears, `ReturnService` checks immediately (`0 ms`), registers Android 12+ (API 31+) `AudioManager.OnModeChangedListener` for instant wake-up the millisecond audio returns to `MODE_NORMAL`, and keeps a lightweight **100 ms** fallback poll (up to 50 checks) so TapCall returns as soon as the system finishes releasing the call.
+English, Traditional Chinese and Simplified Chinese prompts are supported. Conflicting numbers, an active call or a chat screen disqualify the external dialog. The service clears authorization before clicking. Without a verified match the user retains control.
 
-```mermaid
-sequenceDiagram
-    participant UI as Flutter Home UI
-    participant MC as MethodChannel
-    participant MA as MainActivity & LaunchSession
-    participant DB as Android ContactsContract
-    participant WA as WhatsApp
-    participant CS as Optional ReturnService
+**Implementation**   [Contacts](../lib/contacts.dart), [provider interface](../lib/calling.dart) and [launch state](../android/app/src/main/kotlin/com/tapcall/CallLaunchSession.kt).
 
-    UI->>MC: Request video call for contact number and name
-    MC->>MA: Enumerate matching video-call shortcut rows
-    MA->>DB: Query attached contact rows by number and video MIME type
-    DB-->>MA: Shortcut URI and display name or none found
+### 1.3 Early return and recovery
 
-    alt Video shortcut row found and permissions granted
-        MA->>WA: Launch ACTION_VIEW with row URI and temporary read grant
-        Note over UI,WA: Flutter shows Connecting cover during handoff
-        alt WhatsApp stays open and shows external video dialog
-            WA-->>CS: Video confirmation dialog (EN / Trad ZH / Simp ZH)
-            CS->>CS: Verify recipient, video wording, Cancel, and unique confirm button (4.5s)
-            CS->>WA: Clear token and tap Video Call once
-        else Fast bounce within 1.8s plus 350ms stable foreground (Accessibility enabled)
-            MA->>WA: Open same-package chat (whatsapp://send or wa.me)
-            WA-->>CS: Chat screen opens (6.5s single-shot window)
-            CS->>CS: Verify composer, header recipient, and unique toolbar Video button
-            CS->>WA: Clear token and tap toolbar Video button once
-            opt WhatsApp shows in-chat video confirmation dialog
-                WA-->>CS: Video prompt with Call / 通话 / 通話 and Cancel (4.5s)
-                CS->>WA: Verify video wording, clear token, and tap confirm once
-            end
-        end
-    else Shortcut unavailable
-        UI->>UI: Offer clean manual Open chat prompt (whatsapp://send or wa.me)
-    end
+**Missing shortcut.** If the provider reports that no suitable row is available, the user may be offered a manual chat option. Permission issues have their own recovery path. Neither situation proves that a call connected.
 
-    opt Optional Return-to-TapCall enabled
-        WA-->>CS: Call screen exits
-        CS->>CS: Immediate check + API 31+ AudioMode listener + 100ms poll for MODE_NORMAL
-        CS->>UI: Bring TapCall back to foreground
-    end
-```
+**Early return.** Some shortcuts close immediately after launch. The app considers a retry only after it lost focus and returned within **1.8 seconds** without seeing a dialog or call. It checks again after **350 ms** and cancels recovery if focus or the evidence changes. This path does not open a new manual chat prompt.
 
-### Physical Call Stand Answer, Reject, and Hang-Up Control
+**Verified retry.** With the optional service enabled, the app opens the same recipient's conversation in the same package. Within **6.5 seconds** it checks for the composer, the correct header and a unique toolbar video button. It rejects conflicting numbers. An in-chat video prompt gets a separate 4.5-second confirmation window. Two verified bounces within ten minutes can select this route for ten minutes after the latest bounce.
 
-When paired with the optional **ESP32-S3 Call Stand** over Bluetooth Low Energy (BLE), physical **Accept (`GPIO 41`, slot 251)** and **Reject / End (`GPIO 40`, slot 252)** buttons route through `DeviceTools.kt` using a layered, privacy-scoped Android dispatch chain:
+**After hang-up.** The service checks that the active call screen has gone and communication audio has returned to normal. It checks immediately, observes audio mode changes on Android 12 or later and keeps a 100 ms fallback poll for up to 50 checks. App updates and device restrictions can affect return behavior.
 
-1. **Live Incoming Calls via Official Notification Access (`CallNotificationService`):** Modern Android builds and customized OEM overlays (such as floating island/banner UIs) do not reliably expose incoming call heads-up banners to Accessibility window trees. Instead, when the user enables Android's optional **Notification Access** permission, `CallNotificationService` (`NotificationListenerService`) queries Android's live `NotificationManagerService` at button-press time, filtering strictly to `com.whatsapp` / `com.whatsapp.w4b` notifications tagged `CATEGORY_CALL` (never reading chat messages or other apps). It verifies action ownership (`creatorPackage`), extracts WhatsApp's `CallStyle` or localized answer/decline `PendingIntent`, and dispatches it with Android 14–16 background-activity launch opt-in for Answer.
-2. **Active-Call Hang-Up & Fallback (`BoardCallService`):** Once a call is active in the foreground, pressing **End (`GPIO 40`)** triggers the in-call hang-up control via `BoardCallService`, with `CallNotificationService`'s live ongoing-call hang-up `PendingIntent` acting as a clean fallback if on-screen call buttons are auto-hidden.
+### 1.4 Physical Call Stand controls
 
-> **Engineering Note (Contact Storage & Shortcut Resilience):** On some OEM Android systems, storing contacts exclusively under a vendor-cloud account or adding a structured display name that reaggregates the contact can cause WhatsApp's external `CallContactLandingActivity` shortcut to exit immediately — even when launched from the system Contacts app. Storing family contacts under a **Google account** keeps contact sync predictable, and TapCall's built-in fast-bounce detection plus verified in-chat fallback ensures one-tap dialing still succeeds reliably when the shortcut exits early.
+The Call Stand microcontroller sends button codes over Bluetooth Low Energy (BLE). A manual connection shows progress. Background reconnect attempts stay quiet.
 
----
+| Control | Slot | Behavior |
+| --- | --- | --- |
+| Contact keys | 1 to 3 | Activate the matching tile on the current regular page. |
+| Previous and next | 254 / 255 | Move between pages, including the medication list. |
+| Answer | 251 | Request an incoming call action with the GPIO 41 button. |
+| Reject or end | 252 | Decline a ringing call or end an active call with the GPIO 40 button. |
+| SOS | 253 | Request SOS on a regular home page or expedite an active fall countdown. |
+
+**Incoming calls.** With Notification Access, the service looks for supported call notifications, verifies the action owner and dispatches the appropriate answer or decline action. In a foreground call, the end key can use the visible hang-up control or a supported ongoing-call notification action.
+
+**Page 0.** Only navigation keys operate the medication list. A safety prompt has its own controls. Passive infrared (PIR) wake and activity handling remain paused.
+
+**Implementation**   [Call services](../android/app/src/main/kotlin/com/tapcall/CallServices.kt), [button handling](../lib/home.dart) and [wiring guide](../firmware/WIRING.md).
 
 ## 2. SOS Emergency Mechanism (Parallel Non-Blocking Pipeline)
 
-> [!IMPORTANT]
-> **Core Safety Engineering Rule: Never block an emergency call waiting for GPS.**
-> Indoors or near tall buildings, a phone's GPS receiver can take several seconds to lock onto satellites — or fail altogether. If the app waited for coordinates before dialing, a person in danger would stare at a frozen screen.
+> **The call does not wait for a location fix**
+> TapCall attempts to reach the saved SOS contact. The contact must be configured in advance. TapCall does not automatically dispatch public emergency services.
 
-When the user activates **SOS**, `lib/home.dart` launches **three parallel tracks** that overlap in time instead of waiting in a single line:
+A home SOS action, a confirmed voice request or an uncanceled fall countdown can start the same phone workflow. If no saved contact matches the configured SOS number, the phone logs an attempt and asks for a contact. It has no destination for the call or text.
 
-```mermaid
-flowchart LR
-    Start["SOS Activated"] --> A["Track A (Immediate): Launch WhatsApp video call to SOS contact"]
-    Start --> B["Track B (Parallel): Check SMS and Location settings"]
-    Start --> C["Track C (Local Log): Create timestamped SOS History entry"]
+![Figure 3. The call, optional SMS and history entry can progress independently.](./mechanism_assets/path_sos.png)
 
-    B --> Fix["SosLocation.kt: Instant cached fix or live GPS/Network lookup with 2.5s timeout"]
-    Fix --> SMS["SosSms.kt: Submit background SMS via SmsManager with text and optional map link"]
-    Fix --> Update["Attach coordinates to SOS History entry if fix arrived"]
-    C --> Update
-```
+### 2.1 Three tasks run in parallel
 
-- **Track A — Immediate Video Call:** TapCall triggers the WhatsApp video call to the caregiver-configured SOS contact right away using the same direct-handoff pipeline from Section 1. (Note: this dials the user's chosen family/caregiver contact, not a public 999/911 emergency dispatcher.)
-- **Track B — Bounded Location Lookup & Background SMS:**
+**Call.** The phone immediately starts the video shortcut flow described in Section 1. A successful handoff means Android opened the target. The recipient may still be unavailable.
 
-    - If location sharing is enabled, `SosLocation.kt` first checks for a fresh cached location (up to **5 minutes / 300 s** old for an instant hit). Otherwise it queries enabled Android location providers (Fused on API 31+, GPS when fine permission is granted, Network when coarse permission is granted) under a **2.5-second native timeout** paired with a **3-second Flutter outer timeout**.
-    - If coordinates arrive in time, TapCall appends latitude, longitude (5 decimal places), and a tappable Google Maps link (`https://maps.google.com/?q=...`) to the SOS text. If the timeout expires indoors, the SMS still goes out immediately with the emergency message alone rather than hanging.
-    - When SMS is enabled with a configured recipient, active default SIM, and non-empty message (up to 500 characters), `SosSms.kt` submits the SMS directly in the background through Android's `SmsManager` (automatically splitting long messages), so no messaging composer window steals screen focus from the live video call.
+**Location and SMS.** If enabled, location lookup first checks for a cached fix up to five minutes old. Depending on permissions and device support, Android can use fused, satellite and network providers. Native lookup has a 2.5-second timeout. Flutter stops waiting after three seconds. A timely fix adds coordinates, a map link and a cached-location indication when applicable. Without a fix the text can still be submitted.
 
-- **Track C — Local SOS History (`lib/sos_history.dart` & `lib/sos_log_view.dart`):**
-  TapCall immediately records the event timestamp locally and updates that entry with coordinates if Track B acquires a fix. Caregivers can inspect the log and configure automatic pruning retention (**7 days**, **30 days** [default], **90 days**, or **Never**).
+When SMS is enabled and the message is nonempty, the phone uses the system SMS service with the required permission and an active SIM. Longer messages may be split. A submission result alone cannot prove receipt.
 
----
+**History.** The phone records the timestamp immediately, then attaches coordinates if they arrive. Caregivers can choose 7, 30 or 90 days, or keep the history indefinitely. The default is 30 days.
 
-## 3. Phone-Based Fall Detection (Neural Network vs. Threshold-Only)
+### 2.2 What changes for a camera event?
 
-Detecting a fall using only a pocketed smartphone is much harder than it looks. A phone does not have eyes — it only feels its own motion. Dropping a phone onto a sofa, sitting down abruptly in a chair, or climbing into a car can all create sharp shock spikes that look surprisingly similar to a person falling.
+Only a matching camera event with explicit video authorization can add a clip. A regular SOS or a phone motion event does not request the most recent camera file. The phone handles optional video MMS separately from ordinary SMS. See Section 3.10 for the transfer and cancellation rules.
+
+**Implementation**   [SOS location](../android/app/src/main/kotlin/com/tapcall/SosLocation.kt), [SMS](../android/app/src/main/kotlin/com/tapcall/SosSms.kt) and [history](../lib/sos_history.dart).
+
+## 3. Fall detection on the phone and edge camera
+
+A phone in a pocket measures its own motion. A sudden pickup, a jump or dropping the phone onto a sofa can produce a strong impact. A person who falls while the phone is on a desk may leave no signal at all. These two cases explain why TapCall also offers a room camera.
 
 ![Smartphone-based Fall Detection Overview (Guo & Nakayama, 2025, Fig. 1)](./mechanism_assets/fig_guo2025_overview.png)
 
-### 3.1 Hardware Reality & 50 Hz Background Sensor Acquisition
+### 3.1 Hardware and 50 Hz background sampling
 
-A **three-axis accelerometer** (`Sensor.TYPE_ACCELEROMETER`) measures three-axis acceleration including gravity along the phone's `x`, `y`, and `z` axes. When a phone lies completely still on a desk, Earth's gravity still pulls on it, so the combined magnitude equals **`1 g`** (approximately `9.81 m/s²`).
+A three-axis accelerometer measures acceleration including gravity along the phone's x, y and z axes. The combined magnitude of a stationary phone is close to 1 g. The carried monitor only requires this sensor. The classifier has no gyroscope inputs.
 
-TapCall's Carried Mode (`FallMonitorService.kt`) was engineered around **two real-world hardware constraints** observed on entry-level Android phones:
+**Screen off.** A native Android foreground service uses a dedicated sensor thread. It requests samples every 20,000 microseconds. When a hardware wake-up accelerometer is available, the service allows batched delivery. With a non-wake-up accelerometer, it holds a scoped partial wake lock during monitoring to reduce data loss when the screen sleeps.
 
-1. **No Gyroscope Required (Accelerometer-Only):** Many budget and senior-friendly Android phones omit a hardware gyroscope chip. TapCall therefore runs entirely on the 3-axis accelerometer — never feeding fake zeros into a 6-axis model.
-2. **Surviving Screen-Off Sleep (`non-wakeUp` Sensor Trap):**
-   When the phone screen locks, Android puts the main CPU into deep sleep to save battery. If the phone's accelerometer is a **`non-wakeUp`** sensor with a small hardware FIFO buffer (for example, 100 samples = only `2.0 seconds` at 50 Hz), Android will **silently overwrite older sensor readings while the CPU sleeps**, even inside a normal Foreground Service!
+**Timestamp handling.** The service converts m/s² to g by dividing by 9.80665. It ignores duplicate and backward timestamps. Linear interpolation places samples on a 20 ms grid. If the gap exceeds 250 ms, the service clears its history and starts again. Interpolation cannot reconstruct an impact the sensor missed.
 
-> [!TIP]
-> **How TapCall Solves Locked-Screen Monitoring (`FallMonitorService.kt`)**
-> 1. Runs a dedicated native Android `health` Foreground Service with a separate sensor thread requesting samples every **20,000 microseconds (50 Hz)**.
-> 2. Probes for a hardware wake-up accelerometer first; when only a `non-wakeUp` sensor exists, it acquires a scoped **`PARTIAL_WAKE_LOCK`** while armed (keeping the CPU awake for sensor reads while the screen stays off, and releasing it immediately when monitoring stops).
-> 3. Converts raw `m/s²` to `g` (`÷ 9.80665`) and linearly interpolates irregular hardware timestamps onto an exact **150-sample (3.0-second) 50 Hz grid**. Any timing gap exceeding **250 ms** invalidates that window so corrupted data never triggers a false alarm.
+**Sliding window.** The first decision uses all 150 samples, spanning time 0 to 2.98 seconds. At 3.00 seconds the next window uses samples 2 through 151. Adjacent windows share 149 readings. One impact can therefore appear in many windows.
 
-### 3.2 Physics of a Fall & TapCall's 8 Engineered Features
+> **Screen-off limits**
+> Wake locks cost battery. Device power policies can interrupt monitoring. Android may also restrict launching a third-party call from a locked screen. Verify the specific device in silent mode before relying on its behavior.
 
-A typical human fall unfolds across four distinct physical stages:
+**Implementation**   [Native foreground service](../android/app/src/main/kotlin/com/tapcall/FallMonitorService.kt) and [classifier](../android/app/src/main/kotlin/com/tapcall/FallClassifier.kt).
 
-1. **Pre-Fall Activity:** Standing, walking, or turning (~`1 g` baseline with rhythmic walking ripples).
-2. **Unloading (Free-Fall Dip):** As the person loses balance and accelerates downward, measured acceleration briefly drops **below `1 g`**.
-3. **High-G Impact:** Hitting the ground decelerates the body suddenly, creating a sharp acceleration spike (often `> 2 g` to `5+ g`).
-4. **Post-Fall Orientation Change & Stillness:** After landing, the phone typically rests at a new tilt angle relative to gravity and remains noticeably quieter than during normal walking.
+### 3.2 From motion to eight features
 
-Notice how clearly these phases appear in real sensor traces from the KFall (Yu et al., 2021) and real-world FARSEEING (Guo & Nakayama, 2025) studies below:
+A staged fall can include four recognizable phases. The phone's placement, the direction of travel and contact with furniture can change or hide individual phases.
+
+**Before the fall.** Standing, walking and turning usually produce a signal near gravity with some variation.
+
+**Unloading.** During descent, the measured acceleration magnitude can briefly dip below 1 g.
+
+**Impact.** Abrupt deceleration produces a peak. A slow slide may have no strong impact.
+
+**After impact.** The phone may settle at a new angle. Continued motion, bouncing and being picked up can complicate the decision.
 
 ![Fall Phases and 3-Axis Accelerometer Waveform (Yu et al., 2021, Fig. 4)](./mechanism_assets/fig_kfall2021_phases.png)
 
 ![Real-World FARSEEING Fall Acceleration Trace (Guo & Nakayama, 2025, Fig. 16)](./mechanism_assets/fig_guo2025_farseeing_wave.png)
 
-For every full 150-sample (3.0 s) window, `FallClassifier.kt` locates the peak impact sample `p` inside indices `25..100`, uses samples `0..24` (first 0.5 s) as the **before** reference and samples `110..149` (final 0.8 s) as the **after** reference, and extracts **8 engineered numerical features**:
+The two research figures illustrate different recording conditions. The actual phone inputs are computed from the current 150-sample window.
 
-| Feature | Exact Computation in `FallClassifier.kt` | Physical Meaning |
-|---|---|---|
-| **`f0: unloading`** | `clip(1 − min_mag(p−25..p), 0, 1)` | How strongly acceleration dipped below `1 g` just before impact (free-fall depth). |
-| **`f1: peakG`** | `mag[p]` (in `g`) | Peak shock magnitude at the moment of impact. |
-| **`f2: impactEnergy`** | Mean of `(mag[i] − 1)²` across `p−5..p+5` | Signal disturbance energy around impact (sustained impact scores higher than a 1-sample glitch). |
-| **`f3: maxJerk`** | `max |mag[i] − mag[i−1]|` across `p−5..p+5` | Sharpest single-step jump in acceleration (how abrupt the impact is). |
-| **`f4: tiltDeg`** | Angle (degrees) between pre-fall mean vector `a` and post-fall mean vector `b` | How much the phone rotated relative to gravity (standing upright vs. lying down). |
-| **`f5: postStillness`** | Mean squared 3-axis variance over final 40 samples (`110..149`) | **Lower = stiller.** Helps separate a person lying still after a fall from continued walking/bouncing. |
-| **`f6: preEnergy`** | Mean of `(mag[i] − 1)²` over first 25 samples (`0..24`) | How vigorously the person was moving right before the event. |
-| **`f7: verticalDelta`** | `|projection(b onto unit(a)) − norm(a)|` | How much the gravity component along the original upright axis disappeared after impact. |
+#### What one window contains
 
-### 3.3 Two-Stage Hybrid Architecture & Our Neural Network (MLP: `8 → 8 → 1`)
+The Kotlin classifier searches indices 25 through 100 for the largest magnitude, at index **p**. Indices start at zero. It takes the mean acceleration vector **a** from samples 0 through 24 and **b** from 110 through 149. The impact interval covers p minus 5 through p plus 5 inclusive.
 
-Following the two-stage smartphone architecture validated by Harari et al. (2021) — where a fast first-stage threshold filters out most ordinary daily motion before running a learned classifier — TapCall splits detection into **Stage 1 (Broad Gate)** and **Stage 2 (Tiny Neural Network)**:
+| Feature | Calculation in FallClassifier.kt | What it measures |
+| --- | --- | --- |
+| f0   unloading | clip(1 − min magnitude over p−25 to p, 0, 1) | Depth of the dip before impact. |
+| f1   peakG | Magnitude at p, in g. | Strongest shock in the search interval. |
+| f2   impactEnergy | Mean of (magnitude − 1)² over the 11 impact samples. | Disturbance around the peak. |
+| f3   maxJerk | Largest absolute change in magnitude from the preceding sample across the impact interval. | Sharpest single step in g, without division by time. |
+| f4   tiltDeg | Angle in degrees between vectors a and b. | Phone rotation across the window. |
+| f5   postStillness | Average squared distance of the final 40 three-axis samples from b. | Residual motion. Smaller values indicate less movement. |
+| f6   preEnergy | Mean of (magnitude − 1)² over the first 25 samples. | Movement at the start of the window. |
+| f7   verticalDelta | Absolute difference between the projection of b on the direction of a and the length of a. | Change along the original gravity direction. |
 
-![Two-Stage Hybrid Smartphone Fall Detection Pipeline (Harari et al., 2021, Fig. 1)](./mechanism_assets/fig_harari2021_hybrid.png)
+#### Worked example from the phone replay
 
-#### Stage 1: Broad Candidate Gate (`FallClassifier.kt`)
-Only windows meeting **either** path enter the neural network; all other windows immediately score `0.0`:
+At the highest-scoring window in clip 01, the impact reaches 2.349 g and the tilt is about 94.6 degrees. The unloading depth is 0.758 g and the final variance is 0.015 g². These values meet the first candidate condition in Section 3.3.
+
+**Standardization.** Each feature uses its own training mean and standard deviation. For tilt, (94.59 − 36.83) / 42.17 gives about 1.37. This lets the network combine angles, acceleration and energy readings on comparable scales.
+
+**What gets lost.** The eight numbers compress 450 raw axis readings. Two windows with similar summaries can differ in the order of changes around the peak. The USB demonstration examines this sequence in an additional check described in Section 3.7.
+
+**Implementation**   [Feature calculation](../android/app/src/main/kotlin/com/tapcall/FallClassifier.kt) and [Dart comparison](../lib/fall_detection.dart).
+
+### 3.3 Two-stage phone detector
+
+#### Stage 1. Candidate selection
+
+In neural mode, a window must pass at least one of the following conditions. Otherwise the classifier returns zero. The first condition allows strong impacts with either unloading or rotation. The second accepts some softer impacts with a large tilt and little residual motion.
+
 ```text
-Hard-Impact Path:
+Higher-impact path
     peakG >= 2.0  AND  (unloading >= 0.22  OR  tiltDeg >= 35 deg)
 
-Softer-Fall Path (catches slower/cushioned falls):
+Lower-impact path
     peakG >= 1.55 AND  tiltDeg >= 50 deg   AND postStillness <= 0.08
 ```
 
-#### Stage 2: Compact Multi-Layer Perceptron (`8 → 8 → 1` MLP)
-A **Multi-Layer Perceptron (MLP)** is the classic feedforward neural network. Each neuron multiplies its inputs by learned **weights**, adds a learned **bias**, and passes the result through a non-linear activation function so the network can learn complex combinations (for example: *"high impact + large tilt + very low post-fall motion = likely fall; high impact + high post-fall bouncing = likely dropped phone"*).
+#### Stage 2. Compact multi-layer perceptron
 
-![Figure 4. Compact 8 -> 8 -> 1 Multi-Layer Perceptron (MLP) deployed on the phone in TapCall](./mechanism_assets/fig_tapcall_mlp.png)
+Each hidden unit takes the weighted sum of all eight standardized inputs, adds a learned bias and applies ReLU, which sets negative values to zero. The output layer combines eight activations with another set of weights and a bias. A sigmoid maps the result to a score between zero and one.
 
-- **Total Learnable Parameters:** `(8 × 8 weights + 8 biases) + (8 weights + 1 bias)` = **only 81 floating-point parameters** (`648 bytes` of `Double` weights, or `776 bytes` total including the 16 Z-score mean/std normalization constants!).
-- **Zero External ML Runtime Bloat:** Written directly in ~30 lines of pure Kotlin (`FallClassifier.kt`) and mirrored identically in Dart (`lib/fall_detection.dart`) — no multi-megabyte TFLite or PyTorch Mobile library needed.
-- **Alert & Safety Policy:** The probability score is checked against caregiver-chosen sensitivity (**High ≥ 65%**, **Balanced ≥ 80%**, **Low ≥ 90%**) with a **60-second cooldown**. In active mode, a cancelable **15 / 30 / 45-second countdown** gives the user time to tap **"I'm OK — Cancel"** (or optionally say *"I'm OK"* if voice cancellation is enabled in settings) before escalating to SOS. **Shadow Mode** logs triggers silently for safe testing.
+![Figure 4. The carried phone uses eight features, eight hidden units and one output score.](./mechanism_assets/fig_tapcall_mlp.png)
 
-```mermaid
-flowchart TD
-    Sensor["50 Hz 3-Axis Accelerometer Service"] --> Grid["Interpolate to 150-Sample 3.0s Grid and Reject Gaps > 250ms"]
-    Grid --> Feat["Extract 8 Engineered Features (f0..f7)"]
-    Feat --> Mode{"Selected Mode in Settings"}
+**Parameter count.** The input layer contributes 8 × 8 weights and 8 biases. The output uses 8 weights and 1 bias. That gives 81 learned parameters, or 648 bytes of double-precision values. Including the 16 normalization constants brings the numeric payload to 776 bytes, excluding runtime objects.
 
-    Mode -->|"Neural Network MLP"| Gate{"Stage-1 Candidate Gate Passes?"}
-    Gate -->|"No"| Zero["Score = 0.0"]
-    Gate -->|"Yes"| MLP["Z-Score Standardize then 8 -> 8 ReLU -> 1 Sigmoid"]
-    MLP --> Score["Fall Score (0.0 to 1.0)"]
+**Reading the output.** Clip 01 reaches 0.9738 at 4.66 seconds. That is a score for one window. It does not establish a 97.38% chance of a real fall. The same network runs directly in Kotlin with a Dart implementation for comparison.
 
-    Mode -->|"Threshold Only No NN"| Rule["Fixed 3-Feature Linear Formula: Impact, Unloading, Tilt"]
-    Rule --> Score
+#### From a score to a phone alert
 
-    Score --> Policy{"Score >= Sensitivity Threshold and Cooldown Clear?"}
-    Policy -->|"No"| Keep["Keep Monitoring"]
-    Policy -->|"Yes"| Shadow{"Shadow Mode Enabled?"}
-    Shadow -->|"Yes"| Log["Log Silently to Local 30-Day History"]
-    Shadow -->|"No"| Count["Launch Full-Screen Cancelable Countdown"]
-    Count -->|"User Cancels or Says I'm OK"| Keep
-    Count -->|"Countdown Expires"| SOS["Escalate to TapCall SOS Pipeline"]
-```
+A caregiver selects high sensitivity (0.65), balanced (0.80, the default) or low sensitivity (0.90). A lower threshold admits more events. The carried service also checks the pending state and a 60-second cooldown before opening a new event.
 
-### 3.4 Why Use a Tiny MLP Instead of a Deep CNN or ConvLSTM?
+![Figure 5. Both phone detectors use the same sensor window and alert policy.](./mechanism_assets/path_phone.png)
 
-A common design question is: *"Deep learning models like CNNs and LSTMs are widely used — why does TapCall run a compact MLP on the phone instead of a large CNN?"* The four peer-reviewed studies provide three concrete engineering reasons:
+**Silent test.** The phone records a local event and keeps monitoring. The history retains 30 days. A matching desktop demo can synchronize this preference with a debug phone. Check the current value after disconnecting.
 
-1. **Deeper Models Overfit Small Fall Datasets (Santos et al., 2019):**
-   Santos et al. built **`CNN-3B3Conv`** (6 convolutional layers + 2 max-pooling layers + 64-32-2 dense layers), assuming inference would be offloaded to an external **fog server (such as a Raspberry Pi)** rather than running continuously on a low-RAM phone. Without data augmentation, accuracy on the small URFD dataset dropped sharply from **99.86% down to 85.71%**. Even more tellingly, on the SmartWatch dataset, a simpler 1-layer **`CNN-1Conv` (99.92%) beat the deeper `CNN-3Conv` (98.43%)**:
-   > *"When one increases the model complexity (adding more layers and blocks), overfitting also increases. As in this case, simple models can be more accurate."* — Santos et al. (2019), *Sensors* 19(7), 1644, p. 9.
+**Active monitoring.** The phone offers a countdown of 15, 30 or 45 seconds. The user can cancel, optionally say “I'm OK” when voice cancellation is enabled, or request immediate help. An expired countdown starts the configured SOS flow.
 
-   ![Deep CNN-3B3Conv Architecture Contrast (Santos et al., 2019, Fig. 4)](./mechanism_assets/fig_santos2019_cnn.png)
+![Research example of a two-stage smartphone detector from Harari et al. (2021), Fig. 1.](./mechanism_assets/fig_harari2021_hybrid.png)
 
-2. **Superior Speed & Tiny Memory Footprint for Mobile Devices (Guo & Nakayama, 2025):**
-   Guo & Nakayama compared engineered-feature models directly against 1D-CNN and CNN-BiGRU (Table 10 below). Feature-engineered models ran in **0.015–0.069 ms per window** with compact footprints (`< 0.4 MB` for SVM), whereas CNN-BiGRU took up to **55× longer to train** and up to **3.47 MB** — yet their lightweight feature pipeline still reached **95.35% sensitivity and 98.12% specificity** when tested cross-dataset on real-world FARSEEING falls.
+The research diagram illustrates an earlier two-stage approach. Figure 5 above describes the implementation used by TapCall.
 
-   ![Computational Complexity Comparison on Mobile-Relevant Models (Guo & Nakayama, 2025, Table 10)](./mechanism_assets/fig_guo2025_compute_table.png)
+### 3.4 Why use a small model on the phone?
 
-3. **Small Real-World Datasets & 24/7 Battery Budget (Harari et al., 2021):**
-   > *"Fall detection datasets are relatively small (i.e., including only tens/hundreds of falls) which may be more suitable for a different machine learning model... Further, while it is feasible to apply deep learning applications on a smartphone, continuously running such models (as required in a real-time fall detection system) might result in expensive computational cost."* — Harari et al. (2021), *J. NeuroEngineering & Rehabilitation* 18:124, pp. 10–11.
+The carried detector evaluates overlapping windows throughout the day. A small feature model keeps inference work bounded. The cost of sensor acquisition, keeping the processor awake and displaying alerts still needs to be measured on each device.
 
-### 3.5 Training Datasets & TapCall's Real Colab Results
+**Model capacity.** Santos et al. (2019) compared convolutional architectures and described overfitting with additional layers in some small datasets. A larger network may need more examples to learn motion patterns that generalize across people.
 
-Real-world falls are rare and unethical to stage on frail seniors — Harari et al. (2021) note that capturing **just one real fall can require ~1,400 recording days**, and the largest public real-world repository (**FARSEEING**) has released only **22 verified fall files**. Therefore, researchers train on open simulated fall + Activities of Daily Living (ADL) datasets (such as **SisFall**, **UMAFall**, **UniMiB SHAR**, **MobiAct**, and **KFall**) while explicitly accounting for hard negatives.
+![Deep CNN-3B3Conv Architecture Contrast (Santos et al., 2019, Fig. 4)](./mechanism_assets/fig_santos2019_cnn.png)
 
-In TapCall's reproducible training notebook (`tools/fall_detection_colab.ipynb`), we combined three sources (total **18,542 Stage-1 candidate windows** across **67 subject groups**):
+**Computation.** Guo and Nakayama (2025) compared feature-based models with convolutional and recurrent alternatives. Their timing table describes their own experiment. TapCall handset latency requires a separate measurement.
 
-| Training Data Source | Candidate Windows | Fall Windows | Non-Fall Windows | Subjects / Context |
-|---|---:|---:|---:|---|
-| **SisFall** (Sucerquia et al., 2017) | 16,379 | 5,373 | 11,006 | 38 subjects (includes real ADLs from **15 older adults**) |
-| **UMAFall** (Casilari et al., 2017) | 1,863 | 597 | 1,266 | 19 subjects (smartphone carried in **trouser pocket**) |
-| **Synthetic Phone Drops** | 300 | 0 | 300 | 10 hard-negative groups (floor & bed bounce waveforms) |
-| **Total** | **18,542** | **5,970** | **12,572** | **67 subject groups** |
+![Computational Complexity Comparison on Mobile-Relevant Models (Guo & Nakayama, 2025, Table 10)](./mechanism_assets/fig_guo2025_compute_table.png)
 
-> [!TIP]
-> **Why Include Synthetic Phone Drops?**
-> In Harari et al.'s 2,070-day real-life study, **16 of the 26 non-stumble false positives (62%) were simply people dropping their phone**! Teaching the classifier explicit phone-drop negatives directly targets the biggest source of everyday false alarms.
+**Battery and data.** Harari et al. (2021) discuss the small number of recorded falls and the cost of continuous computation. TapCall keeps its classifier local and treats delivery, energy use and missed events as separate engineering questions.
 
-#### Why Subject-Wise Splitting Matters (Preventing Data Leakage)
-If you randomly shuffle 3-second windows across training and testing sets, overlapping clips from the **same person** end up in both sets. The model memorizes that person's walking style (**data leakage**) and looks artificially accurate. Instead, TapCall splits strictly **by subject**:
-- **Training set:** 11,593 windows (42 subjects)
-- **Validation set:** 3,803 windows (11 unseen subjects — used to select the best epoch)
-- **Held-out Test set:** 3,146 windows (14 completely unseen subjects: 957 falls, 2,189 non-falls)
+### 3.5 Training data and the original window benchmark
 
-#### Actual Colab Held-Out Unseen-Subject Benchmark (Candidate Windows at Threshold 0.50)
+The [training notebook](../tools/fall_detection_colab.ipynb) compares models on **18,542 windows that passed the candidate gate**. The 67 groups comprise 57 participant groups and 10 synthetic groups. Activities of daily living (ADLs) provide examples of ordinary movement.
 
-To verify how much accuracy is traded off by running a tiny 81-parameter MLP instead of a raw-waveform convolutional network on the phone, our Colab notebook (`tools/fall_detection_colab.ipynb`) benchmarks the `8 → 8 → 1` MLP directly against PyTorch's **`TinyFallCNN`** (`3×150` raw XYZ input → `Conv1D(16, k=7)` + BN + ReLU + `MaxPool1D(2)` → `Conv1D(32, k=5)` + BN + ReLU + `MaxPool1D(2)` → `Conv1D(32, k=3)` + BN + ReLU → `AdaptiveAvgPool1D(1)` → `Dropout(0.2)` → `Linear(32→1)` + Sigmoid; **6,241 trainable parameters**):
+| Source | Windows | Fall | Non-fall | Context |
+| --- | ---: | ---: | ---: | --- |
+| SisFall | 16,379 | 5,373 | 11,006 | 38 subjects, including 15 older adults contributing daily activities |
+| UMAFall | 1,863 | 597 | 1,266 | 19 subjects with a pocket phone |
+| Synthetic drops | 300 | 0 | 300 | 10 groups of floor and bed impacts |
+| **Total** | **18,542** | **5,970** | **12,572** | **67 groups** |
 
-![Colab Benchmark 1D-CNN Architecture (TinyFallCNN on Raw 50 Hz XYZ Accelerometer Waveforms)](./mechanism_assets/fig_tapcall_1dcnn.png)
+**Why include phone drops?** The device can hit the floor while the person remains standing. Synthetic drops give the classifier examples of that distinction. The ten groups share one generator.
 
-| Model (Evaluated on Unseen Subjects after Stage-1 Gate, Threshold 0.50) | ROC-AUC | Accuracy | Fall Precision | Fall Recall (Sensitivity) | Fall F1 | Non-Fall Specificity |
-|---|---:|---:|---:|---:|---:|---:|
-| Logistic Regression (Linear on 8 features) | 0.9961 | 96.0% | 89.5% | 98.5% | 93.8% | 94.9% |
-| **TapCall MLP Architecture (`8 → 8 → 1`)** | **0.9985** | **98.2%** | **96.5%** | **97.7%** | **97.1%** | **98.4%** |
-| Tiny 1D-CNN (`TinyFallCNN`, Raw 50 Hz, 16-32-32 channels) | 0.9999 | 99.0% | 97.2% | 99.8% | 98.5% | 98.7% |
+**Development split.** Keeping a person's overlapping windows together reduces leakage. The original comparison used 11,593 training windows in 42 groups, 3,803 validation windows in 11 groups and 3,146 test windows in 14 groups. The test subset included 957 positive and 2,189 negative windows.
 
-*(Note: The benchmark table evaluates held-out Stage-1 candidate windows at decision threshold `0.50`, whereas the deployed app defaults to a more conservative **Balanced ≥ 0.80** threshold after refitting the export scaler and weights across the training groups.)*
+**What counts as a candidate?** The training pipeline samples positive windows near a peak and spaces negative windows a second apart. The phone evaluates a rolling window every 20 ms once enough data is available. A single impact can therefore appear in many more windows on the live phone.
 
-**Takeaway:** Our 81-parameter MLP captures almost all of the 1D-CNN's performance (**only 0.8 percentage points accuracy / 0.0014 ROC-AUC gap**) while slashing complexity from 6,241 parameters down to 648 bytes of learned parameters (776 bytes with normalization constants) in pure Kotlin math with zero ML library overhead.
+#### Candidate windows at a 0.50 cutoff
 
-### 3.6 Neural Network (MLP) vs. Non-Neural-Network (`Phone Threshold Only / No NN`)
+| Model | ROC-AUC | Accuracy | Precision | Recall | F1 | Specificity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Logistic regression | 0.9961 | 96.0% | 89.5% | 98.5% | 93.8% | 94.9% |
+| **Phone MLP** | **0.9985** | **98.2%** | **96.5%** | **97.7%** | **97.1%** | **98.4%** |
+| Tiny 1D-CNN | 0.9999 | 99.0% | 97.2% | 99.8% | 98.5% | 98.7% |
 
-TapCall includes a live toggle in **Settings → Fall Detection** to compare **Neural Network** directly against **Phone Threshold Only (No NN)** on the exact same phone and sensor stream.
+> **How to report these numbers**
+> The comparison excludes windows rejected before scoring. Export refitted the scaler across the data and regrouped participants, so the original test split lost independence. The final phone defaults to 0.80. A 98.2% window accuracy cannot establish how many real falls a phone will detect.
 
-When `useNeural = false`, `FallClassifier.kt` skips the Stage-1 gate and MLP and runs a simple 3-variable hand-tuned formula:
+The [baseline audit](../tools/phone_fall/BASELINE.md) also records a difference in export precision. The available artifacts do not establish an exact match between a particular notebook run and the deployed weights. For current recording-level comparisons, use Section 3.7.
+
+### 3.6 Neural network and threshold-only modes
+
+Under Fall Detection, the caregiver can compare the neural network with **Phone Threshold Only (No NN)** on the same phone. When `useNeural` is false, the classifier skips the neural candidate gate and calculates a weighted score from impact, unloading and tilt.
 
 ```text
 If peakG < 1.8 g:
@@ -338,71 +291,174 @@ Otherwise:
     score      = 0.50 * impactTerm + 0.25 * unloadTerm + 0.25 * tiltTerm
 ```
 
-#### Why Threshold-Only Struggles Compared to Machine Learning
-Notice what the threshold formula **cannot see**: it completely ignores **post-fall stillness (`f5`)**, **impact energy (`f2`)**, **jerk (`f3`)**, **pre-fall energy (`f6`)**, and **vertical projection change (`f7`)**. Worse, adding more rigid `if/else` rules quickly breaks: making thresholds looser floods the user with false alarms, while tightening them misses soft or cushioned falls.
+**Worked comparison.** An impact of 2.7 g, unloading of 0.45 g and tilt of 60 degrees give a score of 0.75. That crosses 0.65 and stays below 0.80. A different level of motion after the impact would leave this score unchanged. The neural model can use that motion as an additional input.
 
-Peer-reviewed benchmarks show this gap starkly:
+#### What the training comparison tested
 
-1. **Controlled Benchmark (Yu, Jang & Xiong, 2021 — KFall, Table 3):**
-   On 444 falls and 507 ADLs, the **Threshold** method suffered **84 false alarms out of 507 ADLs (83.43% specificity)**, whereas **SVM** reached **94.87% specificity** (26 FP) and **ConvLSTM** reached **99.01% specificity** (5 FP). Yu et al. also highlight Bagalà et al. (2012), who tested **13 published threshold algorithms on 29 real-world falls** and found they averaged only **57% sensitivity and 83% specificity**.
+The notebook also evaluated a convolutional model on three channels of 150 raw samples. Three 1D convolution stages use 16, 32 and 32 channels with kernel sizes of 7, 5 and 3. The network uses batch normalization, ReLU, pooling, dropout and one final output.
 
-   ![Benchmark: Threshold vs SVM vs ConvLSTM on KFall and FARSEEING (Yu et al., 2021, Tables 3 & 4)](./mechanism_assets/fig_kfall2021_benchmark.png)
+![Training comparison. TinyFallCNN processes raw acceleration with 6,241 trainable parameters.](./mechanism_assets/fig_tapcall_1dcnn.png)
 
-2. **Prospective Real-World Reality Check (Harari et al., 2021 — Fig. 5 & p. 10):**
-   Comparing prospective real-life accelerometer studies, **machine-learning models beat threshold-based models across every metric**:
-   - **Sensitivity:** `76.5%` (ML) vs. `61.7%` (Threshold)
-   - **Precision:** `29.9%` (ML) vs. `19.9%` (Threshold)
-   - **F1-Score:** `0.421` (ML) vs. `0.204` (Threshold)
+The historical window comparison found a difference of 0.8 percentage points in accuracy between this model and the 81-parameter phone network. TapCall ships the compact feature model. The camera uses a different convolutional network to locate body landmarks.
 
-   At the same time, Harari et al.'s own 2,070-day clinical trial (14,904,000 clips, 23 patients) is a vital lesson on the **Lab-to-Real-World Gap**: a model with **0.995 lab AUROC** achieved **73.0% sensitivity** (27 of 37 real falls detected) and **37.5% precision** (1 false alarm every 46 days; >99.9% specificity) in daily life!
+**Implementation**   [Both phone classifiers](../android/app/src/main/kotlin/com/tapcall/FallClassifier.kt) and [training comparison](../tools/fall_detection_colab.ipynb).
 
-   ![Prospective Real-Life Fall Detection Performance Across Studies (Harari et al., 2021, Fig. 5)](./mechanism_assets/fig_harari2021_reallife.png)
+#### What published studies can and cannot tell us
 
-> [!WARNING]
-> **Honest Limitations of TapCall's Experimental Fall Detection**
-> - **Not clinically validated:** Trained on public simulated fall datasets + older-adult ADLs + synthetic drops, not prospective elderly clinical trials.
-> - **Phone drops & pocket looseness:** Hard drops can still resemble falls; always test in **Shadow Mode** first.
-> - **Android lock-screen restriction:** While the 50 Hz background service keeps detecting falls and posts a full-screen alarm countdown when the screen is off, **automatically launching a third-party WhatsApp video call while the phone is locked remains device- and OS-policy-dependent**.
+**Controlled tests.** In Yu et al. (2021), a threshold method produced 84 false positives among 507 daily activities. The support vector machine produced 26 and the convolutional recurrent model produced five. These are comparisons on the authors' datasets with their own decision rules.
 
-### 3.7 Optional Edge AI Camera Vision Module (2D-CNN `YOLOv8n-pose`)
+![Benchmark: Threshold vs SVM vs ConvLSTM on KFall and FARSEEING (Yu et al., 2021, Tables 3 & 4)](./mechanism_assets/fig_kfall2021_benchmark.png)
 
-While the **carried smartphone** runs the lightweight `8 → 8 → 1` MLP on 50 Hz accelerometer data, TapCall's optional standalone **edge AI camera module** (`firmware/k230/k230_fall_stand.py` & `fall_logic.py`) uses a **2D Convolutional Neural Network (CNN)** running locally on its dedicated hardware NPU — no video ever leaves the room:
+**Daily use.** Harari et al. (2021) report 27 detections among 37 real falls over 2,070 recording days. The reported sensitivity was 73.0% and precision was 37.5%. A rare event can produce low precision even when most daily activities pass without a warning.
 
-1. **2D-CNN Pose Extraction (`YOLOv8n-pose`):** Captures `640×480` RGB frames, resizes/letterboxes them to `320×320×3`, and runs the quantized `yolov8n-pose.kmodel` 2D-CNN (multi-scale convolutional backbone + PANet feature fusion + pose detection head) to output person bounding boxes and **17 COCO body keypoints** (head, shoulders, hips, knees, ankles).
-2. **Temporal Pose Fall Logic (`fall_logic.py`):** Tracks each person across frames, monitoring torso tilt angle, sudden downward center-of-mass drop, and sustained post-fall stillness on the floor.
-3. **Hardware Escalation:** When a fall is confirmed, the vision module sends an alert over UART to the ESP32-S3 Call Stand, which relays the trigger over BLE to TapCall's cancelable SOS countdown.
+![Prospective Real-Life Fall Detection Performance Across Studies (Harari et al., 2021, Fig. 5)](./mechanism_assets/fig_harari2021_reallife.png)
 
-![Optional Edge AI Vision Module: 2D-CNN (YOLOv8n-pose) + Temporal Pose Fall Logic](./mechanism_assets/fig_tapcall_vision_cnn.png)
+> **Limits of the TapCall prototype**
+> The classifier has been tested on staged movements and selected examples. A loose pocket, a jump, picking up the phone and dropping it on a soft surface can resemble a fall. A slow slide or an unattended phone can leave little evidence. A lack of alerts does not establish that someone is safe.
 
----
+### 3.7 Motion Replay and USB Live
 
-## 4. Voice Assistant Mechanism (Local vs. External LLM & What Is an API?)
+**On the phone.** The carried service uses the original classifier and alert policy. In the USB demonstration, the separate Motion Live application calculates a score and applies an extra check called **review C**. The Mac displays the decision and reconstructs the hidden layer for inspection. The offline tour replays selected recordings without a phone.
 
-TapCall supports two complementary voice modes: an always-available **Built-In Local Voice Assistant** and an optional **External LLM AI Assistant**.
+**Why review the motion twice?** Several actions can produce the same eight summary values. Review C examines changes around the impact for low gravity, rebound, phone handling and turns. It groups repeated signals from one impact. It can reject a pickup even when the network gives it a high score.
 
-### 4.1 Built-In Local Voice Assistant (Offline-First & Deterministic)
+#### Three recordings to show
 
-1. **Speech-to-Text (`VoiceInput.kt`):**
-   Calls Android's `SpeechRecognizer` and collects up to **5 N-best candidates** (alternative guesses of what the user said). If the #1 guess mishears a Mandarin/Cantonese homophone, candidate #2–#5 often preserves the true command. The caregiver's **Response Speed** setting (**Fast / Balanced / Slower**) adjusts Android's silence-detection timers so slower speakers are not cut off mid-sentence. Optional hands-free wake phrases (such as `Assistant / 助手`) display a compact listening pill in the top bar without pushing down the three Home tiles.
-2. **Deterministic Local Intent Router (`lib/ai_voice.dart`):**
-   Matches commands across English, Traditional Chinese, and Simplified Chinese using explicit, auditable rules — including **negation safety guards** (saying *"don't call SOS"* is explicitly blocked from triggering SOS). Calling saved contacts, checking the time/weather, and opening SOS confirmation all run locally without ever needing an LLM.
-3. **Text-to-Speech (`DeviceTools.kt`):**
-   Uses Android's built-in `TextToSpeech` with user-chosen language (`en-US`, `zh-CN`, `zh-HK`/`yue-HK`), preferring installed offline voices (falling back to a matching system voice if needed), custom voice tone presets (pitch and speech rate), and granular spoken-feedback toggles (e.g., turning off page-switch chatter while keeping SOS announcements on). Kotlin caches the installed TTS voice list in memory so turning pages stays instant instead of stalling on repeated Android Binder IPC calls.
+| Clip | Observation | Explanation |
+| --- | --- | --- |
+| 01   Forward fall | First trigger at 3.92 s. Peak score 0.9738 at 4.66 s. | A decision can occur before the highest-scoring window. |
+| 06   Taking a call | Peak score 0.9998. Filtered by the demo. | The check detects phone handling from motion alone. It does not read the call state. |
+| 07   Backward fall | Peak score about 0.69. | Missed at 0.80. A 0.65 cutoff admits it at the cost of admitting more everyday motion. |
 
-### 4.2 What Is an API? (How External Requests Work)
+#### Recordings with at least one trigger at 0.80
 
-An **API (Application Programming Interface)** is a structured contract that lets two completely separate computer programs talk to each other over a network.
+| Public dataset and activity | Raw network | USB demo with review C |
+| --- | ---: | ---: |
+| UMAFall daily activities | 38 / 538 | 16 / 538 |
+| UMAFall staged falls | 203 / 208 | 203 / 208 |
+| IPqM daily activities | 13 / 496 | 1 / 496 |
+| IPqM staged falls | 329 / 339 | 329 / 339 |
 
-> [!TIP]
-> **The Restaurant Waiter Analogy**
-> - **TapCall App (on your phone)** = The **Customer** at a table.
-> - **The API** = The **Waiter** who writes down your order in a strict menu format and carries it to the kitchen.
-> - **External LLM Server (in the cloud or on a home PC)** = The **Kitchen** with big ovens (GPUs) that cooks the reply.
-> - **JSON Response** = The **Finished Dish** carried back to your table.
->
-> Your phone does not need a giant kitchen inside it — it only needs to know the **address (Endpoint URL)**, the **passcode (API Key)**, and the **menu format (JSON)**.
+Review delayed 11 detections by up to 1.32 seconds. Five UMAFall and ten IPqM staged falls remained undetected. The UMAFall source overlaps training and development. Each denominator counts recordings. The recordings do not represent continuous monitoring time.
 
-Here is an illustrative **HTTPS POST** request matching TapCall's actual `lib/ai_voice.dart` schema (`https://assistant.example/v1/chat/completions`):
+> **Check silent test before a demonstration**
+> A matching TapCall debug build can accept the silent-test setting over USB. Wait for phone sync and check the phone after disconnection. The last setting can persist. A filtered demo event can still appear in TapCall's own silent log.
+
+**Further reading**   [Motion Replay setup](../tools/phone_fall/README.md), [USB evaluation](../tools/phone_fall/LIVE.md), [review logic](../tools/phone_fall/Review.kt) and [presenter guide](./TapCall-Phone-Fall-Guide.pdf).
+
+### 3.8 Edge camera fall detection
+
+The optional camera monitors movement in its field of view. It can observe someone who leaves the phone on a table. The carried detector can work outside that field of view. Each detector makes its own decision.
+
+#### From pixels to a tracked person
+
+A pretrained 2D pose network processes a 640 × 480 RGB frame scaled and padded to 320 × 320. The camera accelerator runs the network locally. Each person has 17 possible landmarks with positions and confidence values. The tracker estimates a torso center and uses standing height in the image as a reference. The estimated distance is relative to the projected body height in the image.
+
+![The pose CNN supplies landmarks to the original rule-based camera detector.](./mechanism_assets/fig_tapcall_vision_cnn.png)
+
+**Recovering a lost pose.** The wireless script can try a single native 320 × 320 crop near recent motion or the last person. It runs the same pose network, checks that the result is plausible and converts coordinates back to the full frame. A missing skeleton alone cannot confirm a fall.
+
+#### What the temporal network sees
+
+Eight time bins of 150 ms cover 1.2 seconds for one track. Each bin takes the last visible observation. The features are horizontal shift, vertical shift, torso tilt, width-to-height ratio, drop, peak descent speed, time since the observation and visibility. An empty column has zeros including a zero visibility flag. It indicates missing evidence.
+
+**64 inputs → 12 ReLU units → one sigmoid score.** This smaller network has 793 learned parameters, excluding the pose CNN. Training used 47 URFD recordings. Another 23 were reserved for a within-dataset check. The live weights remain fixed. The network requires at least 250 ms of history and a drop of at least 0.14 standing heights. Its 0.80 reference value supplies one possible cue.
+
+**Implementation**   [Pose extraction](../firmware/k230/k230_fall_stand.py), [pose recovery](../firmware/k230/pose_focus.py), [temporal model](../firmware/k230/temporal_pose.py) and [training split](../firmware/k230/URFD.md).
+
+#### How the wireless camera confirms a fall
+
+Walking out of frame, doing a push-up and falling near the edge can all produce a low or missing skeleton. The detector keeps separate evidence for the observed descent and for the scene near the landing.
+
+![Figure 6. The wireless monitor can confirm through any of three paths.](./mechanism_assets/path_vision.png)
+
+**1. Pose rules.** The camera looks for a rapid descent and a collapsed posture. A strong descent of at least 0.36 standing heights with a peak speed of at least 0.80 heights per second can qualify for fast confirmation. This route also requires tilt above 50 degrees, at least 0.70 seconds as a candidate and three stable low centers spanning at least 180 ms. The normal route requires a candidate lasting at least 1.80 seconds and average joint movement at most 0.18 heights per second.
+
+**2. Landing review.** A 32 × 24 grid samples the green channel across the image. The check compares movement over time with persistent changes near the observed landing. It needs a supporting cue, at least 320 ms of observation and evidence that motion is settling. A visible low body can confirm through the BODY path. If the track disappears, the OCCLUDED path applies stricter motion checks and requires evidence of descent or recent low posture.
+
+**3. Relative posture.** A separate check compares the person's current position, height and shape with their earlier upright posture. It looks for sustained flattening or a qualifying loss of tracking together with local changes. The grid cannot reliably assign movement to different people. Multiple tracked people temporarily suspend both image-based reviews.
+
+> **Which checks run where?**
+> The base camera script sends pose-rule events. The desktop viewer with local review weights uses pose rules and landing review. The wireless monitor adds relative posture review and on-demand crop recovery. A high neural score alone cannot trigger SOS.
+
+**Implementation**   [Pose rules](../firmware/k230/fall_logic.py), [landing evidence](../firmware/k230/landing_evidence.py), [relative posture](../firmware/k230/relative_review.py) and [combined logic](../firmware/k230/build_focus.py).
+
+### 3.9 Vision replay results
+
+The desktop player analyzes local videos and never sends an alert. Press N for the network, Space to pause and the left or right arrow to step through analyzed frames. The demonstration loop is curated. Library statistics include all indexed recordings.
+
+#### Three clips that explain the decision
+
+| URFD clip | What appears on screen | What the viewer can conclude |
+| --- | --- | --- |
+| Fall 03 | Score 0.9826 at 6.391 s. | Low posture and landing evidence confirm 442 ms after the annotated landing. The score peaks later. |
+| Daily 33 | Score peaks at 0.9844 at 3.943 s. | A higher score than the confirmation frame of fall 03 still yields no confirmation. The longest candidate lasts 408 ms. |
+| Fall 18 | Last tracked pose at 1.334 s. Edge cue at 1.534 s. Confirmation at 1.668 s. | A drop of 0.445 standing heights preceded track loss. Motion fell from 70 cells to 12 while changes persisted near the landing. |
+
+#### One outcome per recording
+
+| Desktop configuration | Staged falls detected | Daily clips with a false alarm |
+| --- | ---: | ---: |
+| Original rules on URFD and GMDCSA24 | 23 / 97 (23.7%) | 1 / 123 (0.8%) |
+| Viewer with landing review | 71 / 97 (73.2%) | 1 / 123 (0.8%) |
+| Relative review and crop on loss | 80 / 97 (82.5%) | 1 / 123 (0.8%) |
+| Same experiment on high-angle CAUCAFall | 16 / 50 (32.0%) | 1 / 50 (2.0%) |
+
+**Counting misses.** Of 97 fall clips, the viewer confirmed 71. Eight had a cue only (8.2%) and 18 had no marker (18.6%). Both groups count toward the 26 misses. Push-ups caused the single daily false alarm in the original collection.
+
+**Timing.** URFD scores exclude premature triggers. The viewer's median delay among detected URFD falls was 417 ms after annotated landing. Other collections use clip labels. Neither phone nor carrier delay enters this measurement.
+
+**On the camera.** A separate test replayed six selected windows. A local crop recovered 30 tracked frames, yet the detector still missed two of four falls. Camera angle, people and surroundings varied between datasets. These development results cannot predict performance in a home.
+
+**Evidence**   [Viewer](../firmware/k230/VIDEO_REVIEW.md), [landing study](../firmware/k230/LANDING.md), [crop and board tests](../firmware/k230/FOCUS.md) and [vision presenter guide](./TapCall-Vision-Fall-Guide.pdf).
+
+### 3.10 Camera alerts and optional video sharing
+
+A camera event and its recording travel separately. The phone can start its countdown without waiting for the clip. The camera can save a clip while the phone is disconnected. A saved file does not prove that an alert arrived.
+
+![Figure 7. The stand forwards event codes. The paired phone retrieves video over local Wi-Fi.](./mechanism_assets/path_wireless.png)
+
+**Event.** In the live wireless script, `FALL:100` means confirmed. The optional `FALL:1` means suspected. These are event codes. The camera sends the code from IO9 to the stand’s GPIO 18 over UART with a shared ground. The stand forwards it over BLE. The screen label STAND indicates serial initialization only. The phone must separately connect to the stand and enable vision detection.
+
+**Recording.** The camera holds a rolling buffer of silent H.264 video in memory at 320 × 240, targeting 15 frames per second. Normally the clip includes about ten seconds before confirmation and ten after. No event means no saved clip. Saved files remain unencrypted on the card after cancellation and require manual cleanup.
+
+**Transfer.** With video sharing authorized, the phone requests a fresh, matching event over the local network. The stand message lacks an event ID. Authentication must finish within four seconds of the corresponding camera event. If authentication times out, the phone skips the attachment. The phone verifies the encrypted transfer before using the video.
+
+**Release.** Sharing defaults to off. Canceling the pending alert stops SOS and the pending video send. After an uncanceled SOS, the phone checks authorization, recipient, stand, event age (up to 90 seconds) and carrier size limits. It may submit a video MMS separately from SMS. Only the camera and senior phone need to share Wi-Fi. Carrier acceptance cannot verify playback.
+
+| Camera entry point | What it does |
+| --- | --- |
+| Focus demo | Runs local detection with UART alerts disabled. |
+| tapcall_wireless_test.py | Runs 40 seconds. Saves a real test clip at a timed trigger with UART off. |
+| tapcall_wireless.py | Runs until stopped. Can trigger real calls and messages. Start manually after power-up. |
+
+**Before showing a camera**   Obtain consent. Silent test logs phone events without automatic video transfer. The separate manual SMS and sample MMS test sends real messages and can incur fees. See [pairing and transport](../firmware/k230/PHONE_VIDEO.md) and [recording](../firmware/k230/RECORDING.md).
+
+## 4. Voice assistant and optional LLM
+
+One master switch enables voice commands. An optional LLM submenu adds natural conversation and saved personalities. Turning off the master switch disables both levels. Speech output for other app features has separate controls.
+
+### 4.1 Speech recognition and local actions
+
+Android speech recognition can return up to five candidate transcripts. The user can tap an assistant tile or use configured wake phrases while the app is listening. Fast, balanced and slower settings change how long the recognizer waits during pauses.
+
+The local router handles English, Traditional Chinese and Simplified Chinese. It checks for negation, local SOS phrases and saved contacts before sending an eligible request to an external model. Local intent matching works without an LLM. Speech recognition and fresh weather may still need network services.
+
+![Figure 8. Both interpretation paths return to local action checks.](./mechanism_assets/path_voice.png)
+
+**Calling.** A request for an ordinary call uses the phone dialer path. Explicit video requests use the contact shortcut flow. TapCall must resolve the spoken name to one saved contact. An ambiguous name prompts the user to say the full name. A generated number cannot become the destination.
+
+**SOS.** A recognized request opens a confirmation dialog. Only explicit confirmation starts the voice-initiated SOS. The home SOS tile and fall countdown have separate triggers.
+
+**Speech and captions.** The phone uses system text-to-speech with selected language, voice, pitch and rate. Substantive replies and check-in greetings can show large captions. After speech finishes, captions stay for about two seconds. Short page navigation cues do not need captions.
+
+**Implementation**   [Intent router](../lib/ai_voice.dart), [speech input](../android/app/src/main/kotlin/com/tapcall/VoiceInput.kt) and [speech completion](../android/app/src/main/kotlin/com/tapcall/SpeechCompletion.kt).
+
+### 4.2 What an API request contains
+
+An application programming interface (API) defines how the phone asks another program to generate a reply. For a conversation, the app sends an HTTP request and receives structured data. The device does not need to load the language model into memory.
+
+#### Simplified conversation request
 
 ```http
 POST /v1/chat/completions HTTP/1.1
@@ -415,19 +471,15 @@ Content-Type: application/json
   "response_format": {"type": "json_object"},
   "max_tokens": 300,
   "messages": [
-    {"role": "system", "content": "You are a warm, gentle companion. Return JSON with action and reply."},
+    {"role": "system", "content": "Return JSON with action and reply."},
     {"role": "user", "content": "What is a relaxing activity for this afternoon?"}
   ]
 }
 ```
 
-- **`HTTPS`:** Encrypts the message in transit between the phone and server.
-- **`Authorization: Bearer <API_KEY>`:** Proves the user has permission to call that server (and tells the provider which account to bill).
-- **`response_format: json_object` & `max_tokens: 300`:** Instructs the model to return concise, machine-parseable JSON rather than long essays.
-- **`system` message:** Sets the assistant's personality and strict JSON output rules.
-- **`user` message:** Carries the user's spoken transcript (plus up to 3 alternative STT candidates, real device time when available, and weather data when a weather intent is detected).
+The address selects the service. A bearer key authorizes use of a configured account. The system message defines reply format and persona. The user message can include the spoken transcript, up to three alternatives, device time and relevant weather context. Conversation requests ask for a JSON object and set a maximum of 300 output tokens.
 
-The server returns a structured **JSON** reply whose `choices[0].message.content` contains a JSON payload with `action` (`chat`, `call_contact`, `tell_time`, `tell_weather`, or `trigger_sos`) and `reply`:
+#### Example response
 
 ```json
 {
@@ -435,74 +487,112 @@ The server returns a structured **JSON** reply whose `choices[0].message.content
     {
       "message": {
         "role": "assistant",
-        "content": "{\"action\":\"chat\",\"reply\":\"You could put on some soft music and enjoy a warm cup of tea.\"}"
+        "content": "{\"action\":\"chat\",\"reply\":\"Try some quiet music.\"}"
       }
     }
   ]
 }
 ```
 
-TapCall parses the JSON inside `choices[0].message.content`, keeps local contact matching and explicit SOS confirmation in charge of safety actions, and hands `reply` to Android TTS to speak aloud while displaying optional frosted subtitles.
+The app parses the JSON string inside `choices[0].message.content`. Supported actions are `chat`, `call_contact`, `tell_time`, `tell_weather` and `trigger_sos`. A proposed contact action needs a name that the app can verify locally. A proposed SOS still requires user confirmation.
 
-```mermaid
-sequenceDiagram
-    actor User as Older Adult
-    participant STT as Android SpeechRecognizer
-    participant Router as Local Safety and Intent Router
-    participant API as TapCall HTTPS API Client
-    participant Server as External LLM Server
-    participant Out as Android TTS and Subtitles
+> **What leaves the device**
+> The optional LLM endpoint receives request text and context. The voice assistant does not send camera video to that endpoint. The system speech recognition service has its own data handling and connectivity requirements.
 
-    User->>STT: Speaks request
-    STT->>Router: Returns up to 5 N-best transcript candidates
-    alt Critical local command or negation detected
-        Router->>Router: Verify negation guards, contact match, or SOS confirmation
-        Router->>Out: Execute action and speak deterministic response
-    else External LLM enabled and within daily turn limit
-        Router->>API: Attach persona, device time, conditional weather, and transcript plus up to 3 alternatives
-        API->>Server: HTTPS POST JSON (response_format: json_object, max_tokens: 300)
-        Server-->>API: JSON response containing structured action and reply
-        API->>Out: Parse JSON, enforce local safety rules, speak reply and show subtitles
-    end
-    Out-->>User: Spoken answer and clear large subtitles
-```
+### 4.3 Saved profiles and optional LLM feedback
 
-### 4.3 External LLM Voice Assistant in TapCall
+**Settings.** Enable the voice assistant first. To use external generation, accept the privacy notice, enable the LLM and choose a saved profile. A profile can store a name, icon or photo, personality instructions, language, voice settings, endpoint, model name and credentials. An assistant tile can select a particular profile.
 
-- **Multiple Custom AI Personalities (`lib/voice_profiles.dart`):** Caregivers can save multiple assistants — each with its own name, custom cropped photo avatar or icon, personality instructions (*system prompt*), and individual voice tone preset — and place separate tiles for them directly on the Home screen.
-- **Two Flexible Endpoint Modes:**
-  1. **Cloud HTTPS (BYOK — Bring Your Own Key):** Connects to any standard chat-completions cloud LLM API using the user's own endpoint URL, model name, and API key.
-  2. **Private LAN Self-Hosted Mode:** Connects to a local server (`localhost`, `127.0.0.1`, `.local`, or private IPv4 ranges) running on a home computer/mini-PC (allowing a blank API key, in which case TapCall omits the `Authorization` header).
-- **Real-Time Grounding & Usage Safeguards:** Before sending a request, TapCall injects the phone's verified real clock (when available), conditional weather reading (when a weather query is matched), and the transcript plus up to 3 alternative STT candidates so the LLM can answer naturally in character without hallucinating. A configurable **daily turn limit** (default **30 turns/day**, or `0` for unlimited) guards against runaway token bills, especially if hands-free listening is enabled.
-- **Explicit Privacy Boundary:** Before external LLM chat can be switched on, TapCall displays a trilingual **Privacy & Non-Handling Notice** requiring consent: spoken transcripts go directly to the user's configured provider (or LAN server) and are **not collected or handled by the TapCall team**.
+**Connection modes.** A cloud connection requires HTTPS and an API key. Private network mode allows supported local hostnames and private IPv4 addresses. A local server may accept a blank key. Use a reachable address on the phone's network. The loopback address points to the phone itself unless a developer has set up forwarding.
 
-> [!IMPORTANT]
-> **Why Doesn't TapCall Run an LLM Directly on the Phone?**
-> An entry-level Android phone with **4 GB total RAM** typically has only **~1.2–1.3 GB free memory** and no dedicated NPU. Even a compact 4-bit quantized 1.5B–3B parameter LLM requires **~0.75–1.5 GB just for weights**, plus KV-cache and runtime overhead — risking Android **OOM-killing** the background 50 Hz Fall Detection service while causing heavy heat and battery drain. Offloading optional conversation over an API keeps the phone responsive and protects life-critical safety monitoring.
+**Daily budget.** The default is 30 turns per local calendar day. Zero means unlimited. The app reserves a turn before a generation request. The counter tracks turns. Token counts and charges depend on the provider.
 
-### 4.4 Side-by-Side Comparison: Local Voice Assistant vs. External LLM
+**Feedback for other features.** The LLM feedback setting defaults to on. It takes effect only when both assistant levels, consent and a valid active profile are present. Time and weather tiles can use that personality for a short suggestion. A check-in greeting can also use it when a valid weather reading is available. On failure, missing data or an exhausted limit, the app can speak a local reply.
 
-| Comparison Dimension | Built-In Local Voice Assistant | External LLM Voice Assistant |
-|---|---|---|
-| **Internet Requirement** | Intent routing and device time work fully offline (STT/weather depend on system service). | Cloud mode requires internet; Private LAN mode requires reachable local server on Wi-Fi. |
-| **Response Latency** | Near-instant once speech recognition finishes. | Slower (network round-trip + LLM token generation time). |
-| **Cost & Token Usage** | Free (0 LLM tokens). | Cloud APIs bill per input/output token; LAN self-hosting costs local PC power/hardware. |
-| **Privacy Boundary** | Intent routing stays completely on the device. | Spoken transcript + prompt context are transmitted to the user's chosen LLM endpoint. |
-| **Conversation Flexibility** | Limited to predefined commands (calling, time, weather, SOS). | Open-ended conversation, custom personas, storytelling, and homophone error recovery. |
-| **Reliability & Hallucination Risk** | Deterministic & reproducible; strict negation guards prevent accidental SOS. | Grounding reduces mistakes, but LLMs are probabilistic and can still misstate facts. |
-| **Role in TapCall's Hybrid Design** | **Always owns safety & core actions** (direct contact calls, SOS confirmation, offline fallback). | **Optional companion layer** for natural conversation and personalized replies. |
+### 4.4 How the two levels work together
 
----
+| Decision | Local assistant | With optional LLM |
+| --- | --- | --- |
+| Simple conversation | Select an editable local phrase. | Generate a reply in the selected persona. |
+| Time and weather | Use the phone clock and available readings. | Supply relevant facts and personalize wording. |
+| Contact request | Resolve one saved contact and choose ordinary or video calling. | Interpret natural language. The phone still resolves the destination. |
+| SOS | Detect local keywords and ask for confirmation. | A model request opens the same local confirmation. |
+| Connectivity | Routing and clock stay local. Recognition and weather have their own dependencies. | Cloud requires internet. A private endpoint needs a reachable server. |
+| Cost and privacy | No LLM tokens. Preset text stays local. | Requests can leave the phone and incur charges. |
 
-## 5. Key Engineering Takeaways
+**When the master switch is off**, independent utility tiles and scheduled prompts can still use local speech when their own speech settings allow it.
 
-1. **Never Block Critical Paths with Slow I/O:** SOS places the video call immediately while running location lookup on a bounded 2.5-second native timer (with a 3-second Flutter outer timeout) in parallel.
-2. **Design for Real Hardware, Not Ideal Simulators:** An 81-parameter MLP is fast, but without a native Foreground Service and `PARTIAL_WAKE_LOCK` for `non-wakeUp` accelerometers, Android deep sleep would drop the fall before the model ever saw it.
-3. **Avoid Data Leakage and Respect the Lab-to-Real-World Gap:** Always split wearable datasets by **subject** (not randomly by window), add real-world hard negatives like **phone drops**, and expect lower precision in real life than in lab benchmarks.
-4. **Right-Size Your AI (Hybrid Beats Hype):** Use deterministic rules for safety-critical commands, a 648-byte MLP (776 bytes with Z-score constants) for continuous 50 Hz phone sensing, a dedicated NPU 2D-CNN (`YOLOv8n-pose`) when optional room vision is attached, and an optional external API for open-ended LLM conversation.
-5. **Build Accessibility and Privacy into the Architecture:** Three large tiles, clear listening indicators, cancelable fall countdowns, and explicit API privacy notices are core engineering features — not afterthoughts.
+**Implementation**   [Profiles and limits](../lib/voice_profiles.dart), [local phrases](../lib/warm_reminders.dart) and [check-in briefing](../lib/morning_briefing.dart).
 
----
+## 5. Medication, check-ins and daily briefings
+
+### 5.1 One tap to record a dose
+
+The medication list occupies page 0, to the left of the first regular page. Each visible card shows the medication name, scheduled time and dose note. The list scrolls independently of the three-tile home pages. Caregivers add and edit reminders in settings.
+
+The app checks due reminders while in the foreground and when it resumes. It handles one eligible prompt at a time, allowing safety dialogs to take priority. A medication reminder is not a guaranteed lock-screen alarm.
+
+| Response | What the phone records | Notification behavior |
+| --- | --- | --- |
+| Taken | Completes this reminder for the day. | Records the user's response locally. |
+| Snooze | Defers by ten minutes. | Makes the reminder eligible again later. |
+| Skip | Completes the entry as skipped. | Can notify selected contacts by SMS if live alerts are enabled. |
+| No response | A configured missed-dose check can record an unconfirmed entry. | The missed-dose SMS path is simulated locally. |
+
+A tap records a self-report. It cannot verify that a dose was swallowed. The phone stores schedules and history locally and skips invalid entries when it loads saved data.
+
+### 5.2 Check-in prompts and the timeout clock
+
+Caregivers choose daily prompt times and a separate timeout, **24 hours by default**. The timeout runs from activation or the latest genuine confirmation, whichever came later. A prompt or practice response does not reset it. Missed prompt times collapse into one prompt when the app resumes.
+
+The native alarm checks the current deadline and claims a window before attempting a timeout notification. This limits duplicate submissions. Android may delay alarm delivery. Check-in and skip alerts have separate recipient groups and live SMS options. Changing recipients requires a new opt-in. Without live permission the app can simulate the alert.
+
+### 5.3 A greeting after confirmation
+
+A genuine confirmation is saved before the optional spoken greeting. The briefing can use time of day, temperature, humidity and conditions. Weather lookup has a five-second limit here. If unavailable, a time-based greeting still works. Separate time, weather and combined utility tiles use editable phrases. The weather panel normally refreshes every ten minutes while the home screen is active. A local forecast request uses the phone’s location. The default regional feed covers Hong Kong.
+
+**Implementation**   [Medication state](../lib/medications.dart), [check-in clock](../lib/checkin.dart), [recipient controls](../lib/care_alerts.dart) and [native alarm](../android/app/src/main/kotlin/com/tapcall/CareAlarm.kt).
+
+## 6. Family messages and receipts
+
+The same app can show the senior home on one phone and a caregiver view on another. Keep the senior phone in its usual role when it runs reminders and fall monitoring. The family service currently handles messages and receipts. It does not provide a remote dashboard of location, medication or fall history.
+
+### 6.1 Pair two phones
+
+The senior phone creates a single-use, 12-digit invitation valid for ten minutes. The caregiver enters the code. Both people compare a six-digit verification number and the senior confirms the match. Each phone supports one paired family member at a time.
+
+### 6.2 What a receipt means
+
+Messages can contain up to 500 characters. The senior home shows pending messages in order, with large text and a button for local speech. The user can acknowledge a message without listening. A fall alert can take priority, and an unconfirmed message can return after the app restarts.
+
+| Receipt | Evidence available to the caregiver |
+| --- | --- |
+| Device sync | The senior device obtained the message. |
+| Displayed | The app presented it on screen. |
+| Read aloud | Local text-to-speech finished playback. |
+| Acknowledged | The senior tapped the confirmation button. |
+
+Only the last action acknowledges the message. None of these receipts establishes comprehension or safety. Offline operations synchronize after reconnection and the service records receipt times. In the service design, messages still unconfirmed after 30 minutes become eligible for a reminder at a subsequent five-minute check.
+
+### 6.3 Deployment and privacy limits
+
+**Local demonstration.** The verified two-phone setup uses a local service emulator on a computer and forwarded connections. Both phones need access to that service. A shortened timeout was used to exercise reminder logic. Cross-network delivery, real push and reliable background notification behavior remain unverified.
+
+**Shared data.** The service stores message text, receipts, pairing records, device identifiers, language and push information. The messages lack end-to-end encryption. Unpairing revokes future access but can leave cached copies and service history. Family playback uses local speech without an LLM request.
+
+**Separate delivery paths.** Check-in and skip alerts use the configured SMS recipients. A camera clip can go to the authorized SOS number via MMS. Neither path uses the family message queue.
+
+**Implementation**   [Pairing and service setup](../cloud/README.md), [session](../lib/family_session.dart), [caregiver view](../lib/family_panel.dart) and [senior view](../lib/family_popup.dart).
+
+## 7. Key engineering takeaways
+
+**Keep the call independent.** Location, history and optional video have separate completion states. A call can start without a fix or clip. Submission, carrier acceptance and confirmed delivery are distinct outcomes.
+
+**Identify the detector and the unit of measurement.** A phone window, a staged video and a day of household monitoring answer different questions. Report the dataset and denominator with each result. The USB phone review and the desktop camera viewer have different checks from their live counterparts.
+
+**Make uncertainty visible.** The phone can move without its owner. A camera can lose the person behind furniture. Neither score is calibrated to an individual's risk. Testing on new people, rooms and continuous recordings would help quantify misses, delay and false alerts per hour.
+
+**Check the demonstration mode.** Rehearse with local files or UART-disabled detection. Check silent test on the phone, avoid real SOS actions and obtain consent before recording. Keep credentials, private clips and personal contact details out of presentation materials.
 
 ### References
 
@@ -512,3 +602,7 @@ sequenceDiagram
 4. Santos, G. L., Endo, P. T., Monteiro, K. H. de C., Rocha, E. da S., Silva, I., & Lynn, T. (2019). Accelerometer-based human fall detection using convolutional neural networks. *Sensors*, 19(7), 1644. https://doi.org/10.3390/s19071644
 5. Sucerquia, A., López, J. D., & Vargas-Bonilla, J. F. (2017). SisFall: A fall and movement dataset. *Sensors*, 17(1), 198. https://doi.org/10.3390/s17010198
 6. Casilari, E., Santoyo-Ramón, J. A., & Cano-García, J. M. (2017). UMAFall: A multisensor dataset for the research on automatic fall detection. *Procedia Computer Science*, 110, 32–39. https://doi.org/10.1016/j.procs.2017.06.110
+
+### Evaluation sources and reproduction
+
+Phone recordings and protocols are documented in the [baseline audit](../tools/phone_fall/BASELINE.md) and [USB evaluation](../tools/phone_fall/LIVE.md). The [URFD notes](../firmware/k230/URFD.md), [GMDCSA24 notes](../firmware/k230/VIDEO_REVIEW.md) and [CAUCAFall notes](../firmware/k230/CROSS_SCENE.md) provide attribution, usage conditions and evaluation procedures. The published repository excludes private footage, local caches and trained camera weights.
