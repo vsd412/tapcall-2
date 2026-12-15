@@ -1,0 +1,26 @@
+<resources>
+    <string name="title">Motion Live</string>
+    <string name="head">Phone fall detection</string>
+    <string name="link">Ready for USB</string>
+    <string name="hint">Select USB Live on the Mac.</string>
+    <string name="connected">USB Live · 50 Hz · v2</string>
+    <string name="warm">Sampling</string>
+    <string name="no">No alert</string>
+    <string name="yes">Demo alert</string>
+    <string name="filtered">Held by review</string>
+    <string name="score">Score %1$s · Limit %2$s</string>
+    <string name="last">Last alert   %1$s</string>
+    <string name="back">Use other apps</string>
+    <string name="stop">End demo</string>
+    <string name="background">USB stays live while you use other apps.</string>
+    <string name="usb" translatable="false">USB · v2</string>
+    <string name="progress_samples" translatable="false">%1$d / 150</string>
+    <string name="tone">Demo tone</string>
+    <string name="silent">Silent test</string>
+    <string name="synced">Controlled by Mac. Fall alerts and automatic SOS are muted.</string>
+    <string name="armed">Controlled by Mac. An enabled monitor can now send a real SOS.</string>
+    <string name="syncing">Waiting for the Mac</string>
+    <string name="local_only">Demo only. No paired monitor installed.</string>
+    <string name="pending">Check the existing alert on the phone. Sync will not cancel it.</string>
+    <string name="unavailable">Sync failed. Check the monitor’s silent setting before testing.</string>
+</resources>

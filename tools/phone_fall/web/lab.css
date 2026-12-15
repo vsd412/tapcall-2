@@ -1,0 +1,67 @@
+*{box-sizing:border-box}
+:root{font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;color:#172d40;background:#eef3f6;--green:#00685d;--line:#d3dfe6}
+body,h1,h2,dl,dd{margin:0}
+.wrap{width:min(1360px,96%);margin:auto}
+.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:white;border-bottom:1px solid var(--line);padding:15px 0}
+h1{font-size:23px;letter-spacing:-.6px}
+h2{font-size:20px}
+#lang,.batch #run,.legend span{margin-left:auto}
+.badge,#flag{font-size:14px;font-weight:650;background:#e0f5ec;color:#00594f;border-radius:7px;padding:5px 10px}
+button,a,select,input{font:inherit;color:inherit}
+button,a,select,input:not([type=range]){font-weight:600}
+button,select,input:not([type=range]){background:white;border:1px solid #b2c3ce;min-height:43px;padding:7px 12px;border-radius:8px;max-width:100%}
+button,select,input[type=range],input[type=checkbox],canvas{cursor:pointer}
+button:hover,select:hover{border-color:var(--green);background:#ebf7f4}
+button:disabled{opacity:.55;cursor:default}
+button.primary,#upload{background:var(--green);color:white;border-color:var(--green);padding-inline:22px}
+button.primary:hover,#upload:hover{background:#004e48}
+:focus-visible{outline:3px solid #0076c7;outline-offset:2px}
+section,dialog{border:1px solid var(--line);background:white;border-radius:15px;padding:20px;box-shadow:0 2px 3px #173a5506;min-width:0}
+.filters,.batch{margin:16px 0}
+.filters label,form .flex label{flex:1 1 110px;min-width:0;display:grid;gap:5px}
+.filters select,form input,form select{min-width:0;width:100%}
+.filters label:first-child,.filters label:nth-child(3){flex-grow:1.75}
+label>span,p,footer{color:#486072;font-size:14px}
+label>span{font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(315px,1fr);gap:16px}
+#item{flex:1;min-width:125px}
+p{margin:10px 0}
+#note{min-height:20px}
+canvas{width:100%;height:182px;display:block;touch-action:none}
+#scores{height:118px}
+.x{color:#0065c4}.y{color:#b64e00}.z{color:#7342a8}.nn{color:var(--green)}.rule{color:#aa5200}
+.legend{font-size:15px;min-height:36px}
+.legend b:before{content:'';display:inline-block;width:12px;height:3px;margin-right:5px;background:currentColor;vertical-align:middle}
+.legend span,#time,#duration,dd,td{font-variant-numeric:tabular-nums}
+#flag.hit,#state.hit{background:#ffead9;color:#9a3c00}
+.time{margin:8px 0 14px}
+#seek{flex:1;min-width:80px}
+input{accent-color:var(--green)}
+.check{display:flex;gap:5px;align-items:center}
+input[type=checkbox]{width:20px;margin:0}
+.side .flex{justify-content:space-between}
+.tilt{display:flex;align-items:center;padding:14px 12px;background:#f2f7fa;border-radius:12px;margin:14px 0}
+.tilt p{font-size:13px;margin:2px 0}
+.scene{perspective:300px;flex:none;width:95px;display:grid;place-items:center;height:95px}
+#phone{width:46px;height:82px;border-radius:8px;background:linear-gradient(135deg,#77d5c5,#15766b);border:4px solid #193746;box-shadow:3px 4px #668899;position:relative}
+#phone:before{content:"";position:absolute;top:0;left:30%;width:40%;background:#193746;height:5px;border-radius:0 0 4px 4px}
+dl{display:grid;grid-template-columns:1fr auto}
+dt,dd{padding:7px 0;border-bottom:1px solid #e3ebf0}
+dd{font-weight:650;text-align:right}
+a{color:var(--green);text-underline-offset:4px}
+.scroll{overflow:auto;max-height:50vh}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:15px}
+td,th{padding:10px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th{background:#eff5f7;position:sticky;top:0;z-index:1}
+td:first-child,th:first-child,td:nth-child(2){text-align:left}
+tr:nth-child(-n+2){font-weight:650;color:#005b51}
+tr:hover{background:#f1faf7}
+footer{margin:16px 0 28px}
+dialog{width:min(620px,95%);color:inherit}
+dialog::backdrop{background:#0a243e77}
+#file{display:block;margin:14px 0}
+#invalid,#error{color:#9b321a;background:#fff1eb}
+#error{padding:12px}
+@media(max-width:960px){.grid{grid-template-columns:1fr}.filters label{min-width:120px}.filters select{width:100%}.flex{gap:8px}section{padding:14px}#lang,.batch #run{margin-left:0}.legend span{font-size:13px}}
+@media(max-width:540px){h1{font-size:19px}#item{flex-basis:100%}.filters label{flex-basis:40%}#axes{width:100%}.badge{font-size:13px}button,select{padding-inline:8px}canvas{height:155px}}

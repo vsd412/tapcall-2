@@ -1,0 +1,30 @@
+<resources>
+    <string name="title">动作采集</string>
+    <string name="about">请勿试摔或拨号。保持应用在前台。运动、时间、机型、动作和参与者编号保存在本机。</string>
+    <string name="who">参与者编号（1–9999）</string>
+    <string name="choose">选择动作</string>
+    <string-array name="activities">
+        <item>从桌上拿起手机</item>
+        <item>从裤袋取出手机</item>
+        <item>举到耳边，不拨号</item>
+        <item>从躺姿坐起，手机放裤袋</item>
+        <item>从躺姿站起，手机放裤袋</item>
+        <item>从坐姿站起，手机放裤袋</item>
+        <item>放在桌面静止</item>
+    </string-array>
+    <string name="guide">准备 10 秒，再保持静止 4 秒。听到提示音后自然做动作，第二声结束。不方便的动作请跳过。</string>
+    <string name="prep">准备 · 还剩 %1$d 秒</string>
+    <string name="hold">保持静止 · 还剩 %1$d 秒</string>
+    <string name="go">现在做动作 · 还剩 %1$d 秒</string>
+    <string name="start">开始采集</string>
+    <string name="cancel">取消</string>
+    <string name="keep">保存本次</string>
+    <string name="discard">丢弃</string>
+    <string name="export">导出 ZIP · 已保存 %1$d 段</string>
+    <string name="confirm">共 %1$d 个采样点。仅在提示后完成所选动作才保存。</string>
+    <string name="saved">已保存 · 当前动作共 %1$d 段</string>
+    <string name="fail">采集中断，请重试</string>
+    <string name="unavailable">加速度计不可用</string>
+    <string name="error">无法保存</string>
+    <string name="done">已完成导出</string>
+</resources>

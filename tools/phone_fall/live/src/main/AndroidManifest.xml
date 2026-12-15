@@ -1,0 +1,25 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.sensor.accelerometer" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+    <uses-permission android:name="com.tapcall.permission.DEMO_SHADOW" />
+    <uses-permission android:name="com.tapcall.two.permission.DEMO_SHADOW" />
+    <queries>
+        <package android:name="com.tapcall" />
+        <package android:name="com.tapcall.two" />
+    </queries>
+    <application android:label="@string/title" android:allowBackup="false"
+        android:icon="@drawable/motion" android:localeConfig="@xml/locales"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <service android:name=".LiveService" android:exported="false"
+            android:foregroundServiceType="health" />
+        <activity android:name=".LiveActivity" android:exported="true"
+            android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

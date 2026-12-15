@@ -252,14 +252,22 @@ class _FallSettingsState extends State<FallSettings> {
             SwitchListTile(
               title: Text(w.pick('Shadow mode', '靜默測試', '静默测试')),
               subtitle: Text(
-                w.pick(
-                  'Save detections locally without alarms or SOS',
-                  '僅記錄偵測結果，不響鈴或呼救',
-                  '仅记录检测结果，不响铃或呼救',
-                ),
+                m.desktopControlled
+                    ? w.pick(
+                        'Controlled by the connected Mac',
+                        '由已連接的 Mac 控制',
+                        '由已连接的 Mac 控制',
+                      )
+                    : w.pick(
+                        'Save detections locally without alarms or SOS',
+                        '僅記錄偵測結果，不響鈴或呼救',
+                        '仅记录检测结果，不响铃或呼救',
+                      ),
               ),
               value: m.shadowMode,
-              onChanged: saving ? null : (v) => change('shadow', v),
+              onChanged: saving || m.desktopControlled
+                  ? null
+                  : (v) => change('shadow', v),
             ),
             if (m.carriedEnabled) ...[
               readiness(w, m),

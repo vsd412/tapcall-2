@@ -1,12 +1,44 @@
 # TapCall
 
-**TapCall** gives older adults one-tap video calling on an Android phone. An optional Bluetooth Call Stand adds physical buttons and an edge AI camera for experimental fall detection.
+**TapCall** gives older adults one-tap video calling on an Android phone. The phone can also monitor motion using its accelerometer. An optional Bluetooth Call Stand adds physical buttons and an edge AI camera. Both fall detectors are experimental.
 
 > Open the [showcase and handoff guide](docs/index.html) for UI previews, experimental branches and the Call Stand hardware checklist.
 >
 > Download the [Android preview installer](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
 
 Contacts, photos and SOS history stay on the phone.
+
+## Phone IMU demo · Motion Replay 1.5
+
+[Download the Mac kit](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay-Mac.zip) · [Download the 10-second video](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay.mp4) · [简体中文 / 繁體中文 / English](tools/phone_fall/demo/Guide.txt)
+
+**Why can picking up a phone look like a fall?** In these two pocket recordings, taking a call scores **0.9998**, higher than the staged forward fall at **0.9738**. Both exceed 0.80. The demo checks the motion around the impact and filters the pickup. A high score alone cannot tell you the probability someone fell.
+
+![A sliding window over a phone accelerometer trace feeds eight features into eight ReLU units and one score. Review C accepts the staged forward fall and filters the call.](tools/phone_fall/demo/network.gif)
+
+*Animated excerpts from [UMAFall v8](https://doi.org/10.6084/m9.figshare.4214283.v8) by E. Casilari and J. A. Santoyo-Ramón, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Converted to g and resampled at 50 Hz. The [animation](tools/phone_fall/demo/diagram.js) slows the replay and holds each peak.*
+
+### Try it on a Mac
+
+1. **Offline tour**. Unzip the kit on macOS 12 or later. Open `Motion Replay.app` on Apple silicon or Intel. The build is locally signed without Apple notarization. If macOS blocks it, open `Replay.html` for the offline tour. Play the eight clips continuously or select 01 and 06 and press **P** for their peak scores. Click any input or hidden unit for details.
+2. **USB Live**. Install Android Platform Tools and the included `Motion-Live.apk` on an Android 8+ phone with an accelerometer. Follow the [USB guide](tools/phone_fall/demo/Guide.txt) and select **USB Live** in the Mac app. Guests can explore TapCall while Motion Live runs in the background. The Mac displays the latest accepted event and its timestamp. The demo keeps live samples in memory.
+3. **Silent test**. Every Mac launch starts with silent test on and demo tone off. With a [matching TapCall debug build](tools/phone_fall/README.md#pairing), the Mac sets the phone preference on connection, reconnection and every change. Wait for **Phone synced**. The phone keeps the setting after disconnect. **Demo only** or **Not synced** means you must check any phone monitor separately. Turning silent test off can allow an enabled monitor to send a real SOS. Sync does not start monitoring or cancel an existing alert.
+
+### How the phone decides
+
+At 50 Hz, the first window uses **samples 1–150**. After 20 ms it uses **2–151**. All 150 readings contribute to eight motion features. When a window passes the initial movement check, [v2](android/app/src/main/kotlin/com/tapcall/FallClassifier.kt) standardizes the features and runs **8 ReLU units → 1 sigmoid score**.
+
+- In **USB Live**, [Motion Live](tools/phone_fall/live/src/main/kotlin/org/motionstudy/live/LiveDetector.kt) makes the decision on Android. At or above the selected threshold, [review C](tools/phone_fall/Review.kt) checks for low gravity, rebound, handling and turns. The Mac displays the data, reconstructs the hidden activations and shows the phone's verdict. Offline replay uses precomputed results from the same classifier and review.
+- **TapCall's carried monitor** independently uses the [original Android alert logic](android/app/src/main/kotlin/com/tapcall/FallMonitorService.kt). It does not apply review C. The paired debug build shares the silent-test setting. A filtered demo event can still appear in TapCall's local silent log.
+
+| Public recordings at 0.80 | Raw v2 | Demo with review C |
+| --- | ---: | ---: |
+| UMAFall daily activities with a false alarm | 38 / 538 | 16 / 538 |
+| IPqM daily activities with a false alarm | 13 / 496 | 1 / 496 |
+| UMAFall staged falls detected | 203 / 208 | 203 / 208 |
+| IPqM staged falls detected | 329 / 339 | 329 / 339 |
+
+Each recording counts once. Review delayed 11 detections by up to 1.32 seconds. UMAFall overlaps training and some recordings informed the checks. These results describe the [public-data replay](tools/phone_fall/LIVE.md). Performance during natural falls remains unknown.
 
 ## Local video demo
 
@@ -230,6 +262,7 @@ tapcall-2/
 │   ├── VoiceInput.kt        # Android speech recognizer bridge with N-best candidates
 │   └── WeatherLocation.kt   # Device location lookup for SOS & local weather
 ├── tools/
+│   ├── phone_fall/          # Motion Replay, USB companion and public-data evaluation
 │   └── fall_detection_colab.ipynb # Shareable Colab pipeline for training & exporting MLP weights
 ├── firmware/
 │   ├── WIRING.md            # Step-by-step GPIO wiring diagrams, voltage notes & troubleshooting
@@ -279,6 +312,7 @@ Open the `firmware/` folder in VS Code with the **PlatformIO IDE** extension, co
 | --- | --- | --- |
 | Voice assistant | Local commands, optional LLM profiles and hands-free listening | [Guide](EXPERIMENTAL_VOICE_AI.md) |
 | Fall detection (experimental) | Carried phone motion monitoring and Call Stand vision | [Guide](EXPERIMENTAL_FALL_DETECTION.md) |
+| Phone IMU demo | Motion Replay, USB Live and false alarm analysis | [Setup](tools/phone_fall/README.md) · [Evaluation](tools/phone_fall/LIVE.md) |
 | Medication reminders | Scrollable medication list on page 0, one-tap logging and optional caregiver SMS on skip | [Guide](EXPERIMENTAL_MEDICATION.md) |
 | Scheduled check-ins | Confirm with **I'm OK** or use **Call SOS** for help. Only confirmation resets the alert timer. | [Guide](EXPERIMENTAL_CHECKIN.md) |
 | Family messaging | Senior and caregiver roles, queued messages, local read-aloud and confirmation receipts | [Demo and deployment](cloud/README.md) |

@@ -1,0 +1,24 @@
+plugins {
+    id 'com.android.application' version '9.3.1'
+}
+
+// Use the frozen v2 classifier and the same motion checks as the offline review.
+def classifier = tasks.register('prepareClassifier', Sync) {
+    from '../../../android/app/src/main/kotlin/com/tapcall/FallClassifier.kt'
+    from '../Review.kt'
+    into layout.buildDirectory.dir('generated/v2')
+}
+android {
+    namespace 'org.motionstudy.live'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.motionstudy.live'
+        minSdk 26
+        targetSdk 36
+        versionCode 3
+        versionName '1.2'
+    }
+    sourceSets.main.kotlin.srcDir('build/generated/v2')
+}
+preBuild.dependsOn classifier
+dependencies { testImplementation 'junit:junit:4.13.2' }

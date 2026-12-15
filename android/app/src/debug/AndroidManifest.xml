@@ -4,4 +4,17 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <permission android:name="${applicationId}.permission.DEMO_SHADOW"
+        android:protectionLevel="signature" />
+    <queries>
+        <package android:name="org.motionstudy.live" />
+    </queries>
+    <application>
+        <service android:name=".DemoShadowService" android:exported="true"
+            android:permission="${applicationId}.permission.DEMO_SHADOW">
+            <intent-filter>
+                <action android:name="org.motionstudy.live.SHADOW" />
+            </intent-filter>
+        </service>
+    </application>
 </manifest>

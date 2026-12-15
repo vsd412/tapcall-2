@@ -1,0 +1,30 @@
+<resources>
+    <string name="title">動作採集</string>
+    <string name="about">請勿試摔或撥號。保持應用程式在前景。運動、時間、機型、動作和參與者編號儲存在本機。</string>
+    <string name="who">參與者編號（1–9999）</string>
+    <string name="choose">選擇動作</string>
+    <string-array name="activities">
+        <item>從桌上拿起手機</item>
+        <item>從褲袋取出手機</item>
+        <item>舉到耳邊，不撥號</item>
+        <item>從躺姿坐起，手機放褲袋</item>
+        <item>從躺姿站起，手機放褲袋</item>
+        <item>從坐姿站起，手機放褲袋</item>
+        <item>放在桌面靜止</item>
+    </string-array>
+    <string name="guide">準備 10 秒，再保持靜止 4 秒。聽到提示音後自然做動作，第二聲結束。不方便的動作請跳過。</string>
+    <string name="prep">準備 · 還剩 %1$d 秒</string>
+    <string name="hold">保持靜止 · 還剩 %1$d 秒</string>
+    <string name="go">現在做動作 · 還剩 %1$d 秒</string>
+    <string name="start">開始採集</string>
+    <string name="cancel">取消</string>
+    <string name="keep">儲存本次</string>
+    <string name="discard">捨棄</string>
+    <string name="export">匯出 ZIP · 已儲存 %1$d 段</string>
+    <string name="confirm">共 %1$d 個取樣點。僅在提示後完成所選動作才儲存。</string>
+    <string name="saved">已儲存 · 目前動作共 %1$d 段</string>
+    <string name="fail">採集中斷，請重試</string>
+    <string name="unavailable">加速度計無法使用</string>
+    <string name="error">無法儲存</string>
+    <string name="done">已完成匯出</string>
+</resources>

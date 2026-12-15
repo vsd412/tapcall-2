@@ -1,0 +1,24 @@
+<resources>
+    <string name="title">动作演示</string>
+    <string name="head">手机跌倒检测</string>
+    <string name="link">等待连接</string>
+    <string name="hint">在 Mac 点击「USB 实时」。</string>
+    <string name="connected">USB 实时 · 50 Hz · v2</string>
+    <string name="warm">采样中</string>
+    <string name="no">未触发</string>
+    <string name="yes">演示触发</string>
+    <string name="filtered">复核已拦截</string>
+    <string name="score">得分 %1$s · 阈值 %2$s</string>
+    <string name="last">最近触发   %1$s</string>
+    <string name="back">返回其他应用</string>
+    <string name="stop">结束演示</string>
+    <string name="background">切换应用后，USB 演示会继续运行。</string>
+    <string name="tone">演示提示音</string>
+    <string name="silent">静默测试</string>
+    <string name="synced">由 Mac 控制。跌倒报警和自动求救已静默。</string>
+    <string name="armed">由 Mac 控制。已启动的监测可能发起真实求救。</string>
+    <string name="syncing">等待 Mac 同步</string>
+    <string name="local_only">仅演示应用，未安装配套监测程序。</string>
+    <string name="pending">请检查手机上已有的警报。同步不会取消它。</string>
+    <string name="unavailable">同步失败，请先检查手机监测的静默设置。</string>
+</resources>

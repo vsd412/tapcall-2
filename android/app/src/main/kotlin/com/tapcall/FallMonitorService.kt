@@ -69,7 +69,8 @@ class FallMonitorService : Service(), SensorEventListener {
             .addAction(0, getString(R.string.fall_stop), stop).build()
         ServiceCompat.startForeground(this, 7401, ongoing, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH else 0)
         if (intent != null) state.edit().putLong("threshold", intent.getDoubleExtra("threshold", 0.8).toBits())
-            .putInt("seconds", intent.getIntExtra("seconds", 30)).putBoolean("shadow", intent.getBooleanExtra("shadow", false))
+            .putInt("seconds", intent.getIntExtra("seconds", 30))
+            .putBoolean("shadow", UsbShadow.forced ?: intent.getBooleanExtra("shadow", false))
             .putBoolean("neural", intent.getBooleanExtra("neural", true)).apply()
         if (!running) {
             val accel = sensor(sm)
