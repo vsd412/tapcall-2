@@ -29,7 +29,9 @@ def prepare(home, rebuild=False):
         save_observations(home, entry, engine.pose_sha, frames, thumb.tobytes())
         print(n, '/', len(entries), entry.key, len(frames), flush=True)
     clips = {}
-    for entry in entries:
+    for n, entry in enumerate(entries, 1):
+        if n == 1 or n % 10 == 0 or n == len(entries):
+            print(f"Replay / 回放   {n} / {len(entries)}", flush=True)
         clip = analyze(engine, entry.path, entry=entry)
         try:
             clips[entry.key] = dict(times=file_times(home, entry), result=clip.outcome)

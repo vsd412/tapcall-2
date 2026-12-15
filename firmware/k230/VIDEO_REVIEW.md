@@ -7,6 +7,8 @@ Never ask anyone to fall for a test.
 
 ## Compare a Python script
 
+This feature uses the macOS sandbox. The Windows preview omits it.
+
 End any rotation. Choose **检测脚本 → 另存示例** for a working copy of the original
 pose rules. Edit the copy and choose **检测脚本 → 导入脚本**. The current clip
 is reanalyzed. A separate line below the video shows the first positive time.
@@ -96,8 +98,10 @@ The desktop library contains 70 [URFD camera 0 previews](https://fenix.ur.edu.pl
 and 150 [GMDCSA24 v1.1.0 recordings](https://zenodo.org/records/11216408) when
 both collections are installed. URFD specifies non-commercial academic use
 under CC BY-NC-SA 4.0. See the [dataset credit](URFD.md) and retain the terms
-and attribution for each collection. Videos, previews, pose caches and models
-stay on the workstation. The repository contains the player and preparation code.
+and attribution for each collection. [Dataset notices](DATASETS.txt) accompany each archive.
+Release assets contain public research footage, previews, measured poses and the
+matching temporal model. The Git checkout contains code and a checksum catalog.
+The installer does not upload videos, camera settings or local playlists.
 
 | Local playback by clip | Fast rule | Normal rule | Landing only | Review only | No marker |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -244,26 +248,39 @@ an incomplete frame count make a run inconclusive. See the
 
 ### Download the desktop preview
 
-The [macOS arm64 preview](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2)
-contains the app, setup instructions, a requirements file and an optional
-`Setup.command`. The preview is unsigned and has no notarization. Keep the
-extracted folder together during setup. On a configured Mac account, launch
-the app directly. Switching chat accounts leaves this local installation intact.
-The downloadable beta.2 predates the network and stars views. For build 9 with all three languages,
-use the source build below. When upgrading a populated library, rebuild the index with
-`prepare_library.py` as described below.
+[Mac arm64](https://github.com/vsd412/tapcall-2/releases/download/review-mac-v1.0.0-beta.3/TapCall-Review-Mac-arm64.zip) · [Windows x64 preview](https://github.com/vsd412/tapcall-2/releases/download/review-mac-v1.0.0-beta.3/TapCall-Review-Windows-x64.zip) · [Presenter quick start](DEMO.md)
 
-Once setup finishes, move the single app into `~/Applications`. Remove duplicate
-extracted launchers after checking that the installed one opens your library.
-Keep the setup files or the original zip for reinstalling.
+Build 10 includes the network, stars and three UI languages. Extract the entire
+folder before setup. Allow about 6 GB free. Close the viewer before installing.
 
-For a new macOS user, install native Python 3.13 and review the setup script
-before running it. It installs the pinned packages in a dedicated environment,
-fetches the [pose checkpoint](https://github.com/ultralytics/assets/releases/tag/v8.4.0)
-and checks its SHA-256. It refuses to replace a different existing model.
-After setup, drop in a local recording to run the rules offline. The separate
-datasets, temporal model and library index described below are needed to
-reproduce the full demonstration. Consult their original terms before use.
+| System | Prepare | Run once | Open for playback |
+| --- | --- | --- | --- |
+| Mac with Apple silicon, macOS 15+ | Native arm64 Python 3.13 | Setup.command | TapCall 摔倒检测.app |
+| Windows x64 preview | Python 3.13 x64 with the py launcher | Setup.cmd | Start.cmd |
+
+The Mac build is unsigned and unnotarized. Use the source instructions if the
+system blocks it. The Windows preview was checked for dependency availability
+and packaging on Mac. It still needs an on-device Windows test.
+
+1. Read [DATASETS.txt](DATASETS.txt) and the setup script. Setup uses a dedicated
+   Python environment and downloads the [pose model](https://github.com/ultralytics/assets/releases/tag/v8.4.0) with SHA-256 verification.
+2. For non-commercial academic use press Enter at **[Y/n]** for all 220 clips.
+   The installer downloads five verified archives (~1.11 GB plus dependencies)
+   with sync files, thumbnails, pose observations and the temporal model.
+   Enter **n** to skip the library. A clean installation without these assets
+   runs pose rules on local MP4s. Skipping preserves an existing library.
+3. Wait for **220 clips ready**. Setup reruns the detector to create the local
+   index. The first run can take several minutes. Open the player, choose
+   a language and click **Library** or **Start demo**. Playback works offline.
+4. If interrupted, run setup again. Verified files are reused. If a different
+   file is found at an expected path, inspect it before moving it aside.
+   Setup leaves conflicting files and saved choices in place. The data folder
+   is `~/Library/Application Support/TapCall Review` on macOS and
+   `%LOCALAPPDATA%\TapCall Review` on Windows.
+5. For a slow connection, an organizer can place the five unopened data ZIPs
+   from the [same release](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.3)
+   beside Setup. The installer verifies these local copies before use. Initial
+   dependency and pose model setup still requires internet.
 
 ### Source installation
 
@@ -329,10 +346,18 @@ moving the environment. Use a separate setup when switching Mac users.
 
 To reproduce the release archive on a native arm64 Mac, use a new output
 path. The packaged launcher resolves the current user's home at runtime.
-It omits personal paths, installed packages, checkpoints, recordings and caches.
+The viewer zip omits personal paths, installed packages, checkpoints, recordings
+and caches. Its installer uses [a fixed manifest](library-packs.json) for the
+separate academic archives. The data builder checks the exact source files,
+the cached poses, the model and each thumbnail against the development set.
+Only the listed public data is eligible. The GMDCSA24 source commit is
+`b5ac9f5e126d442c7411cb53a06ab4e2ba503501` (1.1.0).
 
 ```sh
-"$py" -B firmware/k230/build_viewer.py "$work/TapCall-Review-macOS-arm64.zip"
+"$py" -B firmware/k230/build_viewer.py "$work/TapCall-Review-Mac-arm64.zip"
+"$py" -B firmware/k230/build_viewer.py "$work/TapCall-Review-Windows-x64.zip" --windows
+"$py" -B firmware/k230/build_library_packs.py "$work" "$work/release-packs"
+cmp "$work/release-packs/library-packs.json" firmware/k230/library-packs.json
 ```
 
 ## Measured behavior

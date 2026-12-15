@@ -1,0 +1,2988 @@
+{
+ "URFD.zip": {
+  "size": 103193092,
+  "sha256": "28fb3e3160175b8213ce8133d35eabf96c0074e3e5705ebd8cad459169390be1",
+  "files": {
+   "clips/adl-01-cam0.mp4": [
+    1194846,
+    "b7b0220c8081a9a8b284174f55b7ca56e5bf9a525af1bfda0ae29c73d06016f8"
+   ],
+   "clips/adl-01-data.csv": [
+    1358,
+    "218bedf426ee8434a05999f1c0f8b718f493a14ccc95dda429278b471b211dc9"
+   ],
+   "clips/adl-02-cam0.mp4": [
+    1448005,
+    "46d63331b14aeafc0d9cb9ddac1f44f6040a801cad7ba6eba6b930f8a3a5994a"
+   ],
+   "clips/adl-02-data.csv": [
+    1658,
+    "057b27faf6545d5545caa8298db1d005093bb8b81a89d82d5ac6ddda68ca3f05"
+   ],
+   "clips/adl-03-cam0.mp4": [
+    1451527,
+    "44ec54c8ee227eaa4998fc5356bf8fd51a7d67d205ec44e3bfc3b4754fb3a3fa"
+   ],
+   "clips/adl-03-data.csv": [
+    1658,
+    "057b27faf6545d5545caa8298db1d005093bb8b81a89d82d5ac6ddda68ca3f05"
+   ],
+   "clips/adl-04-cam0.mp4": [
+    1209093,
+    "2694f06b1277d9de412c3f4d57bcef03f5396866dbfdd17fcc91718083bb8ac0"
+   ],
+   "clips/adl-04-data.csv": [
+    1356,
+    "fe553a5f3952bd03564b9024c426744e6ffbf007d8e682ee682e14f77be800f5"
+   ],
+   "clips/adl-05-cam0.mp4": [
+    1436668,
+    "01265dfff0a718f9b4adfa1a6aeed224d3cd5aa8141c050687703c27c59f607b"
+   ],
+   "clips/adl-05-data.csv": [
+    1656,
+    "7676888f9cfc727df84926b30d7b1516eb8f63b552d769a19f566c53f8c33118"
+   ],
+   "clips/adl-06-cam0.mp4": [
+    1847269,
+    "a1022b9b4e5dbc2670ac5fbfa3854635c881f12a6a2529234fbf61a7fc635b8d"
+   ],
+   "clips/adl-06-data.csv": [
+    2156,
+    "837016427a5df0cc8bb8a142f38e5fff16b3ef10e3ab93334bb7004418715d15"
+   ],
+   "clips/adl-07-cam0.mp4": [
+    1452738,
+    "0b346e78321c0cdfd281a19f3f4fd9cb6d61ed27f4caa1a955ac182c5b66a954"
+   ],
+   "clips/adl-07-data.csv": [
+    1656,
+    "227129df429696a19ca307ab7522c2bc122c3cee1a7160acda4fe6b5e548a3f7"
+   ],
+   "clips/adl-08-cam0.mp4": [
+    1451956,
+    "85ae4a3c4539b1bcbb9542ae530f1c1b1ebc0c02124fa417d95f7944789dfa75"
+   ],
+   "clips/adl-08-data.csv": [
+    1656,
+    "bf844f014431343f057061959c4203553878ba142168aedfda800b4bea0507d3"
+   ],
+   "clips/adl-09-cam0.mp4": [
+    1193373,
+    "6a54b645ff4207cbcb22043f3ab84c22e14261e237418f2cb9ea23b1c8f39672"
+   ],
+   "clips/adl-09-data.csv": [
+    1356,
+    "8843576726417192edf92dbb83fbd2aaae414406f53cd2ee63a0a71311d6df6e"
+   ],
+   "clips/adl-10-cam0.mp4": [
+    2472849,
+    "e8720d9d36f21c2e3222109b92d564ad3f1153927a9cf69dbd0eba0fcd003a23"
+   ],
+   "clips/adl-10-data.csv": [
+    2856,
+    "2a4ed4b0e3984f8a8638b09090ee22a9582d9e30440c9cfe3ad9fdf9b37aa77c"
+   ],
+   "clips/adl-11-cam0.mp4": [
+    2463501,
+    "c798947d701b303ded1ed2b799a1423056564a71fe208639e517adc56ddfad7e"
+   ],
+   "clips/adl-11-data.csv": [
+    2856,
+    "90da6bd50420a4381de322dbef6bb8b534dca9b02011fa3befd818f149ff7c5e"
+   ],
+   "clips/adl-12-cam0.mp4": [
+    2069098,
+    "77506f291304616dd5a1a7940ad43acbc5e1debccf675638eea3cea5d9481b42"
+   ],
+   "clips/adl-12-data.csv": [
+    2358,
+    "dcae531149271263b1c79c2baf4213811375ed31ac8a6df00bd19390465819b4"
+   ],
+   "clips/adl-13-cam0.mp4": [
+    2208233,
+    "80a371d2cdbf5dcf277b7aa45539da6c04b778192aba45f0873a428b4d16727a"
+   ],
+   "clips/adl-13-data.csv": [
+    2506,
+    "87d1df68ee51666046bc6a334dd77c16cb2a99873806378d623d2520dd968141"
+   ],
+   "clips/adl-14-cam0.mp4": [
+    1954831,
+    "d3d2f3e54b52da1d43b0445eb2f914cc1ea6922330dacb6f55ef65da3065b44e"
+   ],
+   "clips/adl-14-data.csv": [
+    2206,
+    "77655782f02cabcf3ddf4efd4684a57bda33490124722a74f0444c602dc3cad9"
+   ],
+   "clips/adl-15-cam0.mp4": [
+    2284264,
+    "202d009146a01f8cd367e89dab06866082f59f12934a72898bbe450b65d61768"
+   ],
+   "clips/adl-15-data.csv": [
+    2608,
+    "f3561aab27b341fc1c64b63218b78795bb71d256fe7b0bdb90b848176d5bff79"
+   ],
+   "clips/adl-16-cam0.mp4": [
+    1991883,
+    "9eb9d093c0fe04344591b2c2caf0d7d6204189d58a4a160b76d7eed7bf3b0f55"
+   ],
+   "clips/adl-16-data.csv": [
+    2256,
+    "a3defd7de27cf0f93933307415ae8e8c33c980b0da9aa46c2700b86ee0a06ccf"
+   ],
+   "clips/adl-17-cam0.mp4": [
+    1901302,
+    "ef2564f6680a4a2b790c67d562a77737ee005d8b0d8ab6c1ce92f83123100c93"
+   ],
+   "clips/adl-17-data.csv": [
+    2156,
+    "088c0f8da52a827c7fe384c64d8c4457f4bb2633928660b269b2af41bc6fc54a"
+   ],
+   "clips/adl-18-cam0.mp4": [
+    2207687,
+    "38710e818ebef54609801f1af69c513d23a78a72b5793247aa3e052965fd63f6"
+   ],
+   "clips/adl-18-data.csv": [
+    2506,
+    "52cf6e516f7632bed7b2e50412bcb1eb832b8a7c241015a8f5d3ce38405a32f2"
+   ],
+   "clips/adl-19-cam0.mp4": [
+    2120189,
+    "4152673f37405d293ed911850742fadb367e7f0d8fafed28211b4f812802ebcd"
+   ],
+   "clips/adl-19-data.csv": [
+    2358,
+    "01d79ebe00d2d0d8ccf0cb4016414144ec0ee562d7cfe9a40a4eac82059693ea"
+   ],
+   "clips/adl-20-cam0.mp4": [
+    2246600,
+    "7524782dca9a9ee7a6cd215514bef372e132a3c9e7ad4786ea073560496ecc39"
+   ],
+   "clips/adl-20-data.csv": [
+    2555,
+    "47f24e73a3bf49f338a09d2ae129c2ace88b10fd41f4d0abbaa0b852dbd5ab4c"
+   ],
+   "clips/adl-21-cam0.mp4": [
+    2334630,
+    "aa6a682ae5dd200cbc6b70592396edeec06a6ea356cdd81eb570a0a75499f0a2"
+   ],
+   "clips/adl-21-data.csv": [
+    2657,
+    "41e24e76571d16d1ed6b2c9c5a525559aceda0b3be833363ebfe215aa87fc453"
+   ],
+   "clips/adl-22-cam0.mp4": [
+    1989087,
+    "4e390eaba4ba23fc4a60ca8072e6a47254b8a340e6d9f6afe32d4fc617fadc65"
+   ],
+   "clips/adl-22-data.csv": [
+    2258,
+    "79a3a7baa73c7c788921b4912da48f6b847ac9c78ceb79b794b7505a0b21cd1e"
+   ],
+   "clips/adl-23-cam0.mp4": [
+    1820847,
+    "5478ba6cc9ab95b3ee865ae619cc26d29b1f7e1280a0ce10bf5596fd85117926"
+   ],
+   "clips/adl-23-data.csv": [
+    2058,
+    "e5046c1147987fb1f3f5bb63c5da90497561461350e6208789ea33d7a8de182e"
+   ],
+   "clips/adl-24-cam0.mp4": [
+    549317,
+    "d1fcf55cc095f7e15958768301c54816e2ba3745902192746bce7615d08121a9"
+   ],
+   "clips/adl-24-data.csv": [
+    587,
+    "622743b2c29ec4f3f26cb7c2e3a5c4d12efa8e41f4d8274d732de09c4c179e88"
+   ],
+   "clips/adl-25-cam0.mp4": [
+    866916,
+    "243a9c9d04a58bc7f32e51bb608844a02ca0e966619f7d26272047c0ed5ef7bb"
+   ],
+   "clips/adl-25-data.csv": [
+    958,
+    "a07c1d7373fb93f2a58eba43234dfc41923512f67f3e5ddcf5e7ab4a7daa3bf5"
+   ],
+   "clips/adl-26-cam0.mp4": [
+    772272,
+    "d0bd6d7495adeeca01e7d167d005b87c2ee1c31319be2541375e8386511f5ec3"
+   ],
+   "clips/adl-26-data.csv": [
+    812,
+    "727d98de2666da307a7abfb00f07537b6de2a3fe3a192863f56fa0916632d54a"
+   ],
+   "clips/adl-27-cam0.mp4": [
+    799390,
+    "10467f717f75e2b4a13c4112961f1fd759483a3255cc9c4a51d11867773cef7d"
+   ],
+   "clips/adl-27-data.csv": [
+    858,
+    "4b0938d85f457c2f68d33147941e939d3fd7d027b6ebd9b56e7ee614ab578dd6"
+   ],
+   "clips/adl-28-cam0.mp4": [
+    648948,
+    "cb65cc38f7f15c34e5678b91dbb48b4ec57bfb9c71e875f648aebe3788834536"
+   ],
+   "clips/adl-28-data.csv": [
+    722,
+    "e8231be158f360571ca3c45014c32ed0b7bb2cfdd404eee60290c123fb12f1d9"
+   ],
+   "clips/adl-29-cam0.mp4": [
+    997498,
+    "d6fad7b0cdf5bcf0edd1a8b698f16a3787d8ad5aa1724569395438b2ff28f269"
+   ],
+   "clips/adl-29-data.csv": [
+    1108,
+    "cfb950125ad82c17a9bead1adb776c6d0fa2416d0dc949c4e9f8e29762d46999"
+   ],
+   "clips/adl-30-cam0.mp4": [
+    3306896,
+    "ed5734796d4aefee14edf6a078841c05c7d45d60b149b900ea78ff00c67614f4"
+   ],
+   "clips/adl-30-data.csv": [
+    3961,
+    "344582bec58375467d765dc54f31051010d086137861912e436925c17aafc26a"
+   ],
+   "clips/adl-31-cam0.mp4": [
+    2013943,
+    "fb886e065a182ac65673ae5d3e70665eaeca7efc54d66e65de5336994c9fdec9"
+   ],
+   "clips/adl-31-data.csv": [
+    2356,
+    "9dc06195c14d3c8801ad3048b25c175fb456a246b8711238cb59ad1fe31ded1b"
+   ],
+   "clips/adl-32-cam0.mp4": [
+    1666663,
+    "cd788210d3f0f9256b5582294914db56bcdd0bf048e7dc9e8a16d6626a77e3a1"
+   ],
+   "clips/adl-32-data.csv": [
+    1858,
+    "78ca01b2d13bf3fec86eee381667d1bfd1d4bfa9499f3f49a88b89f6d4249dad"
+   ],
+   "clips/adl-33-cam0.mp4": [
+    1636974,
+    "8dff4eaeb8f57b465c4c34534606b968dc18aacfbc21f096eaced78f1a569c98"
+   ],
+   "clips/adl-33-data.csv": [
+    1858,
+    "78ca01b2d13bf3fec86eee381667d1bfd1d4bfa9499f3f49a88b89f6d4249dad"
+   ],
+   "clips/adl-34-cam0.mp4": [
+    1572319,
+    "0900de434a17473ecb6272571f33595e0b449887cf68865424b189236ee632e2"
+   ],
+   "clips/adl-34-data.csv": [
+    1768,
+    "2c966b6dbd5453fe090f0c6e98c784650f0f1700df99a2601e717e39643323e8"
+   ],
+   "clips/adl-35-cam0.mp4": [
+    2317434,
+    "22b76aa84f4d031263912d51791cbb68dcc9f8f24ca8aa3101b1a8aa6d650d79"
+   ],
+   "clips/adl-35-data.csv": [
+    2658,
+    "5fdae56fcd7a65805a2c3b20d97e80d2f82defce1961bc49e356e74a5b0ea1fd"
+   ],
+   "clips/adl-36-cam0.mp4": [
+    2797589,
+    "59a1e72bca5b58e14b1f21537ce2ee85b4206528d49cdf977c55a48a36d0b913"
+   ],
+   "clips/adl-36-data.csv": [
+    3301,
+    "1163d382591f44e054b2b3e15e8e7be1ca5aec69af87beaa8a0948631d9ea8be"
+   ],
+   "clips/adl-37-cam0.mp4": [
+    2897423,
+    "a93e41c90edf40801a515ba3c5d462d49d71806e8ca92f011601fba270477b41"
+   ],
+   "clips/adl-37-data.csv": [
+    3191,
+    "9b8f6b3507c2d71c2436a7d8e97a2c5161fdb72fdf6f0823c943fb3928c4cc14"
+   ],
+   "clips/adl-38-cam0.mp4": [
+    2904677,
+    "7c85e0c6b9ad7e5b9b2cfc68112e2c18d83c9a3ea9f1b3b56a5e8f4855a234af"
+   ],
+   "clips/adl-38-data.csv": [
+    3356,
+    "3bc5a8e8fd8f028c5a7528c9f4fb7721346feb2a2b86a610368005ee7900438e"
+   ],
+   "clips/adl-39-cam0.mp4": [
+    2236255,
+    "34fb1ef5e81a450b2680acc50df5b783927410b393e6a7af79dc92dd1dcc6f1e"
+   ],
+   "clips/adl-39-data.csv": [
+    2558,
+    "35296d6862e987e6e78f253990f4059b653bcf54d2447b707178a85323bbca28"
+   ],
+   "clips/adl-40-cam0.mp4": [
+    2784077,
+    "e47cd358238c17200f3521bf67e0fda539edd893629a9efb9dc5b435cc14dca9"
+   ],
+   "clips/adl-40-data.csv": [
+    3191,
+    "9b8f6b3507c2d71c2436a7d8e97a2c5161fdb72fdf6f0823c943fb3928c4cc14"
+   ],
+   "clips/fall-01-cam0.mp4": [
+    1299104,
+    "5fcb77e5b5a35d73ab8cda856ea58bd9e6acd7552e16fc6d22a623556bee76bc"
+   ],
+   "clips/fall-01-data.csv": [
+    2466,
+    "60e156223725e401155b4fd25a672c498ed5b4e17897337c6971d90041818bcc"
+   ],
+   "clips/fall-02-cam0.mp4": [
+    878005,
+    "4135a85724b5be8a248427cf49d4f28950cc1d2201434cf99f776fb4bbfd77b7"
+   ],
+   "clips/fall-02-data.csv": [
+    1631,
+    "a254fe2a53402149db758c9048a971eaa5149772fda9992bcb835f4edcb069fa"
+   ],
+   "clips/fall-03-cam0.mp4": [
+    1756850,
+    "6496581c9408ad87e7bbd75317e7112cb01b66755310990effa68a4badad2aff"
+   ],
+   "clips/fall-03-data.csv": [
+    3348,
+    "ae908cb5bd084a65126570a1a4d276218dc8751f30c51cafc4ad2ebf87369d22"
+   ],
+   "clips/fall-04-cam0.mp4": [
+    754417,
+    "3cee6b1d27192184b299cce8fe289f013b1d69b89ba7bc92c025da849b10cece"
+   ],
+   "clips/fall-04-data.csv": [
+    1412,
+    "bc37f51337f9aa68777c96b873517565fc1245393d42ce735e37db5083abbebb"
+   ],
+   "clips/fall-05-cam0.mp4": [
+    1232883,
+    "66ab179b17b12c240420ca5f9f95b73dbb922921d699009078dc61d8893c0c63"
+   ],
+   "clips/fall-05-data.csv": [
+    2321,
+    "447f004b51e3b84f803f52e9eac5eb30064ef4008dc49472ba3592b44f28c130"
+   ],
+   "clips/fall-06-cam0.mp4": [
+    780369,
+    "66baa523914a199f1da70e476ba649a93c9046595b74606f854dc4267e596cca"
+   ],
+   "clips/fall-06-data.csv": [
+    1474,
+    "95f4dd835d4a1a0782ece31561d8ec00cd9ed1b210eb914afd74e77b9e7b9b7c"
+   ],
+   "clips/fall-07-cam0.mp4": [
+    1250353,
+    "7dff29fad343856c2cc20c0bd1ab6b7ef749d75b916d75fc68cf0861793b39cd"
+   ],
+   "clips/fall-07-data.csv": [
+    2405,
+    "16e7f1be2d930825692debaddeefd24a15422c9893f97e816b4f084d2d65cfb8"
+   ],
+   "clips/fall-08-cam0.mp4": [
+    706875,
+    "365d74ac9651b7dc7d61571614d4195d1517047ec0133330b5328ed0fe13055a"
+   ],
+   "clips/fall-08-data.csv": [
+    1340,
+    "3db51d84c891f9735c8a54f59670b4ab5a2159c88f4a7d4288cbded1d3c20b1f"
+   ],
+   "clips/fall-09-cam0.mp4": [
+    1493300,
+    "28061e57e2daf23dd3cfc1a79d43800035035285b89170b7304a652d910f63e4"
+   ],
+   "clips/fall-09-data.csv": [
+    2841,
+    "f1fe53aff9a48cec8d7c1430172a6d17722fdd504ffefe15ecaef9907f2154d5"
+   ],
+   "clips/fall-10-cam0.mp4": [
+    1037824,
+    "2e077041e7f929ce120fc4c4f2c1e7421b9826c52d5d776c7341c67cf125095b"
+   ],
+   "clips/fall-10-data.csv": [
+    1968,
+    "ce4a60015380fb7eded07a61b2e18a246f66ca9e4a54e045566068ea4c65c994"
+   ],
+   "clips/fall-11-cam0.mp4": [
+    1047151,
+    "d1274781ac2fb6f57d40b0337ab77573c882d06f86f5604073eb1568794382b4"
+   ],
+   "clips/fall-11-data.csv": [
+    1965,
+    "36158666e08331e16a0a22fc6b58e45f439d685d0fadef636ab46d9fd9fc8a32"
+   ],
+   "clips/fall-12-cam0.mp4": [
+    861145,
+    "e3f463e492ff3d3119c318c4b24796c98e673a66d311c7eaa827be9c80b93e78"
+   ],
+   "clips/fall-12-data.csv": [
+    1634,
+    "23ad7baccc94f4c00b6383db0bff091e9d10d5cbc7bc7cd01d77a91fd7f1d8d8"
+   ],
+   "clips/fall-13-cam0.mp4": [
+    657267,
+    "172dee7c199de98348430713c5e8ad2c8be04ba38f7e6391c3c22047f968a024"
+   ],
+   "clips/fall-13-data.csv": [
+    1261,
+    "b3dc2037c17f42dd85a7ea75c0db3ca58c1d7bc75f57d30d8f92526c8894fa4f"
+   ],
+   "clips/fall-14-cam0.mp4": [
+    444232,
+    "3c38f85993855f27d0549c369f89fde0449be50152cb9cdc06e6ab11f66fe10b"
+   ],
+   "clips/fall-14-data.csv": [
+    889,
+    "8c7b84acff8d3073aaa0248a120c43d02b7748955776280f0ea0f80c8c16abb6"
+   ],
+   "clips/fall-15-cam0.mp4": [
+    534994,
+    "85dd08909fb62efeb736ac159c595398521d8c70b7537663884dbd3b2dc583d9"
+   ],
+   "clips/fall-15-data.csv": [
+    1050,
+    "e84b6049f5e4a9580a9e014b528e7ba119b4c96a12bb12510c1d5a02135562de"
+   ],
+   "clips/fall-16-cam0.mp4": [
+    395666,
+    "0ef51830d8573303eb2e5d2ea897f7bcf619843e570fc84aba0cd3d3c8c9a0b2"
+   ],
+   "clips/fall-16-data.csv": [
+    796,
+    "6ce8d00a456fb9a1856321dc3a8d8ea4a3463b387b7271f529218efd98e982e3"
+   ],
+   "clips/fall-17-cam0.mp4": [
+    740530,
+    "ddb718f5064344abd56711d7ba2802e2e8a998d7433285a0732745681ffd9387"
+   ],
+   "clips/fall-17-data.csv": [
+    1421,
+    "f767d0491c14878b8540f4dbfc69e1fa9248bfaab210eba572008ad50a8a7c08"
+   ],
+   "clips/fall-18-cam0.mp4": [
+    477123,
+    "5a6844e3644f472b3859448ddb9a4c8ca9dd761a623660a06c4220ee5267d412"
+   ],
+   "clips/fall-18-data.csv": [
+    940,
+    "688427ac2685e0c5cc0c3ca32678cfc84d1fd2e0d3d3e78f2972cba5193aea71"
+   ],
+   "clips/fall-19-cam0.mp4": [
+    782681,
+    "4013d44890d255c72fa981a9a43dbc449ae5940008341f7a907ecb233260e791"
+   ],
+   "clips/fall-19-data.csv": [
+    1472,
+    "ea98aacc5fcaea6ab2865a159d1626c3d2fb5c4850bc42dcc162865cff467b3b"
+   ],
+   "clips/fall-20-cam0.mp4": [
+    877877,
+    "01b27ea414b18f3a71e6d0f4e3cf1e1f9999dfd4a8af1b2c7dde74a5f0e0a5c3"
+   ],
+   "clips/fall-20-data.csv": [
+    1636,
+    "151a0a3a18005d1a365543f1423bd7696585c9eb8abe4b290205cfde4dd0439c"
+   ],
+   "clips/fall-21-cam0.mp4": [
+    393784,
+    "d64f76acc663d75dc749e82c07e018a0d1a6beae51f9de930ef35abda27e9525"
+   ],
+   "clips/fall-21-data.csv": [
+    813,
+    "7c475c7de5d81a6cab7ec9b336d1ed62db88fa3e7061b0eb078559aec4e7d08c"
+   ],
+   "clips/fall-22-cam0.mp4": [
+    402611,
+    "e352a59c371aee46a2967bc239ba478b5779a4eff821360efa005c60a6150508"
+   ],
+   "clips/fall-22-data.csv": [
+    801,
+    "283924903a332c2673449966596283dbbd35d48a1aaf9f5276147f8fa58b3af9"
+   ],
+   "clips/fall-23-cam0.mp4": [
+    571987,
+    "b1b651197df7da6d86124dc8bc8f24781fe67f77fb4ae4087307e5bbe882c03a"
+   ],
+   "clips/fall-23-data.csv": [
+    1105,
+    "808d0f0c31b9041a9570c860696b81ba4b15610efda6196f5237014d142a41af"
+   ],
+   "clips/fall-24-cam0.mp4": [
+    435178,
+    "a5e5738d50b8b58b8be9cd6e0410597b0b03a7d525c5cf3bda89cb1f74943a74"
+   ],
+   "clips/fall-24-data.csv": [
+    867,
+    "6b75fe6215054377a6f9d132dcb02f604348b6efbbd295c071870444a3d11f82"
+   ],
+   "clips/fall-25-cam0.mp4": [
+    664556,
+    "577514392376ef99da3923e39687eb0d4ec457e4bd88b13fc95326a719ec6aca"
+   ],
+   "clips/fall-25-data.csv": [
+    1262,
+    "4e3c02224ff348d78fedf66d71842903473cb3d03fccfb35479622b2d088ea70"
+   ],
+   "clips/fall-26-cam0.mp4": [
+    442210,
+    "10c4bbfc0386e6e69b3fe468c4f60f32289a0ef9b2a636b847efbd23b6bef702"
+   ],
+   "clips/fall-26-data.csv": [
+    890,
+    "b0d51c9199775713100f229455c3a2ffd1fb3d991d577977c16f2702aa9ae189"
+   ],
+   "clips/fall-27-cam0.mp4": [
+    715302,
+    "b5808f3cdd6e042258721251a68d2c4ebf151e6f295da4399863f2d458749a9e"
+   ],
+   "clips/fall-27-data.csv": [
+    1378,
+    "2bea53175c64125263f26473de92ddebf31c83beeee2318d591dfadc5ce8a510"
+   ],
+   "clips/fall-28-cam0.mp4": [
+    493653,
+    "da34680083af41e53b442a99dbde2d6e7dfcaa3adf710d1333867c2a4003bc06"
+   ],
+   "clips/fall-28-data.csv": [
+    965,
+    "b2e99a9e8edba35d17234da0d86f0836c3859923a6e30501232041e22b306576"
+   ],
+   "clips/fall-29-cam0.mp4": [
+    794004,
+    "58be35bb10fb3d7eaa505681989f0d110fe20440f139607f6f010a9aa6abfd32"
+   ],
+   "clips/fall-29-data.csv": [
+    1484,
+    "34473a519a3f78343a3a5ceba4ab90793220f5ecc7b573a6a8c41d31c5977c65"
+   ],
+   "clips/fall-30-cam0.mp4": [
+    522525,
+    "6a0ac821b596c6d01aaeab3e26865990750d09530a02f613e141faf9b51f80e2"
+   ],
+   "clips/fall-30-data.csv": [
+    1030,
+    "c66b2dfa4ecf3e2006c4bb096d75d61a75b4ece2f7898736a2cd37aa67a92fa7"
+   ],
+   "library/adl-01.jpg": [
+    30298,
+    "af4405912cac0ae3439c4dd21a169f2761f9cbdc80da864bbe4d7d267a7f376a"
+   ],
+   "library/adl-01.json": [
+    70579,
+    "44b85ded9fc8a3a4214763545539e29cb6e1613762f970d87e449bd14fce671d"
+   ],
+   "library/adl-02.jpg": [
+    30363,
+    "4ad1b0a29e0fdf83d5ea290cd71791c0538b922ac45916f802b21885eb83bf96"
+   ],
+   "library/adl-02.json": [
+    72563,
+    "698f8501b3715b202481e32319c361acad04e344f49f7c858e95552fb28dc43c"
+   ],
+   "library/adl-03.jpg": [
+    31152,
+    "cf8e3a3dbb9e217d22b9d14e40b2d706e5629a45df7c11e44e4bb632f3a4a4ad"
+   ],
+   "library/adl-03.json": [
+    89708,
+    "4f5389ee0720715e4c95f9ee370f649e7d3f9905b68b95555f1a589f7a17efd8"
+   ],
+   "library/adl-04.jpg": [
+    31712,
+    "7b887b32a0eb87dbd9d2bd0bad3fd612765e45701ecd6289c578850b49ba7383"
+   ],
+   "library/adl-04.json": [
+    74395,
+    "deae826ab376927622dccadec5088f74761ff56ac74c2f0ed1feeba22b17de6c"
+   ],
+   "library/adl-05.jpg": [
+    33307,
+    "c21e13b7a212b69b0e491a5112a75afe13b54eb22d083ec5e1fc96219fa12232"
+   ],
+   "library/adl-05.json": [
+    89002,
+    "ee1bc704fa66c6214bb30c35a789b88cc888eaa9d70638d44b276de58161b027"
+   ],
+   "library/adl-06.jpg": [
+    32139,
+    "b3a4b8aa5db5ef02d8888a26bbce9f3f00e47c761ea480be2279f42a4d59d9f7"
+   ],
+   "library/adl-06.json": [
+    107480,
+    "7917e3a5e51d90f01b2c66df462952a05b9a2df503a8cf534b9ba1f9c017f2b3"
+   ],
+   "library/adl-07.jpg": [
+    31436,
+    "33237a124e53b49de9b97e824bdd0d789c1065aba097efc5366455d22edc6f8f"
+   ],
+   "library/adl-07.json": [
+    89161,
+    "cb7c253c42d24b0788a71d2a8dbdb7f057f8b6df4b6f15dde0e3cd2287e1b470"
+   ],
+   "library/adl-08.jpg": [
+    31271,
+    "66e7eb6aea77de030904e380e7f0a773498e14c8564f5878975cf5e35965a7fb"
+   ],
+   "library/adl-08.json": [
+    84185,
+    "ec3921d26b714b5d0eee00c40f5feefddcf7c41ffcf4812f1adcfef8629d1558"
+   ],
+   "library/adl-09.jpg": [
+    31672,
+    "1b3fcdd2e545152de719163f10bf0f1a17bf8b28dfd9049420813024bed0a762"
+   ],
+   "library/adl-09.json": [
+    74082,
+    "437677296c0b517c0e4429035e563bba5397d048cdb2ab8195ada19a0f2a3208"
+   ],
+   "library/adl-10.jpg": [
+    30974,
+    "c37dcf0fbf74dd9f1269325bae9c6a5982ec7286e34a22719ecea70f0ac783a9"
+   ],
+   "library/adl-10.json": [
+    112540,
+    "7ef0f4f631f3e9c3d5d636b2752daffd66468443e5813f057ed4606d0801bb69"
+   ],
+   "library/adl-11.jpg": [
+    31417,
+    "3fcad6e468947c727a787fc20e19dacbfca172ea9c9c181ebcbd9472f238d32c"
+   ],
+   "library/adl-11.json": [
+    110972,
+    "3d77f07e463b9db6635b9f186d66f8cd25b87abfcca5bf24e9dff4ec0de494ac"
+   ],
+   "library/adl-12.jpg": [
+    21171,
+    "5d7a52765dca58af3551d78a973bdd53912ee707abab590c19403857dfd18a3b"
+   ],
+   "library/adl-12.json": [
+    94819,
+    "25672649bf78be438d703485760282b1adf0c9ba91ea50835d54398dddad6584"
+   ],
+   "library/adl-13.jpg": [
+    21082,
+    "2750512e8ccf0e2c20c9dbd72f86a9566bd8d54eb72be65f279cb7fcfaeea931"
+   ],
+   "library/adl-13.json": [
+    94236,
+    "cca9cd51665a0bfdefd455aaee1d18cbfcde48e126dcbf25d516c58a0a9d09d2"
+   ],
+   "library/adl-14.jpg": [
+    21281,
+    "f5e384a215b944a7fc890f0946a48763023764f6c20889493b312bba19bcbb0c"
+   ],
+   "library/adl-14.json": [
+    91037,
+    "f240322ea42468d3a0d2fc6626f2cdf50eddf46a4ab4c37031f8f25b68d821be"
+   ],
+   "library/adl-15.jpg": [
+    21478,
+    "69f8e5120fe62c89c965e10e1a057a51cd1574c12ca3299d1f81a3cf87e0601f"
+   ],
+   "library/adl-15.json": [
+    76526,
+    "7149aefc3c5e567baea37aa61542a2ea78e303cefe76f89c6731a7ff0baf7fec"
+   ],
+   "library/adl-16.jpg": [
+    20977,
+    "836a02c386ef376d4ce9ec6e78facdfc801b43d06e7de2367180d10e1b5a7a55"
+   ],
+   "library/adl-16.json": [
+    66344,
+    "de52ff92647a1b34e3ce1c50a7bbd9ba5bc185a0f61662a42cf0eca3426def15"
+   ],
+   "library/adl-17.jpg": [
+    21115,
+    "0d4bae7053ee82f0c89c4b1160c3d46c7bca650e3f6bc897a37223274461be28"
+   ],
+   "library/adl-17.json": [
+    82209,
+    "4b36cb7cc2be1bd233b336bdc23265a9216550c92d88b7f89ad937aea2a2f424"
+   ],
+   "library/adl-18.jpg": [
+    20949,
+    "225aac8103c7d3bbe48d29d55517a5de8ac0ce0a66b232d24ccb87e339f34aeb"
+   ],
+   "library/adl-18.json": [
+    61670,
+    "6997fc9281470508e959de75792f62facdf7c9b10fc5b6230321fe76a26d811a"
+   ],
+   "library/adl-19.jpg": [
+    21022,
+    "0394442b915124fca37f53a47adb2cb1bd45f790215e06935c01b0a8572bea79"
+   ],
+   "library/adl-19.json": [
+    58962,
+    "68ad81784b2a3f01e81089cb4ca5072ccd3f99a749469459fb8f842a843c1f41"
+   ],
+   "library/adl-20.jpg": [
+    21121,
+    "6a540fe0fabc9e09a514f00fd3d4a13746dab9efca9d0ad49f1132a5080601ee"
+   ],
+   "library/adl-20.json": [
+    78343,
+    "6988d694365a4f38a5cb124fdbaf0acb188362f7461a276aabf615c3b936caa5"
+   ],
+   "library/adl-21.jpg": [
+    20965,
+    "bfc4048fc59fcdb83f2faf99915f5b563ffb27762ee39240cc3272a54a7e4813"
+   ],
+   "library/adl-21.json": [
+    54148,
+    "5ea3a2afba62a8e658ddff016ecbedb2da2b6f85541fd124d51395237cde3190"
+   ],
+   "library/adl-22.jpg": [
+    21469,
+    "f8d41654881dbaa48a14a284575942ccb5b3a33cda92865f22f44f8347c5abd6"
+   ],
+   "library/adl-22.json": [
+    43959,
+    "9a809f5309805f754bb7abdabf8a8c6d53502441799a38d74eda1c193cb208e4"
+   ],
+   "library/adl-23.jpg": [
+    21619,
+    "0b7c381543423590cc7a51488d47e59e9a711923e3fae5354225f6999acd710f"
+   ],
+   "library/adl-23.json": [
+    45916,
+    "6ce423dea340569f1108654aef35cfddc82e8e760f0a9a09e69281f2930aa14d"
+   ],
+   "library/adl-24.jpg": [
+    15140,
+    "cb0c944a6f55f2c5b95a60380b2d3bfcf48a23083f6d5f739f0c3f2c4554e210"
+   ],
+   "library/adl-24.json": [
+    34698,
+    "a7d7dc07495f57f66a581ab9e22af88518baa5b9273028d20554ccfa07aa7d19"
+   ],
+   "library/adl-25.jpg": [
+    15579,
+    "183319c1f5a9558288149bb7d4897a524c5d6f79ca115ef5b38ac4ef98361cda"
+   ],
+   "library/adl-25.json": [
+    54439,
+    "838d93988f1753289d23af8579c4366ccc10e1e40fb5d006ffc6faca1e6bdb1e"
+   ],
+   "library/adl-26.jpg": [
+    16911,
+    "32b38f4fe6389520cc1f62fa5cae4e024052746527a0608cebe64b7629350312"
+   ],
+   "library/adl-26.json": [
+    47546,
+    "05a7c8667c1339d13422940db00101a0d9a81bf621443c92b536f708f2874c17"
+   ],
+   "library/adl-27.jpg": [
+    17551,
+    "82439477d5d0da707b3e54a48bbf0e1e068d55e806a98c4752d605dcc1583e4c"
+   ],
+   "library/adl-27.json": [
+    49601,
+    "d82d7eb41e81a836eda47055fea402d63bcc8e4a36f97e3d59021f33173cbe45"
+   ],
+   "library/adl-28.jpg": [
+    15539,
+    "121dff0d708a7d635056c4238c92420556ab4624519e1a7b644f15778538c1f3"
+   ],
+   "library/adl-28.json": [
+    42594,
+    "2f83e8fa26a71a547c8e29d6c85e2d74c08131ee61c579ccd9f408dce4cd1146"
+   ],
+   "library/adl-29.jpg": [
+    15797,
+    "798163d564ce453b924bff8e3f59f969a60d708164a2d6640ba9b0fb877117ce"
+   ],
+   "library/adl-29.json": [
+    62368,
+    "7e6039d2a1922d531a7d112f2178aedc33e6e03495344ddf13a193eea1c99146"
+   ],
+   "library/adl-30.jpg": [
+    19824,
+    "71ed10069a7dce49d30f47d89e17f4e11a108348b622c361736b799aaee932f1"
+   ],
+   "library/adl-30.json": [
+    106347,
+    "787d9beef5d074efd237b7296f26d799bf408a2dafbf014c782c10eb111b6010"
+   ],
+   "library/adl-31.jpg": [
+    19541,
+    "6f793ad3d56507c0b23b118e406d2124e499a0aa5e013cbac9ecd1d145434f21"
+   ],
+   "library/adl-31.json": [
+    76670,
+    "d0936f755dd72f72254d1e1ac26204531aa103e1729bb3afa709b5a16a5f8c27"
+   ],
+   "library/adl-32.jpg": [
+    18621,
+    "29ff58336267aa5ded0f571a7969d2bd122662b423cfcf558193d675bc8271b8"
+   ],
+   "library/adl-32.json": [
+    75294,
+    "fdbcc46bd29aa773c0a4ec2643fe6e086f0a79547d0ce590dd621c5e6341bd5a"
+   ],
+   "library/adl-33.jpg": [
+    19444,
+    "da3fc78e85d7f4325e966e075c95a1e88c4dbe50dbd3cc4473186f9dc4e35374"
+   ],
+   "library/adl-33.json": [
+    77122,
+    "4ec131f17ae2062f2f4878d7ebb423d8f31294414ceab9c744008470f6bd0d6b"
+   ],
+   "library/adl-34.jpg": [
+    17976,
+    "9f0afd8b08d389633e0e76cd2397fddb8b3f01539945e9714121cf969940b2ec"
+   ],
+   "library/adl-34.json": [
+    80116,
+    "2efe1fa1716c8a9bf12a0e69a4b036ae4e25702f4f9a4a2f00b3c13ce1881e06"
+   ],
+   "library/adl-35.jpg": [
+    17905,
+    "b468cb7418c8585b50c2582317b9147278cf95ceb115a0659b206921c6f02af6"
+   ],
+   "library/adl-35.json": [
+    100951,
+    "cf9d4813f284e315e0b5bc02fa3d8a6658cd57f1940c80c58efae7cc6c66d7da"
+   ],
+   "library/adl-36.jpg": [
+    19908,
+    "bb5803ce4408023047dafa4d571a87935e157b4c6b6dbb35647dd95238b33042"
+   ],
+   "library/adl-36.json": [
+    136266,
+    "14b5e040813b3ce41656043a0010ef6c26b2b7e122f2ce4401375c578cb25075"
+   ],
+   "library/adl-37.jpg": [
+    19930,
+    "054824f9b6b46fd2b6799082636f46ad25e11780f33a793a7b37c141b4e4b25c"
+   ],
+   "library/adl-37.json": [
+    154068,
+    "018583b3eca04c8e187692c3630ee26227126e3737f3448823183458ad37914f"
+   ],
+   "library/adl-38.jpg": [
+    19844,
+    "ec1a930eff13ee800018ae85926106d08f69affa7836af340be88999dfe5536f"
+   ],
+   "library/adl-38.json": [
+    76450,
+    "5f821ecd933082bbee70a95ec422bab35bad4e81364548e47eb95b4189bbc55c"
+   ],
+   "library/adl-39.jpg": [
+    19212,
+    "5701deb63dc788ef461906509ca2969722920d45fe9527740f24b54598f8012a"
+   ],
+   "library/adl-39.json": [
+    76817,
+    "9d47248496da49700d9db0e13aa26544b1a4fcb3707bd9e6dc0871d1fb3aa567"
+   ],
+   "library/adl-40.jpg": [
+    18886,
+    "a141215a791e84f668a5be3a893a50d395d7cfcc2e0b8c4497d05fc54f355639"
+   ],
+   "library/adl-40.json": [
+    87133,
+    "16cbd87be0ea5221d0f59d49b60d817662d5570be7b7c1d8d84183f1cea0032a"
+   ],
+   "library/fall-01.jpg": [
+    22150,
+    "c785b7b4c7d5390ef0d7f3f23c6d2bd368c025143806743fb2ed0013f8617516"
+   ],
+   "library/fall-01.json": [
+    70504,
+    "157ee551be0a4a7d70f45247dea471a365e26c831b1098019d2455726c3f3b75"
+   ],
+   "library/fall-02.jpg": [
+    22114,
+    "041553c9a43b1989bc48248bbc200560f7042477f44a40ba8bbb56e8d16b6daf"
+   ],
+   "library/fall-02.json": [
+    57574,
+    "c3bc6ccf21040e2147510df924ab773788cd2bea37ad50712274dbc596e83021"
+   ],
+   "library/fall-03.jpg": [
+    23964,
+    "c89f74375b92c5c75a9aabf3a507790e3f3b2af48c7c89ffa1d6a3706c244eef"
+   ],
+   "library/fall-03.json": [
+    107048,
+    "de8603ac0b4ce02d38bf55e6c445cc6f2bf89735da6ef0e355b5055fd8e3e507"
+   ],
+   "library/fall-04.jpg": [
+    21326,
+    "2ddd541a09671f8508f0b37ced30ace3a9c1a04ce36223be989f47672d59e7f8"
+   ],
+   "library/fall-04.json": [
+    46010,
+    "0041a1641ead8a3b7fa0e737917c286ebce9da74cd001b23ca80658b6ee7b168"
+   ],
+   "library/fall-05.jpg": [
+    21777,
+    "aaace3ff63b79bfb1e9e520b8172b71dd2c6991308929a5f92ef0376821c97bc"
+   ],
+   "library/fall-05.json": [
+    66623,
+    "21ddf4326af2e3490b848a1df5574b8c1f85a5185ae3ca05902b6c0b94d7597e"
+   ],
+   "library/fall-06.jpg": [
+    21511,
+    "796757c2213f300d4cbc6e256ba71b60dec35b4704543e32e1d5d5e581eb3333"
+   ],
+   "library/fall-06.json": [
+    49515,
+    "a5a82ae73bbad667c2b9a7cade25f6b80e4e38d06bbc60844457be4d58f45d3f"
+   ],
+   "library/fall-07.jpg": [
+    21949,
+    "b2666a4f96bcd73b86b81b3a3dffe22e6b3d98900c9a85ba50a71521e3ce5431"
+   ],
+   "library/fall-07.json": [
+    76464,
+    "6da87163c76d1f5ed457674928e3360385ecd068bb3669aac121ec9778c764af"
+   ],
+   "library/fall-08.jpg": [
+    21926,
+    "ce4506973bab9506c144309f069f169ff49a6f625372af21ff0f165900b8f385"
+   ],
+   "library/fall-08.json": [
+    41729,
+    "e9a540dded1b9ea0a6413e6217fba8793b4beb7a7b192982dd6661c0f4db02e6"
+   ],
+   "library/fall-09.jpg": [
+    22812,
+    "0c35a0f1b1ffafc5ca2edb3cd34f17e324f01711ebe0ab8f6a05a8984235969d"
+   ],
+   "library/fall-09.json": [
+    78504,
+    "80afff6c6ac0c99f32dd9c0b3f1b9d59c24fbcac98b56b01b1fa09f929e383cb"
+   ],
+   "library/fall-10.jpg": [
+    22106,
+    "768c6eb7bcdcfb5e86308bb0954290032648189f061c59e4f7f6c193b3375fe2"
+   ],
+   "library/fall-10.json": [
+    59859,
+    "f24962872f388c67617ab11db6f03369d6a7e11ab082ab62e83cd04117f18117"
+   ],
+   "library/fall-11.jpg": [
+    22914,
+    "6f1630abfcf393d414c68aa25a03146c88f2e31711f6d7d3ba1c1053a3dcb2a9"
+   ],
+   "library/fall-11.json": [
+    66277,
+    "a76b696aad21703061122fae831fa5c0ca1b295b86983910d6447604fa07b60b"
+   ],
+   "library/fall-12.jpg": [
+    22116,
+    "061bc5ad34f6ae9fcf5ed5038cad50b9491e98ce6c0b5428a6846c53ad63bf82"
+   ],
+   "library/fall-12.json": [
+    50541,
+    "2b652635c06796d3e9d2c926701ee46dfc7df7e07b13421665f4bc7529a7557e"
+   ],
+   "library/fall-13.jpg": [
+    20557,
+    "91c318a0225090fa1dde938a6ea1b02cbeb4b9efe2160358e66073b0f70798f3"
+   ],
+   "library/fall-13.json": [
+    50424,
+    "b4d439a3a1d8848e8e3c20d280d8829b6988d125f3a57716fede343932615693"
+   ],
+   "library/fall-14.jpg": [
+    20661,
+    "c3c99852987aa47aa027fc7cb26ac37d8b60b300b769146ef77e2a1018514c05"
+   ],
+   "library/fall-14.json": [
+    49435,
+    "03f8a4675b3b9eaa565292aeea4f92b1796e3217c37af2b4111c8bbb2433e3db"
+   ],
+   "library/fall-15.jpg": [
+    20024,
+    "6b995b7f17cc5fe8f330df2c446f3d36e0b634ba410b6f787906db341bb334f8"
+   ],
+   "library/fall-15.json": [
+    30918,
+    "7e39d4ec7d4327863b690fc7302df4d6a440684d149d365f375436d6afa51cf4"
+   ],
+   "library/fall-16.jpg": [
+    19773,
+    "0c6aa6491a6e2daba340ba829fd7dccdda58f1e2d998ec6e9e106585ee10a65f"
+   ],
+   "library/fall-16.json": [
+    27878,
+    "4232d521df97cd18eaaeed814ef70db0440537ed18c1d1f5324f61ac58bbac73"
+   ],
+   "library/fall-17.jpg": [
+    20105,
+    "3d04a6a244c96d1718d2a345ff51e73636a3505e03126c77199b84ec407ffd18"
+   ],
+   "library/fall-17.json": [
+    43777,
+    "b4b001849a42a3a744eaaa84b281d97b27a690cabd287f740971c96b19dadf51"
+   ],
+   "library/fall-18.jpg": [
+    20084,
+    "a0a9202332a7db0227ec4ef5e29e8b8406824afa17b190489335ec35087ecaa0"
+   ],
+   "library/fall-18.json": [
+    20118,
+    "b8f4e768871194bae9c0ace2011eaf94a2357c1e4fe7a0fe7c658064a3377c81"
+   ],
+   "library/fall-19.jpg": [
+    19943,
+    "d0e97d2a6cad7c33d99a1f866371c1a9e870f52fb74e4f73cb7be3f39cfe0d79"
+   ],
+   "library/fall-19.json": [
+    25249,
+    "6eaed31ffd7208db948dfdda0937e6f0d23fc1632b8ad3831cf01d2a785b97a1"
+   ],
+   "library/fall-20.jpg": [
+    19904,
+    "fa50fa9f1bc4b0abefea636db99e564650dc1303de941ec2b0a74cf4c521a3b1"
+   ],
+   "library/fall-20.json": [
+    53323,
+    "f8ebf625a8d768ef70e821548b3aadd24d9674d8bbe305954a0737113cd66f0c"
+   ],
+   "library/fall-21.jpg": [
+    19634,
+    "6c12f9560260b1dbeda31e39c724444076f92612c750a0caa1249854b7675681"
+   ],
+   "library/fall-21.json": [
+    21066,
+    "76f6e021022bdaede47df200813c599bae2001711c1f5b8a0007d9bf282499db"
+   ],
+   "library/fall-22.jpg": [
+    19721,
+    "4f3c96357e89a25e4ba83c250d521ca1e1e52650e2e539cf140bb0808eb9df44"
+   ],
+   "library/fall-22.json": [
+    24988,
+    "102424ea2010d574ca3456b2646c6bc8fac2f5ed205dd4958a630784001f1e3a"
+   ],
+   "library/fall-23.jpg": [
+    19768,
+    "7fe9d495f22e231802fdb96adf33ba22abb6b6366247f2ad4aa3fea656d846b2"
+   ],
+   "library/fall-23.json": [
+    34934,
+    "b5214aa6f6119c107e875fe96035618b731bde9b6b67c9fa795fcc93c6fabd9d"
+   ],
+   "library/fall-24.jpg": [
+    19679,
+    "4c99133c842b86c1f487bc1c7d2a9abc89b1cd3447c50389b62a3217d724a51a"
+   ],
+   "library/fall-24.json": [
+    20099,
+    "870a9252635b8ebc4a3c452bb13610b626ec7a283ceca4cbd254a8b1564fbbbf"
+   ],
+   "library/fall-25.jpg": [
+    19931,
+    "e62d1197b17260148d3f3c279857b54578432b4ca62b7462418c0ef5706397f2"
+   ],
+   "library/fall-25.json": [
+    33805,
+    "2acd1fc75994eee45849f22b231d56c66e3cd19e71d1a17f3980ddb7ba738c7e"
+   ],
+   "library/fall-26.jpg": [
+    20401,
+    "fd3a92c9c96ae84c446298fbb5386d8238d3701461e29f721a89bc3d468301b9"
+   ],
+   "library/fall-26.json": [
+    21096,
+    "10c11de7482d0fcd6f2430aae80e34df14b210a00b60ccf5328abc173b992b1c"
+   ],
+   "library/fall-27.jpg": [
+    20159,
+    "662bda2d90818db6e555d517ea6aa27d33bd6ff47cb424e3355eb7e93bf5ac0e"
+   ],
+   "library/fall-27.json": [
+    36857,
+    "15084d1e5f01c3e8dca708f71212eab0de0c9416dee4f48ec7c591a8baed0aee"
+   ],
+   "library/fall-28.jpg": [
+    20387,
+    "6aa8525c385ef1680b6057ec97513a6d002547e5880d3f2e29d706c90da45316"
+   ],
+   "library/fall-28.json": [
+    24972,
+    "2ffee36e4c6bf7c1f67004994f8b1aab2ac40ca0d929f23f9f485203dd24aa71"
+   ],
+   "library/fall-29.jpg": [
+    20231,
+    "17478e4c35da3b60157b94806355aacf8595a705b52a8137c0e1768237da681a"
+   ],
+   "library/fall-29.json": [
+    35846,
+    "53c243914ee41265ccfa4c1699103a354908c3511946b029056ea75e10009c11"
+   ],
+   "library/fall-30.jpg": [
+    20344,
+    "347f7fc225d980384ebbdbff7de385cc9c239fa8d091a842ffaf2d19e7bd65c9"
+   ],
+   "library/fall-30.json": [
+    25978,
+    "aa258ba5339f34f6da7c9b081da9ffe2e51725ca03130988bbfee56b94051974"
+   ],
+   "temporal/shadow.json": [
+    17492,
+    "fa8054b00895d280af600c149ab306f53e87ddc194d7919eed1b2976b83407e1"
+   ]
+  }
+ },
+ "GMDCSA24-A1.zip": {
+  "size": 194456087,
+  "sha256": "fe9ede07ce5124bf80c5d60a5dd834582334d518b95aff216c7d83f656edb44b",
+  "files": {
+   "external/Actor 1/ADL/01.mp4": [
+    8013673,
+    "781f8a2ec152ba27c2d405b15af5f4a28f453c6e839b61ed3f4f5e2aa9a19aa4"
+   ],
+   "external/Actor 1/ADL/02.mp4": [
+    6670980,
+    "8fe5e2a87c3d72b6f178788909d11a0cebe3f9db17c27ea3b44aa24841038791"
+   ],
+   "external/Actor 1/ADL/03.mp4": [
+    6595428,
+    "ad6360ea3513d0f5222e34810f119b0e471012164ddc94ca234f30cf92715ae6"
+   ],
+   "external/Actor 1/ADL/04.mp4": [
+    5936086,
+    "c336f1f81cfa647a77ae351ef02fa4e1716639d60d599c7ddec98aac2e3b969a"
+   ],
+   "external/Actor 1/ADL/05.mp4": [
+    10369324,
+    "2b963e9a1be9d1b1c9ae9807f07d8c65b6760f24b0006c7d5538c0e5574e242a"
+   ],
+   "external/Actor 1/ADL/06.mp4": [
+    12423009,
+    "71fb19f5127a0b073e5e1856a092721b04fbc1d651d1f92f1c2c040d7e30581c"
+   ],
+   "external/Actor 1/ADL/07.mp4": [
+    7736760,
+    "6c0ffeb02a74d64e36c6b572e85864f987cecd89a616126ff15ea26b7e41d2fb"
+   ],
+   "external/Actor 1/ADL/08.mp4": [
+    6306776,
+    "b8b4f8846e66c82c7bd5867fe24c6811fb2b31e0dc5a295ac2954b523e903bec"
+   ],
+   "external/Actor 1/ADL/09.mp4": [
+    4833796,
+    "7f1800614831c51d57b50bf7688f602b6be51ebef657fac4844a75720386cea6"
+   ],
+   "external/Actor 1/ADL/10.mp4": [
+    3847178,
+    "16ac74ad3be67e66bb1ee23a86c55a9dcef3f51264a7b546a0dd8f5d2f985e4a"
+   ],
+   "external/Actor 1/ADL/11.mp4": [
+    9299982,
+    "cb12602e5cd5d3e2ed9b6f9026926bb6609cb06428e07dce916e5527a9b2e5e9"
+   ],
+   "external/Actor 1/ADL/12.mp4": [
+    7715103,
+    "ba4b775bbccd031d588f065dba1812a3befd46f6eccbf1a9f6a130a3c50a6a94"
+   ],
+   "external/Actor 1/ADL/13.mp4": [
+    6219096,
+    "406dd142be0bf973302caabf38f1109d939b5f0154ef88158b3adc5a50859d51"
+   ],
+   "external/Actor 1/ADL/14.mp4": [
+    5850069,
+    "3cc5f533745761a6a87f7b97b075d2c7cc3e21ff31f7317fa9ea2155ccb9f00d"
+   ],
+   "external/Actor 1/ADL/15.mp4": [
+    7233079,
+    "2cf0d421cfd8e34280bf02afc67a4f1d1abee3cd87a23f11e69ef393fedc6fdb"
+   ],
+   "external/Actor 1/ADL/16.mp4": [
+    3582225,
+    "e4e8574c3f9da325757a17f123807ff2ffe31abca4bbbb146a67e5d5f82dad77"
+   ],
+   "external/Actor 1/Fall/01.mp4": [
+    6891695,
+    "9807eb2335544fc18df2438aa4b5a9df6cd01b3d92bc813339dd4fa29306ee6b"
+   ],
+   "external/Actor 1/Fall/02.mp4": [
+    6422328,
+    "3baad9ad4ebfaa971bf7e2799fe1519524f68146e93c7819776752d7acd0a7fd"
+   ],
+   "external/Actor 1/Fall/03.mp4": [
+    6030324,
+    "b17c5217c0050c959c45f7ead8ce80fa1c459d62109f25ea72461ac729d5307c"
+   ],
+   "external/Actor 1/Fall/04.mp4": [
+    4966884,
+    "a5563045241b462989867ea7973cf08cf5a4684ed43d47e104de1f4964794d5d"
+   ],
+   "external/Actor 1/Fall/05.mp4": [
+    5872655,
+    "1aad4e2ee93b5498283fdc4a0478a5913dffc2ac8e2538574cd821ffb1b485f1"
+   ],
+   "external/Actor 1/Fall/06.mp4": [
+    5830074,
+    "00f5e6f80632f9ba8cb054755c0a8d40afc66eca705ed14ad5f2c34a6822424f"
+   ],
+   "external/Actor 1/Fall/07.mp4": [
+    5078892,
+    "e584c98e13100befb24fa1854987d8adb50324e0f73dd6278661a8887b428b86"
+   ],
+   "external/Actor 1/Fall/08.mp4": [
+    4343049,
+    "db2f0ead5f8daf17df4b9fbad5ed30debeffd37ec451eb72ec004e1e8972fbb9"
+   ],
+   "external/Actor 1/Fall/09.mp4": [
+    4585785,
+    "9bae374ba45c8dc7e30e93445d5d8d130479f16708875b39c5994fe0a984923c"
+   ],
+   "external/Actor 1/Fall/10.mp4": [
+    4346206,
+    "93a5b6e7410bf6638890e3b48c5721955b12db56a31eb225ea0a8ae6f00e5f1b"
+   ],
+   "external/Actor 1/Fall/11.mp4": [
+    5961144,
+    "c25e4fc9b669cb588b6145d2cfd94f2d403083293c08bc85fa863111372bfea7"
+   ],
+   "external/Actor 1/Fall/12.mp4": [
+    6599379,
+    "2354ba6441e0fc2173e283ed34cb2a75a08a45b01144882f8db5291cfb113851"
+   ],
+   "external/Actor 1/Fall/13.mp4": [
+    1389022,
+    "955a1e53161fc84b53604815fed71ea872cc18fba0473e4e184c85bf3fe59a67"
+   ],
+   "external/Actor 1/Fall/14.mp4": [
+    1887607,
+    "ae112e7e05ca62ed4383f3a426c0616d29557a2df808a3020d0f0d7cd6185c75"
+   ],
+   "external/Actor 1/Fall/15.mp4": [
+    2004556,
+    "c428eb70c50a1ba819ee074add3b5389f6494273eec8228c697a807fc48445bb"
+   ],
+   "external/Actor 1/Fall/16.mp4": [
+    6016916,
+    "ba99029162ed00d1eeb4021320e70b116141a37f1f1150d13304a9d3d78d09a0"
+   ],
+   "external/LICENSE": [
+    1067,
+    "ab15c1660a04e4f064151734856ad5be23af79552e45afe53dba5b857bcb310b"
+   ],
+   "external/README.md": [
+    1861,
+    "abce68185aafe111b6e330045d87203039901411cf5f5ca24a3226a29e89dbb4"
+   ],
+   "library/A1-ADL-01.jpg": [
+    29155,
+    "d705553d937f92185e63a785cee5c4a07101e45f6b4501a8efad998fde722932"
+   ],
+   "library/A1-ADL-01.json": [
+    123432,
+    "80f0020039c1175d95e4acd920f1a24ecd583a58461f816c5f75eba583817008"
+   ],
+   "library/A1-ADL-02.jpg": [
+    28789,
+    "e5bd15930dde0604d6f2be8a595c00f8ca2131b55b37e225c808043ea58501dd"
+   ],
+   "library/A1-ADL-02.json": [
+    100019,
+    "10762a8d3b1a49d21623a4dff64224e0531ee52fb50bf0d3641674dd02b1c245"
+   ],
+   "library/A1-ADL-03.jpg": [
+    28638,
+    "7919f38d32dfddac86d3e89703cd1c864fbd97f9da91fe991d3384070644f9cf"
+   ],
+   "library/A1-ADL-03.json": [
+    89360,
+    "8b9f759999fd8a46764719ff87ea29fddb444ca3fa500fb1204d14c723e1a444"
+   ],
+   "library/A1-ADL-04.jpg": [
+    28553,
+    "b759d01611e045d0677f8b9c0c7d6bc226e31fd904e3d9c8f4f2f8fc8150f673"
+   ],
+   "library/A1-ADL-04.json": [
+    71654,
+    "a31c7b1174520aa31ae0e2ab920619516a5490b296cf96cea7cde03f526e9319"
+   ],
+   "library/A1-ADL-05.jpg": [
+    28493,
+    "be1b233a2c5e6d77d8bc2f509ad33a41b942a4d09dad85bcf2a1c9d2244c1a5f"
+   ],
+   "library/A1-ADL-05.json": [
+    140929,
+    "bd4932c2706e00e53aa0c726bb140eee49b85822b3d3c6db58bd3b30b052a2ff"
+   ],
+   "library/A1-ADL-06.jpg": [
+    29749,
+    "9cae03583afcabc5fb6863d81e11a458fb87f0034dad450beb9ba20de07fbaf2"
+   ],
+   "library/A1-ADL-06.json": [
+    288793,
+    "6447c8c4f22991b026142c7a32974fc3f158d5778fc8749dadcc8cbf31f07c7a"
+   ],
+   "library/A1-ADL-07.jpg": [
+    25256,
+    "76bdc85f27f25f422d7c37ffaeb66d5c7c883095332939100675aad5107ad992"
+   ],
+   "library/A1-ADL-07.json": [
+    146020,
+    "110ffe6b9a1571ef7c14bc56edf7d57c68d8a40f86256981ed031189276333a7"
+   ],
+   "library/A1-ADL-08.jpg": [
+    25174,
+    "e99e49a1758618bb00f12f22c4cacb550bd4c4076ee631f38a7ba6751fbea3bf"
+   ],
+   "library/A1-ADL-08.json": [
+    94201,
+    "b4777d766b0d47940cd96442bb30481b852ea1f4d9e6f052149f82a2354bd11c"
+   ],
+   "library/A1-ADL-09.jpg": [
+    24579,
+    "d205d3f3644a226b0683f136574f20826bde28dcf164f811858da0d10f728f71"
+   ],
+   "library/A1-ADL-09.json": [
+    75660,
+    "f95223884df07e3e9be0c7a819289b7d03e10aaf48b10eb4719a7c5c35f833ae"
+   ],
+   "library/A1-ADL-10.jpg": [
+    23605,
+    "b241c399cff724e55ec7b713e5f13abf3749165ac8f74f2c495a7f3888234eae"
+   ],
+   "library/A1-ADL-10.json": [
+    58534,
+    "fe484488e8d6f4160d8d65fbac61f14da123374162cf8653bb0ad42864d1104b"
+   ],
+   "library/A1-ADL-11.jpg": [
+    24807,
+    "cc863ed2c24c0d36d217a11a324286ca5b6aaa80910a29130994887c316ee34a"
+   ],
+   "library/A1-ADL-11.json": [
+    143027,
+    "1024357b138b850a6c82a1647577cbb01006aa1b0d7deb1ea18209d485bccbba"
+   ],
+   "library/A1-ADL-12.jpg": [
+    24583,
+    "aa3fbabb462219c929e9d2e99f39ba79438944de69a1f08ca8c02f8e278c5455"
+   ],
+   "library/A1-ADL-12.json": [
+    108752,
+    "dcb8b65b7e1ced15a66af3a77d2993b7acff9bebd2d340f75a1a5a28a4203b7d"
+   ],
+   "library/A1-ADL-13.jpg": [
+    25588,
+    "07d90650bb6ce1bc6937cfd83476c0db40e4351070c329292104ed4d4ed07c38"
+   ],
+   "library/A1-ADL-13.json": [
+    94234,
+    "eb48e55b6038b8b806a35f1e36d9a2c4db1d8c62c13c8a794df54c5c707349e9"
+   ],
+   "library/A1-ADL-14.jpg": [
+    25044,
+    "bcb5b813169f0402a813d9c278292833290eeabca9fd4a65003888d12a3bfcc9"
+   ],
+   "library/A1-ADL-14.json": [
+    87200,
+    "d40b41820d664af97ea54f0dda47906f3a7a324628bccff96e1c5e3376256dc2"
+   ],
+   "library/A1-ADL-15.jpg": [
+    25471,
+    "9f71c504e0da0e5896bd2eaa67f26b376f2f89ccc389f49657988d9d80a6f555"
+   ],
+   "library/A1-ADL-15.json": [
+    107163,
+    "23bc7d91adde0560e2f3e5bbbd4b6052d919f0fa14402402ef285b61c1fd8cc8"
+   ],
+   "library/A1-ADL-16.jpg": [
+    24238,
+    "f41dcdb79db8f4a222bfedc843831884bf64da6b694c4d0b1d7fbd61557dd3f1"
+   ],
+   "library/A1-ADL-16.json": [
+    52745,
+    "6db74ad92473d55c1016857e1550e37426970a394ea735c69ad9c25260f6159f"
+   ],
+   "library/A1-Fall-01.jpg": [
+    23572,
+    "44eb5b344fc755bf758cb4647ce3b9d2db2df0ad4059cc5f28d9cc59eaa9f296"
+   ],
+   "library/A1-Fall-01.json": [
+    62108,
+    "4093c2bc95dffeb6c7c1b0c68e9b0d94e3d0f68331710ec1d60293b696079bee"
+   ],
+   "library/A1-Fall-02.jpg": [
+    22953,
+    "d6bd020e51373e60102d6f64e1a4ea7b9ed8d18c9dd14e85f4c37c5ec12b85ff"
+   ],
+   "library/A1-Fall-02.json": [
+    41470,
+    "7be8d8df01680bf94a97b382f9dbf9c8170be610721f74c034cbeb7e8bf1077c"
+   ],
+   "library/A1-Fall-03.jpg": [
+    24416,
+    "0556465144711386c9b1be889ac8d20167e171c5e09a14e8c90628f09d87de6d"
+   ],
+   "library/A1-Fall-03.json": [
+    86511,
+    "51a4d2ee26a95dfddb67d964c9f8f086b4a948e8d1eb82d2f56e9f02cc2e60d4"
+   ],
+   "library/A1-Fall-04.jpg": [
+    25088,
+    "bb9a6f2adafe3285054dbfb7e28a8f904537eab124ad82f3c6a573498ddd05a4"
+   ],
+   "library/A1-Fall-04.json": [
+    72897,
+    "fd95aa0383374ef3cc922651979ec5087d4d70408d480016f1d95611045c963a"
+   ],
+   "library/A1-Fall-05.jpg": [
+    24381,
+    "207caaaa204af8af13986d8b8c05c1211c9756fea3a8e2a53ebeaa9a2cd6d255"
+   ],
+   "library/A1-Fall-05.json": [
+    52051,
+    "a0094010a711d59497d0ed4b8b7343e398006f48961e0e666ab59a8f97f22c92"
+   ],
+   "library/A1-Fall-06.jpg": [
+    24285,
+    "59b46cd945f66658c0038b0fd7ef7e86c6489b83470e05dc75ed99916b5d0780"
+   ],
+   "library/A1-Fall-06.json": [
+    58936,
+    "86884c823d5613ac9d0ed4499c09911efce0d4462d7c722f6f7f068caec39115"
+   ],
+   "library/A1-Fall-07.jpg": [
+    23408,
+    "c5cdd1fc8fb743b660307bbcf8dcf408a39b4f0a04d2870868388194aecfa014"
+   ],
+   "library/A1-Fall-07.json": [
+    34419,
+    "780e84cebbc80b512f124a384a3ba77249c9a7f1f93e07d5f91ed2b5b5fef99a"
+   ],
+   "library/A1-Fall-08.jpg": [
+    23946,
+    "9d99bb611326f204b3c5bc515253e1f7933647f0734bc18c51a34cd0ccbb07f9"
+   ],
+   "library/A1-Fall-08.json": [
+    50765,
+    "f31bff78dae5205dd7ac08d6f3a12491ac3c49d8a7bdf0de88f1cd4c368134f2"
+   ],
+   "library/A1-Fall-09.jpg": [
+    23269,
+    "a8da4456e3eb2bf42a7b3ecf809c786362a6f09bd853bd8ecd957e4845cefe66"
+   ],
+   "library/A1-Fall-09.json": [
+    24500,
+    "7626ba719f8db16f2ff9339d47857347baee719c492f87efa897aed205447c86"
+   ],
+   "library/A1-Fall-10.jpg": [
+    23286,
+    "b21fc33710c79d952fd525dc932a4de5ef91fd23e2bd34df5588bd4fbef6e791"
+   ],
+   "library/A1-Fall-10.json": [
+    26417,
+    "16310e78f597ca3bf1f543b710ba81c9645c950aaf6a453ee14b9356bcb767b9"
+   ],
+   "library/A1-Fall-11.jpg": [
+    23254,
+    "c5c8213dd05580b348f228c70ff5920d45230a859d315266146e9b6f51cdcde3"
+   ],
+   "library/A1-Fall-11.json": [
+    90587,
+    "44e554e5f6b089ec18eead1ce208bc5ab6479a29fa0d3e484dbda04bbfde8caf"
+   ],
+   "library/A1-Fall-12.jpg": [
+    23518,
+    "15c1ff9016f036e18993e242a1ef707f3d49b77bd746c891186c32c04e198b2f"
+   ],
+   "library/A1-Fall-12.json": [
+    100745,
+    "5ebfab96c35cada48404c50715bb7246e049406ab566e5851e596669cb43b7fc"
+   ],
+   "library/A1-Fall-13.jpg": [
+    23154,
+    "7a2067f962eb0c5c4a1ac7d4e09ef9904dc48e14eebbc9bcf439de1fdd22664e"
+   ],
+   "library/A1-Fall-13.json": [
+    63393,
+    "dd4508a0d45c03ac9d61dfdd3ce1c8a75aa73cd67bc01c90c28404e6b245c46f"
+   ],
+   "library/A1-Fall-14.jpg": [
+    22154,
+    "849467dff1058c318329880d6732da261fef2a63aecb03b21ce50d87b1c36157"
+   ],
+   "library/A1-Fall-14.json": [
+    84146,
+    "d96a8598e7a8e3672e96f32e805483a9eaa228986715ec8223e614ca8ec68406"
+   ],
+   "library/A1-Fall-15.jpg": [
+    23114,
+    "18c0ecbd58e2c3eda9bac7b719319b0f3bd24a727446198899333258d27a1367"
+   ],
+   "library/A1-Fall-15.json": [
+    88941,
+    "1778394aa78401c6aee36581739cd025ffda14c8f538e0dae9760da2562415ec"
+   ],
+   "library/A1-Fall-16.jpg": [
+    24451,
+    "0805a942f419aedcf2152dad6d11c21557c486f7af3616a9a8e155107db4df8e"
+   ],
+   "library/A1-Fall-16.json": [
+    59992,
+    "2a04ece761a968fe483b3ea665bd9f79428198eabf9c1b6cf2bf450260f7081f"
+   ]
+  }
+ },
+ "GMDCSA24-A2.zip": {
+  "size": 288675971,
+  "sha256": "50498b510a83d5c71853bfe829623e2c65f69a9879037aa3ecf38e56c7dca703",
+  "files": {
+   "external/Actor 2/ADL/01.mp4": [
+    11622498,
+    "700b8e5e81952f83d62ec0016555d2f8a3d38a9d62ebd1e6c907e12b14aa8d20"
+   ],
+   "external/Actor 2/ADL/02.mp4": [
+    11856629,
+    "3f989365e56fe66b8664b12d2134e50c9f604d49f822a2c70b71fbe09edc2056"
+   ],
+   "external/Actor 2/ADL/03.mp4": [
+    12178337,
+    "df03bbbb1cb6c2fb7a91c61671e1722f1514a584bd226f7fa38b7f26767cd930"
+   ],
+   "external/Actor 2/ADL/04.mp4": [
+    8300595,
+    "af4e5edb1e1d7240522e92863240b9b84a076afd071bab622c37ff86685be52a"
+   ],
+   "external/Actor 2/ADL/05.mp4": [
+    11172187,
+    "b0dc3773042a1ae0f9c131e25a9463be25e566be58813d06c425294e605f0be8"
+   ],
+   "external/Actor 2/ADL/06.mp4": [
+    11333632,
+    "578943abf6c5a86aaf942c8d64946d8f1a87535e49a1574ac63a03e4853862f2"
+   ],
+   "external/Actor 2/ADL/07.mp4": [
+    13334845,
+    "75d01033fa0e56d2ad6ee06a59b583d920b3167c8e7aabee6098ff550019a316"
+   ],
+   "external/Actor 2/ADL/08.mp4": [
+    14001257,
+    "ef58c25c6d49708af13033c18623abc977215f2866ca8afcd42e6fd2f73679d8"
+   ],
+   "external/Actor 2/ADL/09.mp4": [
+    11237415,
+    "1df8fb1ff892699b0382b60a55fcf4dbd497892082b8ec7edaf6eb44fab07d6b"
+   ],
+   "external/Actor 2/ADL/10.mp4": [
+    7729870,
+    "120c9fa62a1dcf39388c776485635bd556b47ea3bcc71e7fc900b9bdd0b00aca"
+   ],
+   "external/Actor 2/ADL/11.mp4": [
+    10144022,
+    "85e226a74c71553cf5f71eede28d1348d37764fcbf2baa0436f157c68652c970"
+   ],
+   "external/Actor 2/ADL/12.mp4": [
+    7791870,
+    "24559694cceadbcf1bb34f217967c233e412b97e25f9dd9be3f733f4e16067df"
+   ],
+   "external/Actor 2/ADL/13.mp4": [
+    5042870,
+    "d231d21a135524718e384bd6a148e4f6f3ad7dbe3e4ced1dbb8f0cdd548e979d"
+   ],
+   "external/Actor 2/ADL/14.mp4": [
+    5961059,
+    "5cf456ef4e1efb3aa3e0e7a8aa3e58a5d58a87f4fc73f6b832276839af65e358"
+   ],
+   "external/Actor 2/ADL/15.mp4": [
+    6478341,
+    "0591cd980d8f4c0e82bd9712873ea126ac64614b733a1d1b05d64483b54c25ef"
+   ],
+   "external/Actor 2/ADL/16.mp4": [
+    6180584,
+    "35a994e3139f1be2ec1dec4d835a404d1b1133d3a02dfb49d20f6d5dfe163305"
+   ],
+   "external/Actor 2/ADL/17.mp4": [
+    6329895,
+    "55defae6328e428c0ca7b246d09022cadb544660084db1e84a51d0eee7b3b6b3"
+   ],
+   "external/Actor 2/ADL/18.mp4": [
+    6235033,
+    "809bda6affe5fe6ca759cc32c2239fc363c2c7d463f3dfd5429aef85b504e073"
+   ],
+   "external/Actor 2/ADL/19.mp4": [
+    6099589,
+    "fd7a5a21770ab0c476cda2f1785b831e86c8c6a3eb04cabfad50a3bdb89ca00f"
+   ],
+   "external/Actor 2/ADL/20.mp4": [
+    6259591,
+    "03417405897279a3d7203d524fbdadcd3572d82a35a21bb0a213fdf493d6678e"
+   ],
+   "external/Actor 2/ADL/21.mp4": [
+    5703502,
+    "508789b90c215b33d0b103aa13ae6a10e086953de1373caa9c541a09b0e19f82"
+   ],
+   "external/Actor 2/ADL/22.mp4": [
+    6399428,
+    "70441829855ae240af047aaee32614b29c4acea52bf18be9fbcded4800a12326"
+   ],
+   "external/Actor 2/ADL/23.mp4": [
+    6322266,
+    "a3513a96c933449e1edbd8963f8ce6de9bf8db35d9264b5762bab747c876bb30"
+   ],
+   "external/Actor 2/ADL/24.mp4": [
+    2224720,
+    "8c6ba937671be87fc69b5b4d84adfc94789accb255088a91683237b4a8675045"
+   ],
+   "external/Actor 2/ADL/25.mp4": [
+    1426689,
+    "dcfb055cfa07f9b45d715fc85dfa24d875f4d8ffdb24f15f51f024a04e7ff8f2"
+   ],
+   "external/Actor 2/ADL/26.mp4": [
+    2292200,
+    "02b812b753abc1ac0a6dcd59bfd862e638f5cba02ca43f6f05210548fa57ff48"
+   ],
+   "external/Actor 2/Fall/01.mp4": [
+    6472725,
+    "0448c122dbfdffc423cc6e282cb54f60d801fc1c741de9aafca3f051db7c1abb"
+   ],
+   "external/Actor 2/Fall/02.mp4": [
+    8595129,
+    "a8825d89c0955f6817c74438f4900b022988a43aca7b99ccab34c086fc14b429"
+   ],
+   "external/Actor 2/Fall/03.mp4": [
+    7202590,
+    "c73bb07da0e58e21153f19ec13cd8edd403736f529066ddbdff3d90be32f8fd9"
+   ],
+   "external/Actor 2/Fall/04.mp4": [
+    10581582,
+    "f249125e2c270bcdc71b09c34dfa4d398ae027fd00e9304bc6f41d1e5cd2663b"
+   ],
+   "external/Actor 2/Fall/05.mp4": [
+    4740489,
+    "0642f50a3c83bbc9bb7028d142caee036a6cc0b9a5b42b2b2bf8ebe3098290d3"
+   ],
+   "external/Actor 2/Fall/06.mp4": [
+    6640674,
+    "96d7b3948ba6ab7cf5cff2ee6623d277e8c7ed24cc4fa37b591cbc00aba264d5"
+   ],
+   "external/Actor 2/Fall/07.mp4": [
+    4719515,
+    "a41af24b14a91697f78824c40ee7a4d83e8a2d9b91ebdc4808656462afae847d"
+   ],
+   "external/Actor 2/Fall/08.mp4": [
+    6240049,
+    "29dc2c60ff92bbe3c3cad75590a4146d094aca6a6ec2d813b18061afe857deb2"
+   ],
+   "external/Actor 2/Fall/09.mp4": [
+    5848366,
+    "e31a4a6e9cbb4682bfa61e890aa3f2c7129f3ef29eeb2855165f67f83ccf61cc"
+   ],
+   "external/Actor 2/Fall/10.mp4": [
+    6007745,
+    "c6821089a5b26053216925ce9c83bb94cb50ed5affd0d31a5ce742aa79318f73"
+   ],
+   "external/Actor 2/Fall/11.mp4": [
+    5742412,
+    "ed166a2dd711c893c14ebd0c6b38213684317783df9b2dc42489bb1c5dc266ca"
+   ],
+   "external/Actor 2/Fall/12.mp4": [
+    2393316,
+    "627ad7248c4d9549addf5b0e1ca3fe75b2ffd62cb460151daf9214c005ae0381"
+   ],
+   "external/Actor 2/Fall/13.mp4": [
+    1617503,
+    "1d98ea500dd2d74e281d4e60f23d882d122dad868d7a8db5113b24c01c99ef7e"
+   ],
+   "external/Actor 2/Fall/14.mp4": [
+    2174567,
+    "8302abcc99e491cff4e413b6bd41a901d14a67cea47a453cf24f0a3345c9fda2"
+   ],
+   "external/LICENSE": [
+    1067,
+    "ab15c1660a04e4f064151734856ad5be23af79552e45afe53dba5b857bcb310b"
+   ],
+   "external/README.md": [
+    1861,
+    "abce68185aafe111b6e330045d87203039901411cf5f5ca24a3226a29e89dbb4"
+   ],
+   "library/A2-ADL-01.jpg": [
+    28788,
+    "dd8c1ed9e95fa97ddd66be5ada8858b82c22f9912e3865c3844fa311de5cb8db"
+   ],
+   "library/A2-ADL-01.json": [
+    187882,
+    "0e13021f3429cc9063374b643a1c13cb47bf4809e4eb81d73b9fcb96fb7aa652"
+   ],
+   "library/A2-ADL-02.jpg": [
+    28566,
+    "2a74aa6cb511b78318d0caf2dbe6afeadb1fb96d90aaa8698bea4e0e814c7a05"
+   ],
+   "library/A2-ADL-02.json": [
+    204939,
+    "450ce7d3fb7de33a3f7713dbb739f9613b58a9334f9cd58b8c280b8259a6daec"
+   ],
+   "library/A2-ADL-03.jpg": [
+    28875,
+    "df151987ce82b5e48be46e9688c81f5731ffffb6d0a9d6491e1d1c0d1c15db14"
+   ],
+   "library/A2-ADL-03.json": [
+    180169,
+    "ba5616d2b6a0b5a944d92a639760a9c8dc3d972b26884906e80f56b9cd7b1ef3"
+   ],
+   "library/A2-ADL-04.jpg": [
+    28363,
+    "02b56bcc8f4aa5442e5eb14a458b902538765cba87ad44f776a6a4460d66f7ca"
+   ],
+   "library/A2-ADL-04.json": [
+    121365,
+    "0e4ed0498631e8ebcbbc8d90bef8f899b3cced8f9905b38e121d341230803556"
+   ],
+   "library/A2-ADL-05.jpg": [
+    28880,
+    "3209f1def522e551d4531725aff638ff7136a298c6387fb3b9635b2ee1ea618b"
+   ],
+   "library/A2-ADL-05.json": [
+    185664,
+    "b141f42153226dff772b2e8ca8c92e0a3e5d011b272eca7052cbd87a35eb4f8e"
+   ],
+   "library/A2-ADL-06.jpg": [
+    29280,
+    "5d381479d2582a3b5fd728bb9743d357186ef7b7da3f111e6f861bc90c30b68f"
+   ],
+   "library/A2-ADL-06.json": [
+    186237,
+    "a578ae72e6165f5c2d19336505358e16ceb7754d3e6dde01bb42ef6251b64429"
+   ],
+   "library/A2-ADL-07.jpg": [
+    29119,
+    "78c0520cadd298093af133ae20f1589f0baffa62f9555fc1d995b77af28bf356"
+   ],
+   "library/A2-ADL-07.json": [
+    214715,
+    "b77d2517d076733071962d03a9c9f5227b9207d651c5d8628ca6109a430d43ea"
+   ],
+   "library/A2-ADL-08.jpg": [
+    29221,
+    "89e9cda11350c65c81e1ed10fef7d4928de679fdd036060cf3d545f183364522"
+   ],
+   "library/A2-ADL-08.json": [
+    217465,
+    "d37e75d32dbc991200bb41b37629296e4dbafcb7545c4ac3867bfe836eca1fb2"
+   ],
+   "library/A2-ADL-09.jpg": [
+    28176,
+    "102cfc5d0cdc90778f69171cb608d99cc187bf26345ed6a3e9f94148ae84f87a"
+   ],
+   "library/A2-ADL-09.json": [
+    182157,
+    "368b4078f6beebaccbe52c277e531b8590f307e094b519d0a1abedccc52dbabf"
+   ],
+   "library/A2-ADL-10.jpg": [
+    28806,
+    "3408ca2f779f21479089752fac614c067c867dbcd9d01c9585da560a58eb7652"
+   ],
+   "library/A2-ADL-10.json": [
+    155640,
+    "fc86b8b49291d46779a9e9bee3677c1f550c0a63f6e3b05ff9f42819a8f55a11"
+   ],
+   "library/A2-ADL-11.jpg": [
+    28970,
+    "5a8ed9c17bc46f57d4dab87210d4cec0003574b77acc455c47cfafc8000913aa"
+   ],
+   "library/A2-ADL-11.json": [
+    166818,
+    "77a6973787bce2ab8e0272df7cf7bb783016e3b375d4ad831583775ad742f752"
+   ],
+   "library/A2-ADL-12.jpg": [
+    28868,
+    "6d9690c6780e7974559363396228618d40f2a8fa0308b71aa5ae4e7513c4df43"
+   ],
+   "library/A2-ADL-12.json": [
+    55596,
+    "896480061e936232b3cda2013811e264f2fea261d3814e675baae7489006d81f"
+   ],
+   "library/A2-ADL-13.jpg": [
+    28478,
+    "80902330ad9ed09826498b962199e6ef96044259ba0a91f9b0cbca35c7a71fce"
+   ],
+   "library/A2-ADL-13.json": [
+    71989,
+    "2690b8eb53d4de62ff852edff1c0a36493e0259b3edea42f751c418793689786"
+   ],
+   "library/A2-ADL-14.jpg": [
+    25491,
+    "d414bb5001427ed734aef2de9522e14ba7183af2c10c6efaab3f831ceb50527b"
+   ],
+   "library/A2-ADL-14.json": [
+    148205,
+    "aeefe02e97666f31c12bfda438be057cebeac592aaaceeea6a398cafdefd2b26"
+   ],
+   "library/A2-ADL-15.jpg": [
+    25254,
+    "d83234b59b340b7e98ae0a8fd25140df2b23672673b18f5544cc3ae2d6a29835"
+   ],
+   "library/A2-ADL-15.json": [
+    98362,
+    "bd6ebf212bb1b0dfe7e5d5b114a38aaa8ffad649d4ab454398b54aa4056da1a4"
+   ],
+   "library/A2-ADL-16.jpg": [
+    25007,
+    "cfdc3362192db9d3951800640f2bba4eae1855d91f6c55ea09e87cb11ada8c86"
+   ],
+   "library/A2-ADL-16.json": [
+    25917,
+    "8e49ea176ebfff9e631738e962d382806da7d5dcd981cdc9af4a0e36bc79aee8"
+   ],
+   "library/A2-ADL-17.jpg": [
+    25289,
+    "da1df32258deb0fadfab4da0cca347def3468cda55ff25a09b7c01919000d0c3"
+   ],
+   "library/A2-ADL-17.json": [
+    210469,
+    "f980044616f82c8a192697323be6ea15d905868eafb1e04831d9ff4edcde1b91"
+   ],
+   "library/A2-ADL-18.jpg": [
+    25103,
+    "0f50042f066136ca9a0b3d522c352d45aebd84bd74847c8b51c65c129d31d066"
+   ],
+   "library/A2-ADL-18.json": [
+    247021,
+    "bcc4791df8254608d46fe4bfada80347bb9d9ee1cb40a6fd93f392cf485a5457"
+   ],
+   "library/A2-ADL-19.jpg": [
+    25493,
+    "afdde8b5c23e30bfd9116389cc9a302db2933c3316ae1a27f124929162124737"
+   ],
+   "library/A2-ADL-19.json": [
+    148992,
+    "8b899bfd2321003847b7ba42a528ffd78e0c51994998a28c75a7114556c7ea2d"
+   ],
+   "library/A2-ADL-20.jpg": [
+    25465,
+    "f5617cb0dba34eea84a6e54338236e6ac95917c1619c59296ac65a692941b534"
+   ],
+   "library/A2-ADL-20.json": [
+    159205,
+    "5e44026765eab6ea895542771f794d0c42812afcf8e13440197667aa92aea809"
+   ],
+   "library/A2-ADL-21.jpg": [
+    25315,
+    "af620143a8c46e21b5ee94848b5743b89def665c7af386375212c6a5e7421106"
+   ],
+   "library/A2-ADL-21.json": [
+    142605,
+    "8159c531a4b31e57c6dc0e6e5ba09f0a5174617a543a1b6fe9eeb5bef7fdd97b"
+   ],
+   "library/A2-ADL-22.jpg": [
+    25812,
+    "4d6bb82c952362a0c9b8c767c853b3cb25b440114415f9362f27ee9a315d24c1"
+   ],
+   "library/A2-ADL-22.json": [
+    121321,
+    "4f26f782029d788071b0990459f0aa97bdcc28af3404a5bc5de67d20f655d23b"
+   ],
+   "library/A2-ADL-23.jpg": [
+    25570,
+    "74a29c2e6aec10fb2cef464dccf1778ed5b13f26ec17479f8d4462abdc1d2b72"
+   ],
+   "library/A2-ADL-23.json": [
+    117613,
+    "260d32ad9f862e404723b77518c475066204d26976896e5c7331f741921b1c8c"
+   ],
+   "library/A2-ADL-24.jpg": [
+    28792,
+    "7514a4eedfe8b37e20d1216e2a58b6ae6dc572f6d6c8e5382194793983407b38"
+   ],
+   "library/A2-ADL-24.json": [
+    170459,
+    "acdaea0274001a725fc74ca8e79860e8fd14a9e6998ee961c682eec6782870ff"
+   ],
+   "library/A2-ADL-25.jpg": [
+    28938,
+    "ec99e7ea71319c58b9e8a1a7cfa01fe9f4d02d18017eaef56c7700d8fe8c1a91"
+   ],
+   "library/A2-ADL-25.json": [
+    108064,
+    "bddec79f7554c93c682ce8a94b28d178855620fc1a3700c9c5ed996576fabc4f"
+   ],
+   "library/A2-ADL-26.jpg": [
+    28168,
+    "3ed538d1cfc17265430da061b9d4c6b6877034aa51ea230acabe362f9d90b9e0"
+   ],
+   "library/A2-ADL-26.json": [
+    149663,
+    "ca4d085c81416f0f11cb5b6d01f0f43c40dac14528220b1af05048b59a9a8373"
+   ],
+   "library/A2-Fall-01.jpg": [
+    27494,
+    "6b49e4672048fea55368976856c7ace73a929542c3d5e3a2980ac7ef91f973fb"
+   ],
+   "library/A2-Fall-01.json": [
+    73613,
+    "4c23858f221792a61ceff4d69209bc4c691cb531ac0e4e584059ebe678d34884"
+   ],
+   "library/A2-Fall-02.jpg": [
+    27426,
+    "374cce66fb38a683952ba63c6e5d788d62cc4da3099c73ea09f68cab110f7eac"
+   ],
+   "library/A2-Fall-02.json": [
+    63620,
+    "808cb16729e9d3a31678e1d815ea9c7970f577573b46ae86cf077158ada94110"
+   ],
+   "library/A2-Fall-03.jpg": [
+    27814,
+    "1c565231aec0bb54cb4b32a2a7f677d285af98806bd799c9dff02e245305398e"
+   ],
+   "library/A2-Fall-03.json": [
+    104628,
+    "68e92d24243fc268515cc9b6f58551d2871d04c2e6b04e781bd81660dd31c92f"
+   ],
+   "library/A2-Fall-04.jpg": [
+    28508,
+    "d3cce209e18e99639291722f44d238b6075a1aa33559e078c01ddec9987f2300"
+   ],
+   "library/A2-Fall-04.json": [
+    83861,
+    "56bca40fa2e6ba28c97335a3d326fe69da6b4e66c54ae0e65e4ae37e8b280b72"
+   ],
+   "library/A2-Fall-05.jpg": [
+    27911,
+    "c878c67bdc52ba27669d46b01c99f110cc1e76316e426f276d1270183960d3c9"
+   ],
+   "library/A2-Fall-05.json": [
+    44003,
+    "908c97ddfbcc6449474be121222dcf8d1431807fc78b6b3fd3d39370840ce974"
+   ],
+   "library/A2-Fall-06.jpg": [
+    28101,
+    "d8951b4b3dd590ae63144910ad5f4bc961dacc8614a646876be673012c3f29fe"
+   ],
+   "library/A2-Fall-06.json": [
+    61975,
+    "615239333c0880052d22f7346baf86b98fbef44c016c2b1bc2ae06fc099a7da8"
+   ],
+   "library/A2-Fall-07.jpg": [
+    28462,
+    "b6c8e39fe30461764468703eba22863e168a28593edc89550c4de450b44760d7"
+   ],
+   "library/A2-Fall-07.json": [
+    44974,
+    "61a20fe7c620e2fd4b7a4d71328a357c56164d706e1d248d993ecceafec0d7d6"
+   ],
+   "library/A2-Fall-08.jpg": [
+    28205,
+    "0eac3b735b1275711fcf2a179162623e621b04368abdfb256d87eba979c5131f"
+   ],
+   "library/A2-Fall-08.json": [
+    57831,
+    "42e47797f7dc6fd971eab9cd1b8afc93b5ed49e7ad23a5ce19fe9efa9471621f"
+   ],
+   "library/A2-Fall-09.jpg": [
+    27855,
+    "b40b7a56c5cba15815828eee84810ef5035b50ba1f418675c07616d3ef561fab"
+   ],
+   "library/A2-Fall-09.json": [
+    44347,
+    "9e324da56d6b3bda1f511bb62adf63107b46e9d1906573377b7f34cc02a50701"
+   ],
+   "library/A2-Fall-10.jpg": [
+    25279,
+    "e912e8d0798733330feddc285fc40bf6c840c00c1f0927c4a9c15e815605086e"
+   ],
+   "library/A2-Fall-10.json": [
+    45538,
+    "6b8ad60edb04728edc73ba247413724c10e93705f3a7469b3b7e8d3348f749e4"
+   ],
+   "library/A2-Fall-11.jpg": [
+    25287,
+    "59578278430335564b3c9a0060b9431e5c0ead9008c9b99b20455a17bc2320bd"
+   ],
+   "library/A2-Fall-11.json": [
+    49244,
+    "9c992760d4bc1306273e068f70ed56570504a34ada09bddb7927cdc98050f426"
+   ],
+   "library/A2-Fall-12.jpg": [
+    28578,
+    "bfb7ffc6055e9de8231d479846fd7b97a2b480b1928432f3b1e7c592fae8cb88"
+   ],
+   "library/A2-Fall-12.json": [
+    120386,
+    "2e6f212e7acb9d12bcbee35eb8ca99e18dcb90f6a450642f14a9442daf0e1b89"
+   ],
+   "library/A2-Fall-13.jpg": [
+    28271,
+    "fdf67b06ea2595422c3e5a2c3fdc6d8caeca96c618ae14c678959a684e5e3912"
+   ],
+   "library/A2-Fall-13.json": [
+    71223,
+    "f905a1e7ad8453140e2638634508202bb3f32ac4ea0e02ec4012ab8b33c3c4bf"
+   ],
+   "library/A2-Fall-14.jpg": [
+    29492,
+    "752511c9180b8fd0b8c69fd6e5fe8ca28637b61b2b8a5a8808e9eea2f6fdc8fc"
+   ],
+   "library/A2-Fall-14.json": [
+    73473,
+    "60bd81e5d1554907d3f71a54d18a95788ef5c04706304419ee49ae45db270be0"
+   ]
+  }
+ },
+ "GMDCSA24-A3.zip": {
+  "size": 252816568,
+  "sha256": "558c37961f54f826654e4cd32692f63a51414d927eccd3685b82c658f99112e2",
+  "files": {
+   "external/Actor 3/ADL/01.mp4": [
+    8915311,
+    "17c8df7c792a8b48707003971c9b2a44dd2a75a227b8060570600a263baf7c85"
+   ],
+   "external/Actor 3/ADL/02.mp4": [
+    9386201,
+    "ccfd632e5b6422672be2f068f13394b9b120eb861cec9d06ba8b85d84e26e10d"
+   ],
+   "external/Actor 3/ADL/03.mp4": [
+    10102214,
+    "f587753621be201cf3a4f00521d99e7869471de47df3d73ec2270efb4bdd0d76"
+   ],
+   "external/Actor 3/ADL/04.mp4": [
+    10300270,
+    "6fa12e415b47769e2a27e99a0efcb57393bb01cc88c58da3ad752aeda0a09ed3"
+   ],
+   "external/Actor 3/ADL/05.mp4": [
+    5410881,
+    "8353ad735c66f1806a77dce2e235e481414023b2dd37a60c6f395f99fca5ac0b"
+   ],
+   "external/Actor 3/ADL/06.mp4": [
+    9084601,
+    "1953d8a5305e7d8da22ac3dd2f6ca1128c63f3671aaf71761d9dbf9e4f82b971"
+   ],
+   "external/Actor 3/ADL/07.mp4": [
+    3599323,
+    "aefbdc248f169ec30bdfb0e81a39fec11b63e315fea6e5be2057615ffecb2c2f"
+   ],
+   "external/Actor 3/ADL/08.mp4": [
+    5172948,
+    "b383bb83a22b286cfc65fdd934137ee8b29e84aef7be0b540271d7c69d10fa8b"
+   ],
+   "external/Actor 3/ADL/09.mp4": [
+    8018966,
+    "5100230c1f7d22a400ca810b9eef7162853cb556484648bf5c9fbf1844df618d"
+   ],
+   "external/Actor 3/ADL/10.mp4": [
+    12788851,
+    "145f29516fa6c06ecec6f47d024b86898e930fe95286d136a607084d90b64a1d"
+   ],
+   "external/Actor 3/ADL/11.mp4": [
+    12320822,
+    "051da841f946496acf7192f32a363109c5a69a3532d31cf82464e72a2f558345"
+   ],
+   "external/Actor 3/ADL/12.mp4": [
+    5814420,
+    "1ac3eb88b6993bb5bad420c69633e83dab3bf79604d03955b7d1343501ffc47c"
+   ],
+   "external/Actor 3/ADL/13.mp4": [
+    4930771,
+    "cc8847e582cc3644e745628bf14c66ca11efb235c5a3aef9d5a11355b4cdca9b"
+   ],
+   "external/Actor 3/ADL/14.mp4": [
+    4901751,
+    "4f8d1eb75dc0286a6b99687e25b9adb00f847c9c5b2480d64850dd865b6f2e29"
+   ],
+   "external/Actor 3/ADL/15.mp4": [
+    4160966,
+    "b3fb82289131f8d363fb731f05576c9138c9425d2f18412cbd1dc758646506a5"
+   ],
+   "external/Actor 3/ADL/16.mp4": [
+    7519914,
+    "89dc165022c43531546bbca00fa708b368f437345cdc30334974237b3da58e3a"
+   ],
+   "external/Actor 3/ADL/17.mp4": [
+    6499280,
+    "431d87a5c6d160324e684fde7a92f1ba73892062f7f450001694ab2789f831ba"
+   ],
+   "external/Actor 3/ADL/18.mp4": [
+    2171202,
+    "43870e1530924496c1156de1dcc8d84b6f6bf589cd92f765779721cf58e6a6c5"
+   ],
+   "external/Actor 3/ADL/19.mp4": [
+    1375610,
+    "397ae0392f5e62373aff2bbe5854c1a32942d0834df744b7718e54fca13fffc9"
+   ],
+   "external/Actor 3/ADL/20.mp4": [
+    1841867,
+    "410b01a11f95bb0e9fe02bed87836312daba38cbd6383cc865ec46283af65b03"
+   ],
+   "external/Actor 3/Fall/01.mp4": [
+    4135599,
+    "89ed574427ac26e03bc951a43fd98bd9e57cf85d55335fa359b0632050365864"
+   ],
+   "external/Actor 3/Fall/02.mp4": [
+    6999116,
+    "6d9539cbb137c9de305f05d2d4b49dc45217aaae711ee26ca72da58718eeaf38"
+   ],
+   "external/Actor 3/Fall/03.mp4": [
+    5753609,
+    "267abab9b0ca7f4ef8425e2bfb2272ffeae1165fc2e3523ca1a6e0a62046b912"
+   ],
+   "external/Actor 3/Fall/04.mp4": [
+    5697448,
+    "a90c5a6f8c2c1bb899bf01f20615b896f67492e4267d2483cdbeacd71db62c92"
+   ],
+   "external/Actor 3/Fall/05.mp4": [
+    10206712,
+    "efbb2c6c4721df503426918056b5ed3f233f77b55595b70dce9f9d68c48e650f"
+   ],
+   "external/Actor 3/Fall/06.mp4": [
+    5941313,
+    "c76b7b74f56b344c11a8cdae0e7f5e01e6ab89af048ba220c1a4687891d15f34"
+   ],
+   "external/Actor 3/Fall/07.mp4": [
+    9262980,
+    "86a20851a1d3bfacbe11d8977972f95a256893b80cd4de66dc7bb224a4dca55b"
+   ],
+   "external/Actor 3/Fall/08.mp4": [
+    6524154,
+    "39c2bcd61f24ebf38e05fc00cd680cad60688c5a5ad43f642e2ea5833b83da32"
+   ],
+   "external/Actor 3/Fall/09.mp4": [
+    6430062,
+    "a3149bb1c897d47f7354e33db312ff6ca8e51bfbd702191c03a7b08ac82143e8"
+   ],
+   "external/Actor 3/Fall/10.mp4": [
+    4533133,
+    "c757966a85eca4190186ed897c0cab13e6242abf6fe78af925d6eddb8cb5a6df"
+   ],
+   "external/Actor 3/Fall/11.mp4": [
+    5878994,
+    "9b8ec9f365b63be2cc19ec3ba4c3383050e2624135c5395b0d5b399723ca95a9"
+   ],
+   "external/Actor 3/Fall/12.mp4": [
+    4513787,
+    "0448a84525101056e14e3ec4b88c596a6c47f2f6aa559bdccefe693c97a8949e"
+   ],
+   "external/Actor 3/Fall/13.mp4": [
+    4490977,
+    "295489f450694ee828a8be2a4d441b4c1c44961c9548205edf67fa992701871b"
+   ],
+   "external/Actor 3/Fall/14.mp4": [
+    12639388,
+    "6bd447b9c5a7aeda59da7fa8c1c070f153559afc7e07b1bdf687f7dfcb3f70bf"
+   ],
+   "external/Actor 3/Fall/15.mp4": [
+    3155467,
+    "4b94ca9f0c8f3c80ad187e8d3fb3363b69f5c8e17492bbfa3c90f9e57d598f8f"
+   ],
+   "external/Actor 3/Fall/16.mp4": [
+    4200938,
+    "72e80860a1bf3286481ab8bd71df3cc8746e00befe77bcec6d70a70d324b58ed"
+   ],
+   "external/Actor 3/Fall/17.mp4": [
+    4685086,
+    "de6400042b58e6bd23e5c18bc1d276b91230a806d573368b8f718649d27d4acf"
+   ],
+   "external/Actor 3/Fall/18.mp4": [
+    6314610,
+    "abaced84cd40b09fa0a31dddad8d947247bf3a717878fb423c1cc4de782a6a86"
+   ],
+   "external/Actor 3/Fall/19.mp4": [
+    1163962,
+    "2cb5a9c8e383a5b8646e59c79ca48586d1ff701f2f5addc5969cdb690fc7017e"
+   ],
+   "external/Actor 3/Fall/20.mp4": [
+    1276484,
+    "a923f3fac2304a8c4e5345b927c89e32569e0f02ab6677f7331a79b22603aaaf"
+   ],
+   "external/LICENSE": [
+    1067,
+    "ab15c1660a04e4f064151734856ad5be23af79552e45afe53dba5b857bcb310b"
+   ],
+   "external/README.md": [
+    1861,
+    "abce68185aafe111b6e330045d87203039901411cf5f5ca24a3226a29e89dbb4"
+   ],
+   "library/A3-ADL-01.jpg": [
+    28979,
+    "c467015a87d405acb71d6d356144d2b009301b141f9b2fce1fbba1c6625616d4"
+   ],
+   "library/A3-ADL-01.json": [
+    105618,
+    "ae68814b2b917f5416d30fc12ba10345b6c7d135195c6e60984a3c25415f6376"
+   ],
+   "library/A3-ADL-02.jpg": [
+    27442,
+    "840dc8fcf96dfdbb620cf16214ac54bc29ae47fa88531a85aba96032de698b99"
+   ],
+   "library/A3-ADL-02.json": [
+    135934,
+    "cb8fd49bf54924ab2459cb7728046833c2fae02ddf1a59bbe9294a4e72df736a"
+   ],
+   "library/A3-ADL-03.jpg": [
+    28639,
+    "40f63eace9be2fc5aeb8c18ad6156aa336e597e7a04700b9ac76e6e22599991d"
+   ],
+   "library/A3-ADL-03.json": [
+    145711,
+    "3dc7295efad640a5411f67a47de87711b808fbd741572de5551f47e9246fc008"
+   ],
+   "library/A3-ADL-04.jpg": [
+    28736,
+    "f15bdee8581fe38e36e7a636614a722b4d77db34789b57415c0b58d11da7b6ef"
+   ],
+   "library/A3-ADL-04.json": [
+    162591,
+    "72dac559e001b985a98b79d1a1fcc7ef1369bfea9b8f820aa345d9439e26481e"
+   ],
+   "library/A3-ADL-05.jpg": [
+    27334,
+    "f628f46140ef4a95beed4a3b941b0f38ec9354081a16c400e6024fae845f7d98"
+   ],
+   "library/A3-ADL-05.json": [
+    77433,
+    "6cf6b8e4b669c7bb127da29b0712b48236c8868d8315fb0bf60dbb95f3dc06df"
+   ],
+   "library/A3-ADL-06.jpg": [
+    27429,
+    "d349c502ec88dcd5ee197ce912348732bf89eb569476a222b070c0c642ed34a4"
+   ],
+   "library/A3-ADL-06.json": [
+    132316,
+    "ea367e3c42565d5efb222c6744c9771374a476c1b1aecc122a6e3665ede96302"
+   ],
+   "library/A3-ADL-07.jpg": [
+    27386,
+    "11519fc9eee2878cb8faccd660683c332a7bd94acd3639f90fe1c4abda992dc6"
+   ],
+   "library/A3-ADL-07.json": [
+    49453,
+    "af6f8f0fe72f061b7b3b413375467df4118c94fee0c89bc5c30f1f929d1c95aa"
+   ],
+   "library/A3-ADL-08.jpg": [
+    27634,
+    "4f887868d85479764194c7e93e6cfde4eef32fc81a3aff6b1541729b54044495"
+   ],
+   "library/A3-ADL-08.json": [
+    29338,
+    "71bb7130f4fc5bab32ca27c0073fc82af035e867cc167f2d8cd2a7092ee5cd2f"
+   ],
+   "library/A3-ADL-09.jpg": [
+    27581,
+    "43375ffffb7247a51604dbe023db1b2b6a7a4fa6b5448d1969574afd65d89bc5"
+   ],
+   "library/A3-ADL-09.json": [
+    89271,
+    "a05fa6208ba592cdfbac05e479b401b36fcc63215770d15357385c6c88b2ff24"
+   ],
+   "library/A3-ADL-10.jpg": [
+    27093,
+    "0d66356c132125a8103725ff70baea9988cb06f614bf4319a9bea35f13f70d7f"
+   ],
+   "library/A3-ADL-10.json": [
+    205865,
+    "b020bff7afcdf935303050a1ca04fb450d7792630dfb600dcf7a4f9c1ffa8e7b"
+   ],
+   "library/A3-ADL-11.jpg": [
+    26714,
+    "0315418e2733f62fbf36c23ef1f2f5452a3e7fa91731c9bee2ec9f03c8bb84e8"
+   ],
+   "library/A3-ADL-11.json": [
+    179005,
+    "6b338cd6d15ad3aae428eb54727ad90647987a938f46e10c138c46b8f4314951"
+   ],
+   "library/A3-ADL-12.jpg": [
+    25099,
+    "f1f0637f7ea5f62be8c9440e49328979eaed04465263bd28caa01e1d3e9e605f"
+   ],
+   "library/A3-ADL-12.json": [
+    159599,
+    "1850286ea63fc7e9983bae99141699e16038acc1b7475f7f4a3e3da9cfa142f0"
+   ],
+   "library/A3-ADL-13.jpg": [
+    25213,
+    "1cc60d7f5f2d12a7fa11e1740f9a9a68cead9b5bf737fec5c1d2c0ca88edb61f"
+   ],
+   "library/A3-ADL-13.json": [
+    127393,
+    "aa3412c853813de02d63e91e5b28f5b65293e8e972f45cc1c34bdc695fc3fe9b"
+   ],
+   "library/A3-ADL-14.jpg": [
+    25057,
+    "16d53818989e34eeba8116bc86d57ef7b9a87574c880b3ae40ac755c18281517"
+   ],
+   "library/A3-ADL-14.json": [
+    133194,
+    "b57e4e0dafc85bd4def5b10106e7959ee871d1bfc45d2f1518a36c97ff470a1f"
+   ],
+   "library/A3-ADL-15.jpg": [
+    25327,
+    "39685b8e568afa2a7bcbea1102a69a956fec9e1bec437db9f0c230b415bb1363"
+   ],
+   "library/A3-ADL-15.json": [
+    114439,
+    "88a52061ec029dc50f3ae8f77bd09b7aa6078b1e7d90456dac2751f786639c1a"
+   ],
+   "library/A3-ADL-16.jpg": [
+    25403,
+    "a4222fd2929b441d1b0408155d6256cf24cdc9575db6bade3b836d42488466da"
+   ],
+   "library/A3-ADL-16.json": [
+    184155,
+    "7597512bc9b0617ca9154d90eb5314675eccf22e2b2b6acbbaa227e573174415"
+   ],
+   "library/A3-ADL-17.jpg": [
+    25490,
+    "7fc28d880631a93a0bad3b728448f0609a702d4a3272f956efb906e742640d94"
+   ],
+   "library/A3-ADL-17.json": [
+    179965,
+    "4874a7045d35fe44484fab1590e0a147041a2e3644fd83f855cf627454179d17"
+   ],
+   "library/A3-ADL-18.jpg": [
+    29179,
+    "9014ba803dca1b5c9e255501a5c4fa56b69310da2883e63dc79ba3c045a07f21"
+   ],
+   "library/A3-ADL-18.json": [
+    165256,
+    "4a9ee7e743afd8dd0e5a5624704e8d2b70b3be2574ffc9d4bdbede5d76611e37"
+   ],
+   "library/A3-ADL-19.jpg": [
+    28638,
+    "c93fc0221922ddc904971267149eca0616cf535673f1fb987d3ce506b7e5400b"
+   ],
+   "library/A3-ADL-19.json": [
+    97233,
+    "6582e7d4f6e31d27f8fd3ad6e8c263001793f4544fe87876e46d38edef138923"
+   ],
+   "library/A3-ADL-20.jpg": [
+    29140,
+    "bdb1aad1d34beca2bb7b9a5cfdaa759e99d084042e8596df924b325ecd3eca17"
+   ],
+   "library/A3-ADL-20.json": [
+    139762,
+    "293c9f82a15ec9423b45ec4940f72114f1d3e223af2e1e154f0b22e25db97166"
+   ],
+   "library/A3-Fall-01.jpg": [
+    28327,
+    "83fde718b0dd0b198c921f94b27683210f96300f880f8b71b2d2bd67ec4adc40"
+   ],
+   "library/A3-Fall-01.json": [
+    10706,
+    "6ae3bde10c2797734efe449de13cb0cd12549cca1157eb87bac31d7c728ecebe"
+   ],
+   "library/A3-Fall-02.jpg": [
+    28649,
+    "110f2d82390f9c937d443f83f76d3029c46449991af7f9db170744cd5f0ce141"
+   ],
+   "library/A3-Fall-02.json": [
+    47547,
+    "0828cd1a495274153ce8fedf8c0e83902413eca6533b7709d1c69ddf2aa9569c"
+   ],
+   "library/A3-Fall-03.jpg": [
+    28211,
+    "6b3456be572682e0e3a820ff33a8147053d2c805c01272113af9b8f97a27a9a3"
+   ],
+   "library/A3-Fall-03.json": [
+    81202,
+    "1c3b89358e8f391c244f2dba4da691d1da33024ee09401773dbae72377da81e3"
+   ],
+   "library/A3-Fall-04.jpg": [
+    28542,
+    "029c99ac58975efb21de25f5d72d5e2f64fccb2ef49051997f3b5f302cfb2e85"
+   ],
+   "library/A3-Fall-04.json": [
+    33532,
+    "6f5f716693122c0e2ba5f68e376bde5f99732c6f1e9603e8f0252f5311d4022b"
+   ],
+   "library/A3-Fall-05.jpg": [
+    29017,
+    "d6dcc2f14ea193ffacfa85fea7c22f4010ffb9522aff2decd3ffd7b0154ddd59"
+   ],
+   "library/A3-Fall-05.json": [
+    65745,
+    "83f1e9bccc21178a23102e0ebeeaf1840d5167e0ffa3a4760dcd2ebe0338e4c2"
+   ],
+   "library/A3-Fall-06.jpg": [
+    28773,
+    "61fa3ba02538d8ad043953c1d242552369764ef9e84f0880b17c84b4909d6f7b"
+   ],
+   "library/A3-Fall-06.json": [
+    8123,
+    "510136ed71f3b1451e35d7dbe1b0c0a56393eb9016acccdd73eed4ac3d9ce159"
+   ],
+   "library/A3-Fall-07.jpg": [
+    29125,
+    "fcb513f3ff4e938d98949c5922becf01dd40d8f829c607db24f7495ce109c355"
+   ],
+   "library/A3-Fall-07.json": [
+    31437,
+    "d762efbac74b3dc6267d58e1116619938ee3cfc22c8e7e38adab87ba99263e67"
+   ],
+   "library/A3-Fall-08.jpg": [
+    28422,
+    "a9391b01a42d18d40a33da0ae2ea9991d2d7d548fa9d3348092100973c4e1fee"
+   ],
+   "library/A3-Fall-08.json": [
+    21081,
+    "2041e5ddcbd6297b14d5ab8a8d9294f88508929e39ff364bc7e14e56cf60d494"
+   ],
+   "library/A3-Fall-09.jpg": [
+    29332,
+    "8eaf38f9fa58e54069908cd083e6e4b90b231bc6d7fcacd8a2ebb834e6105e51"
+   ],
+   "library/A3-Fall-09.json": [
+    58018,
+    "7bbcc6c4f76c506bb6326d101b0b17c59b00b4aa016d52d4c5154b0b51018baa"
+   ],
+   "library/A3-Fall-10.jpg": [
+    28225,
+    "d42183f86f4c3fcbcf7b8328010d3ad3e350b69af4c9e111d3a2099bdb8ba93b"
+   ],
+   "library/A3-Fall-10.json": [
+    38377,
+    "ebff07f9530c58c911c6d95611f779253cfb9c5ea3de4f962ebb25a7ff56374d"
+   ],
+   "library/A3-Fall-11.jpg": [
+    28564,
+    "4c19800b629ba680977038ff80974310e7421a2ef1af265b620ba45e9ed74cf9"
+   ],
+   "library/A3-Fall-11.json": [
+    61084,
+    "3a191b6131d7f48e2cf66d167cee0bf636d527301dc3453dfd1ffe1bae67654a"
+   ],
+   "library/A3-Fall-12.jpg": [
+    28432,
+    "6eac4425f68b1407d522519cb72a2563ed757a686073cdb8c46f969ece3fad60"
+   ],
+   "library/A3-Fall-12.json": [
+    42272,
+    "860b45d0d87f67ecd61b1b7603bcde383c5e1cb8353da448243b1cc8825497c0"
+   ],
+   "library/A3-Fall-13.jpg": [
+    28436,
+    "cb4c4b6d5ab05a317bb93fff7c0478ff8061919cfd0f57b9935923abeee1662d"
+   ],
+   "library/A3-Fall-13.json": [
+    43892,
+    "fc2b95a12eb49cd4adfb4d0930c68e65ac353c24e8373f9d15e73c6c43fdf4fd"
+   ],
+   "library/A3-Fall-14.jpg": [
+    29224,
+    "47ce2606f19abee89ad27d5b404d23f92f0ca604faab3b529b43b6be26ea80c3"
+   ],
+   "library/A3-Fall-14.json": [
+    136040,
+    "99a1416d5793e6d19af9d4df2062dbbef98f7e5c3a62e606577dc9a66dea70a7"
+   ],
+   "library/A3-Fall-15.jpg": [
+    25151,
+    "f8968dd8e2122488d9dc08c0fb4a368b8b59731cf2e8c1b8b9bfcd8ecd3f3734"
+   ],
+   "library/A3-Fall-15.json": [
+    41335,
+    "7397c641edee06f4366c1e385788f001c243059e22b756db0b4d321ed3ec3029"
+   ],
+   "library/A3-Fall-16.jpg": [
+    25143,
+    "805b47d21447e4b08c7ab5f58a2bc0f0481c830bcfd31cf07b85300184200203"
+   ],
+   "library/A3-Fall-16.json": [
+    38000,
+    "8d7ac697ceb89cf8e4dcdcccfba14142323feec3bdf5b01046b35c2610322fdc"
+   ],
+   "library/A3-Fall-17.jpg": [
+    25781,
+    "6e4a389f10464dc12e3713b47a645d37d7cd84d5bb9d2eee8522a2a2e3d974c2"
+   ],
+   "library/A3-Fall-17.json": [
+    29135,
+    "ad751950e986c720a112dbec6e5228667b9f67788133aa33e78c35e2e56a2ec5"
+   ],
+   "library/A3-Fall-18.jpg": [
+    24935,
+    "6bb8a03696b4f85d397cfa2d0cbf8514888108789c9cd2e1424dbb49dbb980a0"
+   ],
+   "library/A3-Fall-18.json": [
+    66917,
+    "3e9c5c361cd19619a9cd0b200d2c358e365f5f4e8d079bab54d50ca2255e361f"
+   ],
+   "library/A3-Fall-19.jpg": [
+    27754,
+    "29d943fe3e5bc82d3ce6d16d409cd88cb8b0097559b0efeefd07a29c380f26b5"
+   ],
+   "library/A3-Fall-19.json": [
+    44292,
+    "f2e7f280b47b6ffc862625bdd043e14092b7f084d74e0828d1ea7b55eb387d6d"
+   ],
+   "library/A3-Fall-20.jpg": [
+    28475,
+    "3ef32737a98314785817aa211bbc491a01b652ca6058ef6744a2d48cf6298e58"
+   ],
+   "library/A3-Fall-20.json": [
+    61880,
+    "59f4e247df5840835680426ef943e26adbd0f4a2881aaf75379c297b48697726"
+   ]
+  }
+ },
+ "GMDCSA24-A4.zip": {
+  "size": 269670543,
+  "sha256": "cb9c6ec2ed11edc2aa911566f6c6d3f48c311db53eae2cb1f0793da9b08bf503",
+  "files": {
+   "external/Actor 4/ADL/01.mp4": [
+    12882539,
+    "820bbbb1189ee2fe176b453e3dc26b730cd9a22fe6b0a18b42410732513b8e43"
+   ],
+   "external/Actor 4/ADL/02.mp4": [
+    11087188,
+    "a68ce68aa309267d6395cdcd716e13a797994fa838361e03bd337133d9952c7f"
+   ],
+   "external/Actor 4/ADL/03.mp4": [
+    9430862,
+    "4b5f84f64edeae806555a9b4517a4c7e2daa46e8ba4b1d32bf4caf8afe914ed2"
+   ],
+   "external/Actor 4/ADL/04.mp4": [
+    13673909,
+    "321851a458c35adff4739b93987e8262a5f76b3fc1479dfe0303f8ed47825401"
+   ],
+   "external/Actor 4/ADL/05.mp4": [
+    7978111,
+    "d7bd6f68df5f0c526ab2a1ada10eac780fd429e7cfb58cc14b673eaf1d682d69"
+   ],
+   "external/Actor 4/ADL/06.mp4": [
+    7176201,
+    "3b8635e008c5ba27337ddf7cb3b1ad5da9b2758a196f1cbed2576cc776c8887d"
+   ],
+   "external/Actor 4/ADL/07.mp4": [
+    5575628,
+    "6e410abbc6d4ef7bf52ac835b952a74a94311d0977fdfddb21885477602b7b69"
+   ],
+   "external/Actor 4/ADL/08.mp4": [
+    12953561,
+    "b56a914572559ea75b58eea722fa483d52092b2ad35e3000708f27b04adb1b8f"
+   ],
+   "external/Actor 4/ADL/09.mp4": [
+    12447609,
+    "c910141112d74d00d9a9c4f749b23d8e92b144270e6a54f65073a11c7f6bc4c1"
+   ],
+   "external/Actor 4/ADL/10.mp4": [
+    13287314,
+    "9547a6408eeeca6da339b111cf6d3112129ef02105941d7f1c1051c12bb9f849"
+   ],
+   "external/Actor 4/ADL/11.mp4": [
+    11019500,
+    "94d467ff662ef086d5f2009aa4c29596819b50fe6dd3989648b78d3f029a03d8"
+   ],
+   "external/Actor 4/ADL/12.mp4": [
+    8879979,
+    "7c30439dc4f507521e7f278ccba34ee45d205f723dfb8e9dde665f223efb1dc4"
+   ],
+   "external/Actor 4/ADL/13.mp4": [
+    5741194,
+    "67fdb5cc193595f74e371ce520a1ca40018258c8a9d1802653cef5101c37aa3b"
+   ],
+   "external/Actor 4/ADL/14.mp4": [
+    8425027,
+    "e337e1248f012e5db82c5e92879add0fc5bb747b65ae31762b38cca6909f90d4"
+   ],
+   "external/Actor 4/ADL/15.mp4": [
+    5516254,
+    "a42a66af9fc8e8e9df46518f6960efb1899fbc368950c5517c1ab9d4f4704918"
+   ],
+   "external/Actor 4/ADL/16.mp4": [
+    7385513,
+    "20895c4a7ce5ff072158cc9c16675e2cbd39dc7c472ad2e511f097123918a4db"
+   ],
+   "external/Actor 4/ADL/17.mp4": [
+    6422176,
+    "084c8010f5af4992b7ddf4482fd031d053fc68bbd33ffaa49effd610f5a4426c"
+   ],
+   "external/Actor 4/ADL/18.mp4": [
+    5094294,
+    "d944e20496c582d59975b58128c390e4f2ac6a5891632305097b39521ee9b4a9"
+   ],
+   "external/Actor 4/ADL/19.mp4": [
+    3574963,
+    "7b222f738d94bcf9ee3692baf89a9e44e4890d8a195e76a22719cc21504b50e3"
+   ],
+   "external/Actor 4/ADL/20.mp4": [
+    6333828,
+    "0ebf059c3c4f408b7d0552fee4ad47774eecd700fec53e55c96a70f1d5ce773a"
+   ],
+   "external/Actor 4/ADL/21.mp4": [
+    1836963,
+    "3896554a3f1b5174a2b77bc544f352993c2bd8494e8b349c96e59ac3cb39d759"
+   ],
+   "external/Actor 4/Fall/01.mp4": [
+    1714708,
+    "be235fef9bda633f5f63ccbc28c1dbb6c0138728c5b1696d86f7a6e0c66f4516"
+   ],
+   "external/Actor 4/Fall/02.mp4": [
+    1110158,
+    "7c57683db153b4a05b362763e69f9ebc86c3cc9833c88d789a33bccc3b5cb2bf"
+   ],
+   "external/Actor 4/Fall/03.mp4": [
+    2421154,
+    "4f178dea77bf9abb9036bcd7fedfbe345358fc2d63e1704dc49b7ec1a621e2f7"
+   ],
+   "external/Actor 4/Fall/04.mp4": [
+    4877049,
+    "76d5150ef358dd6c6b6eabe6df75dd866d56049fb5e1a3b471f1bfb5c2e292c2"
+   ],
+   "external/Actor 4/Fall/05.mp4": [
+    7685245,
+    "f9bb9dc48699ec993413554c0b55e9c7bb9acfc6372b69df305a4943a26e5965"
+   ],
+   "external/Actor 4/Fall/06.mp4": [
+    6374205,
+    "aa074bdcf93026e60ea764752763e836c4c0b1b15eaf70b39cc7e1708421fefb"
+   ],
+   "external/Actor 4/Fall/07.mp4": [
+    6413959,
+    "7931179693dd93e45cf0510d6e1d8caa3313fbdf2c46a53bcf7646992b11a4ec"
+   ],
+   "external/Actor 4/Fall/08.mp4": [
+    6535767,
+    "2ac92f95aff7b35deac501250f17c0b406f1c707632f4080007791b26a6e4bc1"
+   ],
+   "external/Actor 4/Fall/09.mp4": [
+    6249112,
+    "0c0e626c816214436dcedd154fff142a42cc04445a665351fdf8a2b6809dd5d4"
+   ],
+   "external/Actor 4/Fall/10.mp4": [
+    5303241,
+    "e00d0a0d827eb19a71a2de989af2b47fe7181dbe1c13f30ff32c71932b10e068"
+   ],
+   "external/Actor 4/Fall/11.mp4": [
+    4788639,
+    "3a5ac3e006b4b184f1c76fec5a8fe1e3db57c2de046c357546b3a76f0d167b15"
+   ],
+   "external/Actor 4/Fall/12.mp4": [
+    4851884,
+    "dbea18d773a46e9af2911787bc909d9eca24cebc9a45329563ed884ff68222b4"
+   ],
+   "external/Actor 4/Fall/13.mp4": [
+    5212102,
+    "8a0be863f3d25149bf9fd795f603baaeb5e0c580180b7653e31b5cb4a25671cc"
+   ],
+   "external/Actor 4/Fall/14.mp4": [
+    5494513,
+    "20c40c92d64000eec9e92a07dd1c2495fd11d5d1bf362228a7cb2f6d1d2b0db5"
+   ],
+   "external/Actor 4/Fall/15.mp4": [
+    5091720,
+    "4a1867bbff15a80893f081419b2953bb55b0fccb29e66c80c809dd8e0c02144f"
+   ],
+   "external/Actor 4/Fall/16.mp4": [
+    7300320,
+    "f2158b2acc02dd532c918e5d73cb60fc78b243babc4652f6cb41be9c2cb5b2f4"
+   ],
+   "external/Actor 4/Fall/17.mp4": [
+    7109838,
+    "ee5a78873971ccedf0445625e1b4f13c6b3dcc12598063842b9f97d23fb9acc2"
+   ],
+   "external/LICENSE": [
+    1067,
+    "ab15c1660a04e4f064151734856ad5be23af79552e45afe53dba5b857bcb310b"
+   ],
+   "external/README.md": [
+    1861,
+    "abce68185aafe111b6e330045d87203039901411cf5f5ca24a3226a29e89dbb4"
+   ],
+   "library/A4-ADL-01.jpg": [
+    20672,
+    "3cb81a7e8fffb46e092a60bae44a6789bd3846f26c6f2716edf7cc4651b721c2"
+   ],
+   "library/A4-ADL-01.json": [
+    185587,
+    "f2a80df475089f8ea6e024e6957f3155b4c17a0e0361a7a14d74ea89b65d2010"
+   ],
+   "library/A4-ADL-02.jpg": [
+    20760,
+    "63d63e35092fe586bab59930820949a121d1c38ef26e15d80a06dc6779c4782c"
+   ],
+   "library/A4-ADL-02.json": [
+    157821,
+    "eb3a8b6bf4625744707edbf832bc2b4ab3457395a8aa349fad7dda904c3c2402"
+   ],
+   "library/A4-ADL-03.jpg": [
+    20519,
+    "eab8d50e7fe99579af62140fd825d333af6d5495bc1ad3b8e0c4bc73f031014f"
+   ],
+   "library/A4-ADL-03.json": [
+    133909,
+    "3f4d36d2926ff0c2dd9e80ea546b184eb71c21e857eabfd8277008a9cd411126"
+   ],
+   "library/A4-ADL-04.jpg": [
+    20544,
+    "1a335ee9376061c6ebeb1337802c9c1582b28522f7a8aea52a1b4c26567aa03d"
+   ],
+   "library/A4-ADL-04.json": [
+    194826,
+    "d9a5641afb919c1fda54c147215da8f8c328fc1ba7e6f213ef23eb20232a599a"
+   ],
+   "library/A4-ADL-05.jpg": [
+    20351,
+    "39f82696a162a50afde0d133d26ca1ce2a5d7d3df59eb8ae18497dbf09ccdded"
+   ],
+   "library/A4-ADL-05.json": [
+    109446,
+    "22436b3a83ac7864a5a67192ff66b3fc42f7596b5fb259e9e142f6f398ec6b45"
+   ],
+   "library/A4-ADL-06.jpg": [
+    19840,
+    "e451e291a5c16630d3670cabe5084ea1be2b10c1703134ad9e84c368073ae5fb"
+   ],
+   "library/A4-ADL-06.json": [
+    87481,
+    "080f9f84f458b07e11c6a8c959fc2d5da2a703cdbeb25292e05683650274a9f7"
+   ],
+   "library/A4-ADL-07.jpg": [
+    19862,
+    "d2a3537003b4a75b35f5b80f2dfd57cc4b050ff2e3b9a1ecdc86a829c4db3ac7"
+   ],
+   "library/A4-ADL-07.json": [
+    11947,
+    "1eb0d1d2bb3ad83046391b3bf364191eb69bd6393bd437f595ceb82371e4aa4f"
+   ],
+   "library/A4-ADL-08.jpg": [
+    20489,
+    "7d8aa73e9c33ecc75759649738c63657959403bbb84b95e2bf9ec423e43564b6"
+   ],
+   "library/A4-ADL-08.json": [
+    170726,
+    "8b67b017b28f4eba6cb3dc6ac3195bc3216dab7f082c4e87853816a5d40f8633"
+   ],
+   "library/A4-ADL-09.jpg": [
+    20283,
+    "4fd60aee6b02295e2526b7122de9e8a22448988d097d70f5a4ba5629297f16e3"
+   ],
+   "library/A4-ADL-09.json": [
+    176386,
+    "93dcf15c9506c6400e5afab77eba439877dbe4a876e8da6b938f504272500fba"
+   ],
+   "library/A4-ADL-10.jpg": [
+    20521,
+    "38250aa7adda754b041349d7a30b7e2194eda554d93160d9baf76bf84041cfcd"
+   ],
+   "library/A4-ADL-10.json": [
+    65943,
+    "9d255792b426e9926e3a68fe0a90b9a52a8695a0ac09b051f5a37fce2d90b007"
+   ],
+   "library/A4-ADL-11.jpg": [
+    20721,
+    "ecf72b4d6a81f4a7a9d81093a1bc7ccf82c9ba018b2a53aa6dad2891d151d353"
+   ],
+   "library/A4-ADL-11.json": [
+    159240,
+    "7a86a073533b4618ea04cded2c3faa0c4e2961a5ef97a02d304cd3301ffc9451"
+   ],
+   "library/A4-ADL-12.jpg": [
+    20340,
+    "35697546b9246dcb28dce7cd7dec76090794cfe7b0bcdd1c7e60e52e3142f40e"
+   ],
+   "library/A4-ADL-12.json": [
+    127913,
+    "1e9067fc3d5b728abdaeef4ca13584f81863c646d1849a8713807996d8da6698"
+   ],
+   "library/A4-ADL-13.jpg": [
+    20382,
+    "c2043e095f1227c94a27fea807f57d0b62aa50f1e50a1a9e51f9695ba8508883"
+   ],
+   "library/A4-ADL-13.json": [
+    82720,
+    "7b232003be031ce98ac5cfc1bc9a01ae7d49b4f6d9daba7cac3b4b1c0eace4b4"
+   ],
+   "library/A4-ADL-14.jpg": [
+    21050,
+    "36362b79b6dd7008d981238cd69a7e90e57e532822ce20544e066586b2112d1a"
+   ],
+   "library/A4-ADL-14.json": [
+    124859,
+    "47b82e2dbfdd8b17f73213c710c08204b82884589fe9c35fd4985a0ce2924a7d"
+   ],
+   "library/A4-ADL-15.jpg": [
+    19893,
+    "ac824180f054dd696fd885fd32a9dd2760d8a69d89c4d005698299a555717184"
+   ],
+   "library/A4-ADL-15.json": [
+    40604,
+    "af74cb92abe80a260afcf453deb3e86dd318d0206535ff258babfd9adee84f97"
+   ],
+   "library/A4-ADL-16.jpg": [
+    19575,
+    "537fa7a23f6219345f31adf6dd1ebf3a5c6de5580c3d76b14800db5ce96ba2e2"
+   ],
+   "library/A4-ADL-16.json": [
+    76372,
+    "2b7fc943a1b7a8a1b612dcb879b0e763da404f4f55eaa997e364c4bcacd78c34"
+   ],
+   "library/A4-ADL-17.jpg": [
+    20029,
+    "c23ae0630e5f342cc510229d61735d954a6fea9324f4ec53424fec4196c8525a"
+   ],
+   "library/A4-ADL-17.json": [
+    84047,
+    "aa45b8925ee31154612d39dbff3e055aeb1cff9b9d50ed1eff80a6380b5a496a"
+   ],
+   "library/A4-ADL-18.jpg": [
+    21813,
+    "5b8a85f210c506d60938729d9731e56412797d477e3829e1e1f45e24841cc7e9"
+   ],
+   "library/A4-ADL-18.json": [
+    211347,
+    "b84f1f088e7689032e1c90c63be8555dae6021f6c4741a118f5b929210161b29"
+   ],
+   "library/A4-ADL-19.jpg": [
+    21695,
+    "049734f74c91d7a3b038309948720c16f481385839f19558ed744d9d1775da97"
+   ],
+   "library/A4-ADL-19.json": [
+    147460,
+    "4b107f4d89902a150ff8d1b921858c768c16e19a0947da02b9126a557aee995b"
+   ],
+   "library/A4-ADL-20.jpg": [
+    21400,
+    "c734429002efd56df53b63c7398f4f8d3bbe889b488cb1f6e4990bc5563f656c"
+   ],
+   "library/A4-ADL-20.json": [
+    261082,
+    "28c3186694714dfc919f52ad5344533ed2d400580a2ecde8ec53e9c4f4d5533c"
+   ],
+   "library/A4-ADL-21.jpg": [
+    20954,
+    "168953c43e6b154567279044107553b872b00de54b3f84528ce5dfb65709522d"
+   ],
+   "library/A4-ADL-21.json": [
+    24656,
+    "fa60286b6b4fd925b96c6e43cdeb4c1a1f7ad85052f337840889bce8c8d368fd"
+   ],
+   "library/A4-Fall-01.jpg": [
+    21768,
+    "07695bd75c261e86ca03990ae3b073a01e0275a013f0ebd5af1b247f9584f19d"
+   ],
+   "library/A4-Fall-01.json": [
+    43217,
+    "a3e1f32ed40e9fd56c74aaafeaa7fa5733c12cb92bfabab99754e276fe4d52fd"
+   ],
+   "library/A4-Fall-02.jpg": [
+    20594,
+    "561157994df9c84279eaff70397f09af2bbd047d4d6395e890fc4842c452bf0e"
+   ],
+   "library/A4-Fall-02.json": [
+    39865,
+    "7da52376bc644a9a4690fe15a64ca301a3d18e328ebb8a69223ac559f8bc2daa"
+   ],
+   "library/A4-Fall-03.jpg": [
+    21029,
+    "5e760bafb6226919a3aa9a08fa43b91941bf43c27dbee072f015523296f72efc"
+   ],
+   "library/A4-Fall-03.json": [
+    96133,
+    "523d3bf048a933516e86accb8e8338c197000f1b697fb96d58a839e59f35bb2c"
+   ],
+   "library/A4-Fall-04.jpg": [
+    21409,
+    "f50bec9f11cb6c8e659ff04c1fc5c6f560bb78e593a77df101cb5905e604571d"
+   ],
+   "library/A4-Fall-04.json": [
+    9947,
+    "823eefae608dfcf1bd85090070cb6e1f0166316af265d30dbaa328586c4c54bd"
+   ],
+   "library/A4-Fall-05.jpg": [
+    21505,
+    "9ab0dc0e40b7301276f0ce1b0829a40ee05cec2f83ef5a959841d81d389d421b"
+   ],
+   "library/A4-Fall-05.json": [
+    99703,
+    "c1c2253ad1bab76673ea8fa514f3e353cb7738b7ceab7531e4e8cf2a4f2915f3"
+   ],
+   "library/A4-Fall-06.jpg": [
+    21131,
+    "3bc8ec3df46b3b6bdc0b488761d8894183aaa5e28e063f10005a61d96d22ee85"
+   ],
+   "library/A4-Fall-06.json": [
+    55021,
+    "4b1b2c957c4513b8c63f3fb2d9aeaf92723f09adf8113190a9d98f5550ed5c46"
+   ],
+   "library/A4-Fall-07.jpg": [
+    21616,
+    "ad1631e0c9a91fe36d2d11c89c39adcf9420dd604cc0ab0df4ed44fd2bdef131"
+   ],
+   "library/A4-Fall-07.json": [
+    56213,
+    "1261686e085f5e4d7ba2d657f8a3e44bdeac47fe5cccdd36521d0b7b584e3ef7"
+   ],
+   "library/A4-Fall-08.jpg": [
+    22241,
+    "a00148a59eea000ae57a99511e1affd7ef6ab69f537135356d392e2ddf73542a"
+   ],
+   "library/A4-Fall-08.json": [
+    47610,
+    "e4649655f89fd859b4814ededd6ab2f87042e5f276063a56973f4b2f4dbf9328"
+   ],
+   "library/A4-Fall-09.jpg": [
+    20320,
+    "f057398f6799696108db0f651681703d0ee1a355fff2d6a487c118d55543bee3"
+   ],
+   "library/A4-Fall-09.json": [
+    46252,
+    "13cd9c2fb6e2e032e823964c979d2842ea692bdbd090f00a608c45f1f87fd0f7"
+   ],
+   "library/A4-Fall-10.jpg": [
+    21601,
+    "3852718cbdb906c7260589ee12369a9343123eddb10c516d3fc90490141f5c29"
+   ],
+   "library/A4-Fall-10.json": [
+    39349,
+    "ef9d7f865afd1d25256de1ad7bb6157934a46bafdedadc0314a2352ef48d2fab"
+   ],
+   "library/A4-Fall-11.jpg": [
+    19911,
+    "dd99c47d72b67edb30b543e339c7d15e8351cd1701b72a31feee84abd820c2b1"
+   ],
+   "library/A4-Fall-11.json": [
+    29472,
+    "c9b93b2c755be51dcb40333848be43164a136cf5c6cbc38e7efc3b324eeaf7e4"
+   ],
+   "library/A4-Fall-12.jpg": [
+    20121,
+    "e56456f880eb7ec1a69d967a53eae8e4781ceec618a9c3ea85fe45f804cf75a8"
+   ],
+   "library/A4-Fall-12.json": [
+    39289,
+    "5c54d9f2be45df293a569dfee176507ea568105c3a2d433e5c5b96bb7823dc0f"
+   ],
+   "library/A4-Fall-13.jpg": [
+    20262,
+    "f60aa19b8a03f862f5dd63982ee00626c5f5cbdf7c80c3c7979e23335f737fde"
+   ],
+   "library/A4-Fall-13.json": [
+    68042,
+    "ab8e53a519e7e93fd550094b568b3306b4ab30e310923425f1f33a397b36d226"
+   ],
+   "library/A4-Fall-14.jpg": [
+    20299,
+    "c8379f322a862801dc0e5751fec90ef048030b1f9b66a17e3b15c97cf33d94d5"
+   ],
+   "library/A4-Fall-14.json": [
+    51218,
+    "f33c3af55a6fd35d41951eca32e23d6c2acebbc745b2efa4d9fcb0b456ff5420"
+   ],
+   "library/A4-Fall-15.jpg": [
+    20143,
+    "885107332ee77f2f465b5d4b796fab88d3ef1fe7e59b21f345f491dfcdcb6b04"
+   ],
+   "library/A4-Fall-15.json": [
+    53140,
+    "2f8d82706a4770fc1009f567079234c2a1466c8e45bc5a4a825bb242af89d1ee"
+   ],
+   "library/A4-Fall-16.jpg": [
+    22609,
+    "5c3c4a53600ee72f396e359fa96c4be19d441bf7851213a306b192c4b0a4841b"
+   ],
+   "library/A4-Fall-16.json": [
+    96287,
+    "15ce13779b82d8bc266b1f162d77cefb8f64e7f57ae6a53944c7618e8344ba17"
+   ],
+   "library/A4-Fall-17.jpg": [
+    20770,
+    "4b3612de8d7757ee9dfb0c0a8e32c3c0c607bc4f5bfab710806c26b2f32e68cb"
+   ],
+   "library/A4-Fall-17.json": [
+    100515,
+    "f2f4edd553f053fc0e7565e3423136bdaaf8b9250d71c79b50d45f0777fec1f6"
+   ]
+  }
+ }
+}

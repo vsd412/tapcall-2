@@ -1,5 +1,9 @@
 # Call Stand edge AI camera
 
+## Present on another computer
+
+[Desktop and camera quick start](DEMO.md) covers the full 220-clip installation and the three-minute, UART-disabled demo on the prepared camera. The two demos run independently.
+
 ## Start with a recording
 
 For the demo, [open a local MP4](VIDEO_REVIEW.md) in the desktop viewer.

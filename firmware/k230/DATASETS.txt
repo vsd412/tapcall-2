@@ -1,0 +1,37 @@
+TapCall Review   /   Academic demonstration library   /   220 clips
+
+Non-commercial academic demonstration. Keep the source links and credits with
+the examples and any material you share. Neither research group endorses this
+application. The performances are staged. They do not establish safety in a home.
+
+本片库供非商业学术演示使用。转载时请保留署名、原始链接和许可信息。
+本片庫供非商業學術示範使用。轉載時請保留署名、原始連結和授權資訊。
+
+UR Fall Detection Dataset (URFD)   /   70 camera 0 previews and timing CSVs
+Michał Kępski, University of Rzeszów
+https://fenix.ur.edu.pl/mkepski/ds/uf.html
+Bogdan Kwolek and Michał Kępski (2014). Human fall detection on embedded
+platform using depth maps and wireless accelerometer. Computer Methods and
+Programs in Biomedicine, 117(3), 489–501.
+CC BY-NC-SA 4.0   https://creativecommons.org/licenses/by-nc-sa/4.0/
+The source specifies non-commercial academic use. Contact the authors for
+other uses. The camera 0 MP4 previews and synchronization files are unchanged.
+The URFD thumbnails, sampled joint coordinates and temporal model trained
+on 47 URFD clips are TapCall adaptations shared under CC BY-NC-SA 4.0.
+Thumbnails and joint coordinates use the RGB half of each preview.
+
+GMDCSA24   /   150 MP4s from actors 1 to 4, release 1.1.0
+Ekram Alam (2024). GMDCSA24, Zenodo. https://doi.org/10.5281/zenodo.11216408
+Ekram Alam, Abu Sufian, Paramartha Dutta, Marco Leo and I. A. Hameed.
+GMDCSA24: A Dataset for Human Fall Detection in Videos.
+https://github.com/ekramalam/GMDCSA24-A-Dataset-for-Human-Fall-Detection-in-Videos/tree/1.1.0
+CC BY 4.0   https://creativecommons.org/licenses/by/4.0/
+MP4s are unchanged. The publisher's README and MIT notice for the repository
+are included under external. TapCall prepared resized thumbnails and sampled
+joint coordinates under CC BY 4.0. This collection was used for evaluation.
+
+The viewer recomputes decisions locally. Its labels and subtitles are separate
+from the source files. The datasets' licenses apply to their respective parts.
+The pose checkpoint is obtained separately from the publisher during setup.
+https://github.com/ultralytics/assets/releases/tag/v8.4.0
+https://github.com/ultralytics/ultralytics/blob/main/LICENSE

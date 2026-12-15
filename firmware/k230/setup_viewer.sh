@@ -3,25 +3,18 @@
 set -eu
 cd "$(dirname "$0")"
 work="$HOME/Library/Application Support/TapCall Review"
-model="$work/yolov8n-pose.pt"
-sha=c6fa93dd1ee4a2c18c900a45c1d864a1c6f7aba75d84f91648a30b7fb641d212
-url=https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n-pose.pt
 py="$work/env/bin/python"
-
-verify_model() {
-    actual=$(/usr/bin/shasum -a 256 < "$1")
-    if [ "${actual%% *}" != "$sha" ]; then
-        echo "模型校验失败。请检查文件来源，现有文件不会被替换。"
-        exit 1
-    fi
-}
-
+resources="TapCall 摔倒检测.app/Contents/Resources"
+if [ ! -f "$resources/install_library.py" ]; then
+    resources=.
+fi
+if [ ! -f "$resources/install_library.py" ]; then
+    echo "Keep the extracted app and Setup.command together. 请将安装文件和应用放在同一目录。"
+    exit 1
+fi
 if [ "$(uname -m)" != arm64 ]; then
     echo "请使用原生 arm64 终端和 Python 3.13。"
     exit 1
-fi
-if [ -f "$model" ]; then
-    verify_model "$model"
 fi
 if [ -e "$work/env" ] && [ ! -x "$py" ]; then
     echo "已有环境不完整。请按 INSTALL.txt 检查，安装程序已停止。"
@@ -62,13 +55,5 @@ then
     "$py" -m pip install --disable-pip-version-check -r review-requirements.txt
 fi
 "$py" -m pip check
-if [ ! -e "$model" ]; then
-    echo "正在下载并核对姿态模型。"
-    tmp=$(mktemp "$work/pose.XXXXXXXX")
-    trap 'rm -f "$tmp"' EXIT
-    /usr/bin/curl -fLsS --proto '=https' --proto-redir '=https' --retry 2 -o "$tmp" "$url"
-    verify_model "$tmp"
-    mv -n "$tmp" "$model"
-fi
-verify_model "$model"
-echo "准备完成。请打开 TapCall 摔倒检测.app，拖入本机视频。"
+"$py" -B "$resources/install_library.py" --home "$work" "$@"
+echo "Open TapCall 摔倒检测.app / 请打开应用 / 請開啟應用"

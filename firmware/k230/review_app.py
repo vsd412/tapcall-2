@@ -294,6 +294,8 @@ class Viewer(QWidget):
         self.examples.setVisible(bool(self.library or self.stars.items))
         self.choose = button('', self.pick, not self.library)
         self.scripts = button('', self.script_dialog)
+        if sys.platform != 'darwin':
+            self.scripts.hide()
         for item in (self.scripts, self.demo, self.playlist, self.examples, self.choose):
             header.addWidget(item)
         self.language_menu = Menu()
@@ -443,8 +445,10 @@ class Viewer(QWidget):
         row.setSpacing(7)
         row.addStretch()
         self.shortcut_labels = []
+        modifier = "⌘" if sys.platform == "darwin" else "Ctrl"
         for keys, title in [('空格', '播放 / 暂停'), ('←  →', '逐帧查看'), ('S', '星标'),
-                            ('N', '切换视图'), ('⌘ L', '片库'), ('⌘ O', '打开视频'), ('Esc', '结束演示')]:
+                            ('N', '切换视图'), (modifier+' L', '片库'), (modifier+' O', '打开视频'),
+                            ('Esc', '结束演示')]:
             for source, role in ((keys, 'key'), (title, 'minor')):
                 widget = label('', role)
                 self.shortcut_labels.append((widget, source))

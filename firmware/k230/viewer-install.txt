@@ -1,36 +1,62 @@
-TapCall 摔倒检测  |  macOS arm64  |  构建 9
+TapCall Review   /   Build 10   /   视觉摔倒检测 · 視覺跌倒偵測
 
-在右上角选择语言，按 N 查看网络图和读图指南。
-在右上角選擇語言，按 N 查看網絡圖和讀圖指南。
-Choose a language at the top right. Press N and select Read the graph.
+Use existing recordings. The desktop viewer runs without an account, camera,
+phone or board. It sends no alerts. The physical camera has separate instructions.
 
-已配置过这台 Mac 的当前系统用户可直接打开 TapCall 摔倒检测.app。
-初次安装请在解压后的文件夹中操作，保留 Setup.command 和 review-requirements.txt。
+简体中文
 
-1. 准备原生 arm64 Python 3.13。此预览包没有开发者签名或公证。
-2. 查看 Setup.command，确认后运行。它会在当前用户的应用数据目录下创建
-   Python 环境，安装指定版本的依赖，下载并核对姿态模型。首次配置需要联网。
-   请只使用可信来源的模型。遇到系统拦截时可按项目文档从源码运行。
-3. 打开 TapCall 摔倒检测.app，拖入 MP4。应用可在完成配置后离线分析。
-   按空格暂停或继续，按左右方向键逐帧查看。
-4. 点“自选轮播”可多选本机视频，或点击片库缩略图加入列表。用“上移”和
-   “下移”调整顺序，选择按顺序或随机播放，点“保存并播放”。Esc 退出轮播。
-5. 按 S 或点星形收藏视频，在演示片库或自选轮播中选“星标收藏”。
-   按 N 切换到神经网络。点“峰值帧”查看有效输入和时序分，点“判定说明”了解确认方式。
-   红色代表确认，黄色仅代表疑似。演示按视频进度揭示事件，单独打开时显示整段结果。
-6. 结束轮播后，点“检测脚本”另存示例或导入可信的单文件 Python 检测器。
-   对比结果显示在视频下方。点“脚本对比中”可移除或重新导入。退出后清除选择。
-   自定义脚本只参与桌面对比，片库统计与板端导出始终使用内置检测器。
+1. 解压整个文件夹，准备 Python 3.13、网络和约 6 GB 空间。
+   macOS 15 及以上的 Apple 芯片电脑使用原生 arm64 版本。
+   Windows x64 预览版需要 64 位 Python 和 py 启动器。
+2. 读完 DATASETS.txt 和安装脚本后，关闭旧播放器。Mac 双击 Setup.command，
+   Windows 双击 Setup.cmd。首次安装会准备依赖和姿态模型。
+3. 非商业学术演示请在 [Y/n] 处按回车，自动下载并核对全部 220 段视频、
+   姿态缓存和时序模型，约 1.11 GB。选择 n 可跳过片库，仅用本地视频。
+   中途断网可以重新运行安装，已通过校验的文件会保留。
+4. 看到 220 clips ready 后，Mac 打开 TapCall 摔倒检测.app，Windows 打开
+   Start.cmd。以后可离线使用。点“开始演示”轮播，点“演示片库”查看全部。
+   按 N 看网络，按 S 标星，空格暂停，左右逐帧，Esc 退出轮播。
 
-本机数据目录为 ~/Library/Application Support/TapCall Review
-应用使用 env/bin/python 和 yolov8n-pose.pt。安装脚本只配置基础规则检测。
-视频、时序模型、缓存和设备脚本不包含在压缩包中。疑似提示、落地复核与板端导出需要
-匹配的 temporal/shadow.json。默认精选轮播需要已准备好的片库和评测索引。
-自选轮播可独立使用本机视频。播放列表只将片库编号或文件路径保存在本机。
-已配置用户切换对话账号时，无须重新安装或下载片库。
+繁體中文
 
-本工具只用于回放与研究，不会向手机或底座发送告警。
-参考片库的使用须遵守各数据集的许可条件。URFD 仅限非商业学术用途。
+1. 解壓整個資料夾，準備 Python 3.13、網絡和約 6 GB 空間。
+   macOS 15 或以上的 Apple 晶片電腦使用原生 arm64 版本。
+   Windows x64 預覽版需要 64 位元 Python 和 py 啟動器。
+2. 閱讀 DATASETS.txt 和安裝指令碼後，關閉舊播放器。Mac 雙擊 Setup.command，
+   Windows 雙擊 Setup.cmd。首次安裝會準備所需套件和姿態模型。
+3. 非商業學術示範請在 [Y/n] 按 Enter，自動下載並核對全部 220 段影片、
+   姿態快取和時序模型，約 1.11 GB。輸入 n 可略過片庫，只用本機影片。
+   斷線後可重新執行安裝，已通過驗證的檔案會保留。
+4. 看到 220 clips ready 後，Mac 開啟 TapCall 摔倒检测.app，Windows 開啟
+   Start.cmd。之後可離線使用。按「開始示範」輪播，按「示範片庫」查看全部。
+   按 N 看網絡，按 S 加星號，空格暫停，左右逐格，Esc 結束輪播。
 
-安装、片库与测试说明
+English
+
+1. Extract the entire folder. Allow about 6 GB free and use Python 3.13.
+   Mac requires native arm64 on macOS 15 or newer. The Windows x64 preview
+   uses 64-bit Python with the py launcher. The Mac build is unsigned and
+   unnotarized. Use the source instructions below if it cannot open.
+2. Read DATASETS.txt and the setup script. Close the player. On Mac open
+   Setup.command. On Windows open Setup.cmd. First setup needs internet for
+   dependencies and the pose model.
+3. For a non-commercial academic demo press Enter at [Y/n] for all 220 clips,
+   pose data and the temporal model (about 1.11 GB). Enter n to skip the
+   library and use your own videos. Rerun setup after an interruption.
+   Verified files are reused. Conflicting files are left in place.
+4. Wait for 220 clips ready. Open TapCall 摔倒检测.app on Mac or Start.cmd
+   on Windows. Playback now works offline. Select English at the top right.
+   Use the demo loop or browse the entire library. N toggles the network,
+   S stars a clip, Space pauses, arrows step frames and Esc stops the loop.
+   Custom Python comparisons require the Mac sandbox.
+
+Data / 本地数据 / 本機資料
+macOS    ~/Library/Application Support/TapCall Review
+Windows  %LOCALAPPDATA%\TapCall Review
+
+Demo clips / 演示片段 / 示範片段
+URFD 03  ·  Daily 33  ·  URFD 18
 https://github.com/vsd412/tapcall-2/blob/main/firmware/k230/VIDEO_REVIEW.md
+
+Physical camera / 实体相机 / 實體相機
+https://github.com/vsd412/tapcall-2/blob/main/firmware/k230/DEMO.md

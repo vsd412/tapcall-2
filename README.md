@@ -48,7 +48,11 @@ Each recording counts once. Review delayed 11 detections by up to 1.32 seconds. 
 
 ## Local video demo
 
-[Download the Mac preview (arm64)](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2) · [Set up the viewer](firmware/k230/VIDEO_REVIEW.md#set-up-another-workstation) · [Run the camera demo](firmware/k230/README.md#camera-demo)
+**[Presenter quick start · 简中 / 繁中 / English](firmware/k230/DEMO.md)** · [Mac arm64](https://github.com/vsd412/tapcall-2/releases/download/review-mac-v1.0.0-beta.3/TapCall-Review-Mac-arm64.zip) · [Windows x64 preview](https://github.com/vsd412/tapcall-2/releases/download/review-mac-v1.0.0-beta.3/TapCall-Review-Windows-x64.zip) · [Camera launcher](https://github.com/vsd412/tapcall-2/releases/download/review-mac-v1.0.0-beta.3/Run-K230-Demo.py)
+
+For desktop playback, extract one viewer zip, install Python 3.13 and open **Setup.command** on Mac or **Setup.cmd** on Windows. For a non-commercial academic demo, review the [credits](firmware/k230/DATASETS.txt) and press Enter at **[Y/n]**. Setup fetches all 220 videos (~1.11 GB), checks them and builds the index. Wait for **220 clips ready** before going offline. [Installation and recovery](firmware/k230/VIDEO_REVIEW.md#set-up-another-workstation).
+
+For the prepared camera alone, open the small camera launcher in **CanMV IDE K230** and click **Run**. The card contains the three-minute local demo. Look for **UART OFF**. No phone, stand or desktop replay library is needed.
 
 [Vision presenter guide and Q&A · 视觉摔倒检测中英答辩图解 (PDF)](docs/TapCall-Vision-Fall-Guide.pdf) · On the prepared Mac, play **URFD fall 03 → daily 33 → fall 18**. Press **N** to inspect the temporal network. **Space** pauses playback and the arrow keys step through samples.
 
@@ -121,8 +125,8 @@ For a presentation, use local replay or the UART-off demo. The live monitor can 
 
 The desktop viewer confirmed 71 falls (73.2%). Another 8 (8.2%) had a review cue only and 18 (18.6%) had no marker. The single false alert (0.8% of daily clips) came from push-ups. Each clip counts once. The 80/97 and 16/50 results include relative posture review and a second pose pass on lost tracks.
 
-These are desktop development results. The viewer download omits recordings
-and temporal weights. The crop experiment needs the original pixels and runs
+These are desktop development results. The optional academic library includes recordings
+and temporal weights in separate release assets. The crop experiment needs the original pixels and runs
 separately from the preview. The [device replay](firmware/k230/FOCUS.md#设备复测)
 recovered 30 tracked frames across six selected windows. Two of four falls were
 still missed. These results cannot establish reliability in a home.
