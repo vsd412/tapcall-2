@@ -46,11 +46,14 @@ Each recording counts once. Review delayed 11 detections by up to 1.32 seconds. 
 
 [Download the Mac preview (arm64)](https://github.com/vsd412/tapcall-2/releases/tag/review-mac-v1.0.0-beta.2) · [Set up the viewer](firmware/k230/VIDEO_REVIEW.md#set-up-another-workstation) · [Run the camera demo](firmware/k230/README.md#camera-demo)
 
+[Vision presenter guide and Q&A · 视觉摔倒检测中英答辩图解 (PDF)](docs/TapCall-Vision-Fall-Guide.pdf) · On the prepared Mac, play **URFD fall 03 → daily 33 → fall 18**. Press **N** to inspect the temporal network. **Space** pauses playback and the arrow keys step through samples.
+
+**Does a higher score always trigger an alert?** At 6.391 s in fall 03, the score is **0.9826** and the landing check confirms a fall. Daily 33 peaks at **0.9844** at 3.943 s but never confirms. In fall 18 the tracker loses the skeleton before confirmation. The detector still has evidence from the descent and the image near the landing point. The [replay notes](firmware/k230/VIDEO_REVIEW.md#reading-the-result) explain each check.
+
 Drag a local MP4 into **TapCall 摔倒检测**. With the demonstration library installed,
 choose **开始演示** for a loop of falls and everyday activities or **自选轮播**
 to [choose the clips and order](firmware/k230/VIDEO_REVIEW.md#custom-rotation).
-In **演示片库**, open fall 03 and jump to 6.391 seconds to inspect the landing
-check. Compare it with daily activity 33, which has no marker. Playback stays local.
+The player keeps analysis local and sends no alerts.
 
 ![Synthetic pose replay showing a rapid side fall confirmed at 2.07 seconds and a slow lie-down without a fall event](firmware/k230/vision-motion.gif)
 
@@ -62,42 +65,47 @@ and exercises the rules directly. [Replay all 13 scenarios](firmware/k230/README
 
 ### What runs on the vision module
 
+The camera estimates 17 body landmarks per person and tracks movement over time. The phone's accelerometer detector runs independently. The diagram follows the **wireless recording script**.
+
 ```mermaid
 flowchart TD
     A["640 × 480 camera frame"] --> B["320 × 320 pose CNN"]
-    B --> C["17 joints per person · confidence and position"]
-    C --> D["Track the person over time"]
-    C -. "Lost track in the demo" .-> R["Try one native 320 × 320 crop"]
-    R -. "Same CNN, restore frame coordinates" .-> D
-    D --> E["Rules · descent, posture and stillness"]
-    E --> F["Normal firmware · Call Stand alert"]
-    D --> G["Demo · 8 time bins × 8 features"]
-    G --> H["64 inputs → 12 ReLU units → 1 sigmoid score"]
-    A --> I["32 × 24 motion grid"]
-    H --> J["Motion and landing review"]
+    B --> C["Track 17 keypoints per person"]
+    B -. "Lost pose" .-> D["Try one local crop with the same CNN"]
+    D -. "Map back to frame" .-> C
+    C --> E["Pose rules · rapid descent and sustained low posture"]
+    C --> F["8 features × 8 time bins → 12 ReLU units → 1 score"]
+    A --> G["32 × 24 grid of image changes"]
+    F -. "One possible cue" .-> H["Landing review"]
+    C --> H
+    G --> H
+    C --> I["Relative posture review"]
+    G --> I
+    E --> J["Any confirmation"]
+    H --> J
     I --> J
-    D --> J
-    D --> K["Relative posture review"]
-    I --> K
-    E --> L["Demo display · UART off"]
-    J --> L
-    K --> L
+    J --> K["UART → Call Stand → Bluetooth → phone"]
+    J --> L["Save event clip on camera"]
+    L -. "Paired and enabled" .-> M["Local Wi-Fi → phone"]
     classDef model fill:#183653,stroke:#537fa9,color:#ffffff
-    classDef review fill:#dbf5ed,stroke:#12816a,color:#08483a
+    classDef check fill:#dbf5ed,stroke:#12816a,color:#08483a
     classDef output fill:#fff2d5,stroke:#ac6d11,color:#5b390e
-    class B,G,H model
-    class R,J,K,L review
-    class F output
+    class B,F model
+    class E,H,I check
+    class K,M output
 ```
 
-The [pose network](firmware/k230/k230_fall_stand.py) runs on the camera accelerator.
-When full-frame tracking fails, the [demo](firmware/k230/pose_focus.py) can look
-again near the last person or recent motion. The [temporal network](firmware/k230/temporal_pose.py)
-uses eight 150 ms intervals covering 1.2 seconds. Its score is a diagnostic cue.
-Only the [original rules](firmware/k230/fall_logic.py) can send an alert in normal firmware.
-The camera demo disables that connection. Phone motion detection uses a separate model.
+| Entry point | What it evaluates | Can it alert the phone? |
+| --- | --- | --- |
+| [Desktop viewer](firmware/k230/VIDEO_REVIEW.md) with local review weights | Pose rules and landing review | No |
+| [Base camera script](firmware/k230/k230_fall_stand.py) | Original pose rules | Yes, via the stand |
+| [Focus demo](firmware/k230/README.md#camera-demo) | Local crop, pose rules, landing and relative posture checks | No, UART is off |
+| [Wireless self-test](firmware/k230/PHONE_VIDEO.md) · `tapcall_wireless_test.py` | Saves a timed test clip during a 40 s run | No, UART is off |
+| [Wireless monitor](firmware/k230/build_recording.py) · `tapcall_wireless.py` | [On-demand crop and three confirmation paths](firmware/k230/build_focus.py) with rolling video | Yes, via the stand |
 
-The [wireless video experiment](firmware/k230/PHONE_VIDEO.md) keeps the Bluetooth alert independent of video transfer. A paired phone can fetch a new clip over local Wi-Fi and submit a video MMS after an uncancelled SOS. Sharing is off by default. A separate manual test sends one SMS and one synthetic video MMS, with independent carrier results. Both may incur charges.
+The [temporal network](firmware/k230/temporal_pose.py) summarizes 1.2 seconds of one track. Its score alone cannot trigger SOS. The [wireless monitor](firmware/k230/PHONE_VIDEO.md) normally retains about 10 seconds before and 10 seconds after confirmation. Bluetooth carries the alert without waiting for the clip. A paired phone can retrieve the video over local Wi-Fi and submit an MMS after an uncancelled SOS if sharing is enabled. Sharing defaults to off. The camera keeps saved clips on the card even after cancellation.
+
+For a presentation, use local replay or the UART-off demo. The live monitor can trigger real calls and messages. Check silent test on the phone before any live rehearsal. The manual SMS and synthetic video MMS test can incur charges.
 
 ### Results on staged recordings
 
@@ -107,7 +115,9 @@ The [wireless video experiment](firmware/k230/PHONE_VIDEO.md) keeps the Bluetoot
 | [Relative posture and on-demand crop](firmware/k230/FOCUS.md) · original collection | 80 / 97 | 1 / 123 |
 | Same crop experiment · high-angle collection | 16 / 50 | 1 / 50 |
 
-The collections were used during development. The viewer download omits recordings
+The desktop viewer confirmed 71 falls (73.2%). Another 8 (8.2%) had a review cue only and 18 (18.6%) had no marker. The single false alert (0.8% of daily clips) came from push-ups. Each clip counts once. The 80/97 and 16/50 results include relative posture review and a second pose pass on lost tracks.
+
+These are desktop development results. The viewer download omits recordings
 and temporal weights. The crop experiment needs the original pixels and runs
 separately from the preview. The [device replay](firmware/k230/FOCUS.md#设备复测)
 recovered 30 tracked frames across six selected windows. Two of four falls were
@@ -194,7 +204,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
   - Carried-mode fall detection continues running in the background and with the screen locked or off, firing the alarm notification/countdown when a fall is detected. However, **Android lock-screen security blocks automatically placing a third-party video call (such as WhatsApp) while the device is locked / on a black screen** — the phone must be unlocked for the video call to go through.
 - **Fall detection is experimental (not clinically validated):** The carried neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
 - **Standby battery & OEM background restrictions (Carried fall detection):** On phones whose accelerometer is `non-wakeUp`, TapCall holds a scoped `PARTIAL_WAKE_LOCK` while fall monitoring is armed so 50 Hz sampling does not drop during sleep. Aggressive OEM battery savers may still restrict background monitoring unless battery optimization exemption and background autostart are enabled.
-- **Call Stand vision is experimental.** The normal edge AI camera sends rule events to the Call Stand microcontroller, which relays them to the phone over Bluetooth. Furniture, an incomplete view of the person and steep camera angles can hide falls. Use the [UART-disabled demo](firmware/k230/FOCUS.md) for rehearsals. The test script leaves the camera startup files unchanged. Standalone startup packaging is still pending. The prototype uses a writable 16 GB or 32 GB Class 10 card. Some 64 GB cards failed to initialize in earlier tests.
+- **Call Stand vision is experimental.** The edge AI camera sends events to the Call Stand microcontroller, which relays them to the phone over Bluetooth. Furniture, an incomplete view of the person and steep camera angles can hide falls. Use the [UART-disabled demo](firmware/k230/FOCUS.md) for rehearsals. The test script leaves the camera startup files unchanged. Standalone startup packaging is still pending. The prototype uses a writable 16 GB or 32 GB Class 10 card. Some 64 GB cards failed to initialize in earlier tests.
 - **Voice Assistant speech recognition & TTS voice quality depend on Android's system speech engines:** TapCall uses Android's built-in speech recognizer and offline system TTS to stay lightweight and avoid extra RAM usage on entry-level phones. As a result, speech-to-text accuracy varies by language pack/device service and built-in TTS voices sound synthetic compared to neural cloud/local voices. External LLM chat requires a user-provided API key or private LAN server; spoken text sent to an external endpoint is handled directly by that provider, not by the TapCall team.
 
 ---
