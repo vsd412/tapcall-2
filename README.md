@@ -12,6 +12,8 @@ Contacts, photos and SOS history stay on the phone.
 
 [Download the Mac kit](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay-Mac.zip) · [Download the 10-second video](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay.mp4) · [简体中文 / 繁體中文 / English](tools/phone_fall/demo/Guide.txt)
 
+[Presenter guide and Q&A · 中英答辩图解 (PDF)](docs/TapCall-Phone-Fall-Guide.pdf) · Follow clips **01 → 06 → 07** to explain an accepted fall, a filtered pickup and a missed backward fall. In clip 01 the first trigger is at 3.92 s. **P** jumps to the highest score at 4.66 s.
+
 **Why can picking up a phone look like a fall?** In these two pocket recordings, taking a call scores **0.9998**, higher than the staged forward fall at **0.9738**. Both exceed 0.80. The demo checks the motion around the impact and filters the pickup. A high score alone cannot tell you the probability someone fell.
 
 ![A sliding window over a phone accelerometer trace feeds eight features into eight ReLU units and one score. Review C accepts the staged forward fall and filters the call.](tools/phone_fall/demo/network.gif)
