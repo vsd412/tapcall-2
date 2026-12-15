@@ -1,8 +1,8 @@
 # USB 实时复测 / USB 即時複測 / USB Live evaluation
 
-Motion Replay 1.5 · Motion Live 1.2 · v2 + [C](PHASE.md) · 0.80 · 2026-12-15
+Motion Replay · Motion Live · Neural network + [C](PHASE.md) · 0.80 · 2026-12-15
 
-| 数据集 / 資料集 / Dataset | 片段 / Trials | 原始 v2 / Raw | 演示 / 示範 / Reviewed | 演示事件 / 示範事件 / Events |
+| 数据集 / 資料集 / Dataset | 片段 / Trials | 原始网络 / 原始網路 / Raw network | 演示 / 示範 / Reviewed | 演示事件 / 示範事件 / Events |
 | --- | ---: | ---: | ---: | ---: |
 | UMAFall · 日常 / ADL | 538 | 38 | 16 | 20 |
 | UMAFall · 模拟跌倒 / 模擬跌倒 / Staged fall | 208 | 203 | 203 | 221 |
@@ -15,7 +15,7 @@ Motion Replay 1.5 · Motion Live 1.2 · v2 + [C](PHASE.md) · 0.80 · 2026-12-15
 
 原始及複核欄均按至少觸發一次的片段計數。最後一欄統計所有獨立觸發，單段可多次觸發。連續通過閾值的視窗合併，同一衝擊峰不會因分數波動重複觸發。低於閾值後，新的衝擊峰可立即觸發。複測不會變更分類器或模型權重。USB 連線可同步配套偵錯版的靜默設定。通話缺少跌倒標註，不能按誤報計。兩套模擬跌倒資料的漏報數仍為 5 及 10。UMAFall 與訓練來源重疊，規則設計參考過這些記錄，結果不能直接推算現場效果。
 
-Raw and reviewed counts are trials with at least one trigger. Events count all distinct triggers. Consecutive positive windows form one episode. A score dip followed by a new peak can trigger immediately. Repeated crossings for the same peak count once. Replay uses the original v2 weights. USB Live can [sync silent test](README.md#pairing) on a matching TapCall debug build. Unlabelled calls cannot be counted as false alarms. Five and ten staged falls remain undetected, respectively. UMAFall overlaps training. These datasets include development examples, so the results cannot establish performance at the venue.
+Raw and reviewed counts are trials with at least one trigger. Events count all distinct triggers. Consecutive positive windows form one episode. A score dip followed by a new peak can trigger immediately. Repeated crossings for the same peak count once. Replay uses the original network weights. USB Live can [sync silent test](README.md#pairing) on a matching TapCall debug build. Unlabelled calls cannot be counted as false alarms. Five and ten staged falls remain undetected, respectively. UMAFall overlaps training. These datasets include development examples, so the results cannot establish performance at the venue.
 
 ## 复现 / 重現 / Reproduction
 

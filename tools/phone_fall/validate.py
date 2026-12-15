@@ -1,4 +1,4 @@
-"""Paired offline evaluation of v2, review B and the two additional phase checks."""
+"""Paired offline evaluation of the neural network, review B and the two additional phase checks."""
 
 import argparse
 from collections import defaultdict

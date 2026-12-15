@@ -67,7 +67,6 @@ h2{font-size:clamp(24px,2.25vw,42px)}
 .analysis{padding:1.5vh 2.2vw;display:flex;flex-direction:column;justify-content:center;gap:1.35vh;min-width:0}
 .status{font-size:clamp(26px,3vw,58px);font-weight:670;color:var(--tone);letter-spacing:-.03em}
 .status i{width:.35em;height:.35em;flex-shrink:0;border-radius:50%;background:var(--tone);box-shadow:0 0 .45em var(--tone)}
-.status small{font-size:1rem;letter-spacing:0;padding:.03em .4em;border-radius:.36em;border:1px solid currentColor}
 #detail{color:var(--quiet);font-size:.94rem}
 .models{display:grid;gap:1vh;margin:.85vh 0}
 .model{display:grid;grid-template-columns:6.7em 1fr 3.4em 4.2em;align-items:center;gap:.56em;font-size:1rem}

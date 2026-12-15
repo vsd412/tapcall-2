@@ -1,4 +1,4 @@
-Motion Replay 1.5  |  手机跌倒检测  |  手機跌倒偵測
+Motion Replay  |  手机跌倒检测  |  手機跌倒偵測
 
 简体中文
 解压后双击 Motion Replay.app。适用于 macOS 12 或更新版本，包含 Intel 和 Apple 芯片两种架构。本地构建未获 Apple 公证。如果系统限制打开，双击同目录的 Replay.html，在浏览器中离线演示。无需更改系统安全设置。
@@ -17,7 +17,7 @@ USB 实时 · 仅限 Mac 应用
 
 网络页从左至右为 8 项输入、8 个 ReLU 隐藏节点和 1 个 Sigmoid 输出。绿色区域标出当前使用的采样点。第 150 个点到达时，用第 1–150 点算出 8 项特征。20 毫秒后改用第 2–151 点，依次向前移动。z 为减去均值后除以标准差的输入。点击输入看定义，点 H1 至 H8 看偏置、输出权重及对加权和的贡献。青线为正权重，橙线为负权重。初筛未通过时不会计算网络。轮播连续播放。按 P 可暂停在峰值帧，全程未通过时定位到最强冲击帧。
 
-第 6 段按 P。拿起手机通话，v2 误报，实验复核将其拦下。按 N 比较原始结果。离线和 USB 演示都使用复核 C，在其他记录上仍有误报，也可能增加延迟或漏报。
+第 6 段按 P。拿起手机通话，神经网络误报，实验复核将其拦下。按 N 比较原始结果。离线和 USB 演示都使用复核 C，在其他记录上仍有误报，也可能增加延迟或漏报。
 
 建议先讲前摔与跑步，再展示拿手机通话时的误报。最后选择后摔，比较 0.80 和 0.65。分数不能当作跌倒概率。回放使用预先计算的结果。
 
@@ -38,7 +38,7 @@ USB 即時 · 僅限 Mac 應用程式
 
 網路頁由左至右為 8 項輸入、8 個 ReLU 隱藏節點及 1 個 Sigmoid 輸出。綠色區域標出目前使用的取樣點。第 150 個點到達時，用第 1–150 點算出 8 項特徵。20 毫秒後改用第 2–151 點，依次向前移動。z 為減去平均值再除以標準差的輸入。點輸入看定義，點 H1 至 H8 看偏置、輸出權重及對加權和的貢獻。青線為正權重，橙線為負權重。初篩未通過時不會計算網路。輪播連續播放。按 P 可暫停在峰值幀，全程未通過時定位到最強衝擊幀。
 
-第 6 段按 P。拿起手機通話，v2 誤報，實驗複核將其攔下。按 N 比較原始結果。離線及 USB 示範均使用複核 C，其他記錄仍有誤報，也可能增加延遲或漏報。
+第 6 段按 P。拿起手機通話，神經網路誤報，實驗複核將其攔下。按 N 比較原始結果。離線及 USB 示範均使用複核 C，其他記錄仍有誤報，也可能增加延遲或漏報。
 
 先介紹前摔與跑步，再展示拿手機通話時的誤報。最後選擇後摔，比較 0.80 和 0.65。分數不代表跌倒機率。回放使用預先計算的結果。
 
@@ -59,7 +59,7 @@ The demo opens at the peak score of the forward fall. Click Play clip and press 
 
 The diagram connects eight inputs to eight ReLU nodes and one sigmoid output. The shaded window contains samples 1–150 for the first eight features. After 20 ms it covers samples 2–151, and so on. Subtract its mean and divide by its standard deviation to get z. Select an input for its definition or H1–H8 for bias, output weight and logit contribution. Teal lines show positive weights, orange negative. A blocked gate skips the network. Auto tour plays continuously. Press P to pause at the peak. If all windows are blocked, P shows the strongest impact.
 
-Press P on clip 6. Taking a call triggers a false alarm in v2. Trial review holds it back. Press N to compare. Both replay and USB Live use review C, which can still produce false alarms and may delay or miss a fall.
+Press P on clip 6. The neural network mistakes a phone pickup for a fall. Trial review holds it back. Press N to compare. Both replay and USB Live use review C, which can still produce false alarms and may delay or miss a fall.
 
 Start with the forward fall and running. Show the false alarm when taking a call. Finish with the backward fall and compare 0.80 to 0.65. Scores are not fall probabilities. Replay uses precomputed scores.
 

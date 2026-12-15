@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application' version '9.3.1'
 }
 
-// Use the frozen v2 classifier and the same motion checks as the offline review.
+// Use the frozen classifier and the same motion checks as the offline review.
 def classifier = tasks.register('prepareClassifier', Sync) {
     from '../../../android/app/src/main/kotlin/com/tapcall/FallClassifier.kt'
     from '../Review.kt'

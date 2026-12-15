@@ -158,7 +158,7 @@ class LiveActivity : Activity() {
         }
         detail.text = hit?.let { getString(R.string.last,clock.format(java.util.Date(it.at))) }
             ?: getString(R.string.last,"—")
-        info.text = hit?.let { String.format(Locale.US,"v2  %.3f   ·   %.2f g   ·   %.1f°",
+        info.text = hit?.let { String.format(Locale.US,"%.3f   ·   %.2f g   ·   %.1f°",
             it.score,it.impact,it.tilt) } ?: getString(R.string.background)
         if (autoHide && f != null) {
             autoHide = false

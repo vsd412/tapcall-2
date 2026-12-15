@@ -197,7 +197,7 @@ void main() {
       );
     }
   });
-  test('model v2 shares the native binary64 reference score', () {
+  test('neural model shares the native binary64 reference score', () {
     final samples = File('android/app/src/test/resources/carried_reference.csv')
         .readAsLinesSync()
         .map((row) {

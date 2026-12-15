@@ -3,7 +3,7 @@
     <string name="head">Phone fall detection</string>
     <string name="link">Ready for USB</string>
     <string name="hint">Select USB Live on the Mac.</string>
-    <string name="connected">USB Live · 50 Hz · v2</string>
+    <string name="connected">USB Live · 50 Hz</string>
     <string name="warm">Sampling</string>
     <string name="no">No alert</string>
     <string name="yes">Demo alert</string>
@@ -13,7 +13,7 @@
     <string name="back">Use other apps</string>
     <string name="stop">End demo</string>
     <string name="background">USB stays live while you use other apps.</string>
-    <string name="usb" translatable="false">USB · v2</string>
+    <string name="usb" translatable="false">USB</string>
     <string name="progress_samples" translatable="false">%1$d / 150</string>
     <string name="tone">Demo tone</string>
     <string name="silent">Silent test</string>

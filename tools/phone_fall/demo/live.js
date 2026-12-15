@@ -181,7 +181,7 @@ function paintLive() {
     session.shown=last;
     $("lastTime").textContent=last ? stamp(last[0]) : "—";
     $("lastStats").textContent=last ?
-      "v2 "+last[1].toFixed(3)+"  ·  "+last[2].toFixed(2)+" g  ·  "+last[3].toFixed(1)+"°" : "";
+      last[1].toFixed(3)+"  ·  "+last[2].toFixed(2)+" g  ·  "+last[3].toFixed(1)+"°" : "";
   }
   const check=reason>0 ? t("reason"+reason) : "";
   if (inspecting()) {

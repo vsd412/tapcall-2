@@ -37,7 +37,7 @@ def recordings():
     if evaluate.hashes()["FallClassifier.kt"] != (
         "97133a9789fb404ce3b9622f504b2ad9e0b4d795617e34850bdfbacbb03ae365"
     ):
-        raise RuntimeError("Review the reference cases and captions before changing v2")
+        raise RuntimeError("Review the reference cases and captions before changing the classifier")
     evaluate.build()
     data = evaluate.replay([items[key] for _, key, _ in CASES], trace=True, phase=True)
     for (name, key, seconds), row in zip(CASES, data, strict=True):

@@ -7,6 +7,8 @@ const {LiveBuffer,stamp} = require("./live.js");
 const html = readFileSync(process.argv[2],"utf8");
 const json = name => JSON.parse(html.split("const "+name+" = ")[1].split(";")[0]);
 const weights = json("weights"), clips = json("clips");
+// Dataset citations retain their own identifiers.
+assert.doesNotMatch(html.replace(/<p class="citation">.*?<\/p>/gs,""), /(?:^|[\s>"(])v\d+\b/i);
 assert.equal(clips.length,8);
 assert.equal(weights.w1.length,8);
 assert(weights.w1.every(row => row.length===8));

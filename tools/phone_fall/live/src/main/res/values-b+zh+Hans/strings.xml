@@ -3,7 +3,7 @@
     <string name="head">手机跌倒检测</string>
     <string name="link">等待连接</string>
     <string name="hint">在 Mac 点击「USB 实时」。</string>
-    <string name="connected">USB 实时 · 50 Hz · v2</string>
+    <string name="connected">USB 实时 · 50 Hz</string>
     <string name="warm">采样中</string>
     <string name="no">未触发</string>
     <string name="yes">演示触发</string>

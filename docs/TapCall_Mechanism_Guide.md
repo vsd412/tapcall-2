@@ -216,7 +216,7 @@ For every full 150-sample (3.0 s) window, `FallClassifier.kt` locates the peak i
 | **`f6: preEnergy`** | Mean of `(mag[i] − 1)²` over first 25 samples (`0..24`) | How vigorously the person was moving right before the event. |
 | **`f7: verticalDelta`** | `|projection(b onto unit(a)) − norm(a)|` | How much the gravity component along the original upright axis disappeared after impact. |
 
-### 3.3 Two-Stage Hybrid Architecture & Our Neural Network (`v2` MLP: `8 → 8 → 1`)
+### 3.3 Two-Stage Hybrid Architecture & Our Neural Network (MLP: `8 → 8 → 1`)
 
 Following the two-stage smartphone architecture validated by Harari et al. (2021) — where a fast first-stage threshold filters out most ordinary daily motion before running a learned classifier — TapCall splits detection into **Stage 1 (Broad Gate)** and **Stage 2 (Tiny Neural Network)**:
 
@@ -235,7 +235,7 @@ Softer-Fall Path (catches slower/cushioned falls):
 #### Stage 2: Compact Multi-Layer Perceptron (`8 → 8 → 1` MLP)
 A **Multi-Layer Perceptron (MLP)** is the classic feedforward neural network. Each neuron multiplies its inputs by learned **weights**, adds a learned **bias**, and passes the result through a non-linear activation function so the network can learn complex combinations (for example: *"high impact + large tilt + very low post-fall motion = likely fall; high impact + high post-fall bouncing = likely dropped phone"*).
 
-![Figure 4. Compact 8 -> 8 -> 1 Multi-Layer Perceptron (MLP) deployed on the phone in TapCall v2](./mechanism_assets/fig_tapcall_mlp.png)
+![Figure 4. Compact 8 -> 8 -> 1 Multi-Layer Perceptron (MLP) deployed on the phone in TapCall](./mechanism_assets/fig_tapcall_mlp.png)
 
 - **Total Learnable Parameters:** `(8 × 8 weights + 8 biases) + (8 weights + 1 bias)` = **only 81 floating-point parameters** (`648 bytes` of `Double` weights, or `776 bytes` total including the 16 Z-score mean/std normalization constants!).
 - **Zero External ML Runtime Bloat:** Written directly in ~30 lines of pure Kotlin (`FallClassifier.kt`) and mirrored identically in Dart (`lib/fall_detection.dart`) — no multi-megabyte TFLite or PyTorch Mobile library needed.
@@ -247,7 +247,7 @@ flowchart TD
     Grid --> Feat["Extract 8 Engineered Features (f0..f7)"]
     Feat --> Mode{"Selected Mode in Settings"}
 
-    Mode -->|"Neural Network v2 MLP"| Gate{"Stage-1 Candidate Gate Passes?"}
+    Mode -->|"Neural Network MLP"| Gate{"Stage-1 Candidate Gate Passes?"}
     Gate -->|"No"| Zero["Score = 0.0"]
     Gate -->|"Yes"| MLP["Z-Score Standardize then 8 -> 8 ReLU -> 1 Sigmoid"]
     MLP --> Score["Fall Score (0.0 to 1.0)"]
@@ -282,7 +282,7 @@ A common design question is: *"Deep learning models like CNNs and LSTMs are wide
 3. **Small Real-World Datasets & 24/7 Battery Budget (Harari et al., 2021):**
    > *"Fall detection datasets are relatively small (i.e., including only tens/hundreds of falls) which may be more suitable for a different machine learning model... Further, while it is feasible to apply deep learning applications on a smartphone, continuously running such models (as required in a real-time fall detection system) might result in expensive computational cost."* — Harari et al. (2021), *J. NeuroEngineering & Rehabilitation* 18:124, pp. 10–11.
 
-### 3.5 Training Datasets & TapCall's Real Colab `v2` Results
+### 3.5 Training Datasets & TapCall's Real Colab Results
 
 Real-world falls are rare and unethical to stage on frail seniors — Harari et al. (2021) note that capturing **just one real fall can require ~1,400 recording days**, and the largest public real-world repository (**FARSEEING**) has released only **22 verified fall files**. Therefore, researchers train on open simulated fall + Activities of Daily Living (ADL) datasets (such as **SisFall**, **UMAFall**, **UniMiB SHAR**, **MobiAct**, and **KFall**) while explicitly accounting for hard negatives.
 
@@ -314,16 +314,16 @@ To verify how much accuracy is traded off by running a tiny 81-parameter MLP ins
 | Model (Evaluated on Unseen Subjects after Stage-1 Gate, Threshold 0.50) | ROC-AUC | Accuracy | Fall Precision | Fall Recall (Sensitivity) | Fall F1 | Non-Fall Specificity |
 |---|---:|---:|---:|---:|---:|---:|
 | Logistic Regression (Linear on 8 features) | 0.9961 | 96.0% | 89.5% | 98.5% | 93.8% | 94.9% |
-| **TapCall `v2` MLP Architecture (`8 → 8 → 1`)** | **0.9985** | **98.2%** | **96.5%** | **97.7%** | **97.1%** | **98.4%** |
+| **TapCall MLP Architecture (`8 → 8 → 1`)** | **0.9985** | **98.2%** | **96.5%** | **97.7%** | **97.1%** | **98.4%** |
 | Tiny 1D-CNN (`TinyFallCNN`, Raw 50 Hz, 16-32-32 channels) | 0.9999 | 99.0% | 97.2% | 99.8% | 98.5% | 98.7% |
 
 *(Note: The benchmark table evaluates held-out Stage-1 candidate windows at decision threshold `0.50`, whereas the deployed app defaults to a more conservative **Balanced ≥ 0.80** threshold after refitting the export scaler and weights across the training groups.)*
 
 **Takeaway:** Our 81-parameter MLP captures almost all of the 1D-CNN's performance (**only 0.8 percentage points accuracy / 0.0014 ROC-AUC gap**) while slashing complexity from 6,241 parameters down to 648 bytes of learned parameters (776 bytes with normalization constants) in pure Kotlin math with zero ML library overhead.
 
-### 3.6 Neural Network (`v2` MLP) vs. Non-Neural-Network (`Phone Threshold Only / No NN`)
+### 3.6 Neural Network (MLP) vs. Non-Neural-Network (`Phone Threshold Only / No NN`)
 
-TapCall includes a live toggle in **Settings → Fall Detection** to compare **Neural Network (`v2`)** directly against **Phone Threshold Only (No NN)** on the exact same phone and sensor stream.
+TapCall includes a live toggle in **Settings → Fall Detection** to compare **Neural Network** directly against **Phone Threshold Only (No NN)** on the exact same phone and sensor stream.
 
 When `useNeural = false`, `FallClassifier.kt` skips the Stage-1 gate and MLP and runs a simple 3-variable hand-tuned formula:
 

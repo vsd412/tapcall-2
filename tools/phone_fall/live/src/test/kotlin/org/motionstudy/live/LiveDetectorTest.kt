@@ -24,7 +24,7 @@ class LiveDetectorTest {
         }
     }
 
-    @Test fun firstWindowAndEveryFollowingWindowMatchV2() {
+    @Test fun firstWindowAndEveryFollowingWindowMatchClassifier() {
         movement(0, 325)
         assertEquals(325, frames.size)
         val axes = frames.map { it.axes }

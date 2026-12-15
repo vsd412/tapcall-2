@@ -2,17 +2,17 @@
 
 [拿取与起身验证 / 拿取與起身驗證 / Handling and rising](PHASE.md) · [Android 采集指南 / Android 採集指南 / Android recording guide](recorder/Guide.txt) · [实机评测 / 實機評測 / Evaluate ZIPs](Validate.command)
 
-USB 实时与回放都使用 v2 和复核 C。正式版仍运行原版 v2。
+USB 实时与回放都使用神经网络和复核 C。正式版保留原分类器。
 
-USB 即時與回放均使用 v2 及複核 C。正式版仍執行原版 v2。
+USB 即時與回放均使用神經網路及複核 C。正式版保留原分類器。
 
-USB Live and replay use v2 plus review C. The production classifier remains unchanged.
+USB Live and replay use the neural network plus review C. The production classifier remains unchanged.
 
 ## 简体中文
 
 在 Mac 上双击 [Open.command](Open.command)。终端显示本机网址并打开浏览器，按 Control-C 退出。应用只监听 127.0.0.1，无需手机、ADB 或摄像头，不会发起电话、短信或 SOS。首次编译可能联网获取 Gradle 依赖。下载公开数据需显式使用下方命令。
 
-先按来源和采样条件选择一组记录。选择“拿手机通话”和“FP 误报”可查看 v2 出错的例子。点击曲线定位，使用播放、变速、循环、前后单帧或最高分按钮检查窗口。虚线表示阈值，竖线及圆点表示两种算法经冷却后的触发。蓝色区域是已知标注，红色区域是采样中断。模型分数来自最近的完整窗口。手机图形仅示意瞬时加速度方向，不能还原航向、运动轨迹或人体姿势。
+先按来源和采样条件选择一组记录。选择“拿手机通话”和“FP 误报”可查看神经网络出错的例子。点击曲线定位，使用播放、变速、循环、前后单帧或最高分按钮检查窗口。虚线表示阈值，竖线及圆点表示两种算法经冷却后的触发。蓝色区域是已知标注，红色区域是采样中断。模型分数来自最近的完整窗口。手机图形仅示意瞬时加速度方向，不能还原航向、运动轨迹或人体姿势。
 
 下表自动统计筛选范围，包含 A（加速度）与 A+G（另有陀螺仪）的分组。两种算法只用 A。下载链接导出整个样本库。选择 FP 或 FN 后的结果只适合查错，恢复“全部”再看总体指标。参阅 [基线与审查](BASELINE.md)。
 
@@ -50,7 +50,7 @@ cd tools/phone_fall
 
 ## Mac 演示包 / Mac 示範套件 / Mac demo
 
-[Motion Replay 1.5](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay-Mac.zip) · [MP4](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay.mp4) · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
+[Motion Replay](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-demo/Motion-Replay-Mac.zip) · [MP4](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-demo/Motion-Replay.mp4) · [三语讲解指南 / 三語示範指南 / Trilingual guide](demo/Guide.txt) · [误报实验 / 誤報實驗 / False alarm analysis](REVIEW.md)
 
 默认展示 8 → 8 → 1 神经网络。点输入看定义，点隐藏节点看贡献。P 定位峰值帧，N 切换动作对比。安装了 Node.js 时，打包会逐窗核对演示与 Kotlin 的输出。
 
@@ -146,6 +146,6 @@ time_ms,ax,ay,az
 | `reports/metrics.csv` | 各组、各动作、各编号 | 各組、各動作、各編號 | Group, activity and subject metrics |
 | `reports/trials.csv` | 逐条结果及采样质量 | 逐筆結果及取樣品質 | Per-trial decisions and quality |
 | `reports/results.json` | 代码及输入摘要、触发时间对 | 程式及輸入摘要、觸發時間對 | Code and sample hashes, event pairs [sample ms, callback ms] |
-| `reports/delta.csv` | 本次减去 v2。样本不符时留空 | 本次減去 v2。樣本不符時留空 | Current minus v2, blank on cohort mismatch |
+| `reports/delta.csv` | 本次减去基线。样本不符时留空 | 本次減去基準。樣本不符時留空 | Current minus baseline, blank on cohort mismatch |
 
 修改分类器后重启即可重编译。更改导入器后用 `--fetch --batch`。修改分類器後重新啟動，修改匯入器後重跑 `--fetch --batch`。Restart after classifier changes. Use `--fetch --batch` after changing dataset preparation. Keep [baseline.csv](baseline.csv) fixed.

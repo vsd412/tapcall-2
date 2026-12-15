@@ -89,7 +89,7 @@ function diagram(clip,i) {
 
   box(932,299,300,158,"#132435",15);
   dot(932,378,6,net ? blue : muted);
-  label(1082,332,"v2 score",21,soft,"middle",700);
+  label(1082,332,"Network score",21,soft,"middle",700);
   label(1082,395,net ? f[3].toFixed(4) : "–",56,ink,"middle",700);
   label(1082,432,net ? "Threshold   0.80" : "Gate closed",20,soft,"middle");
   path("M1082 459v27m-7-7 7 7 7-7",soft,2);

@@ -1,4 +1,4 @@
-"""Evaluate the offline confirmation rules against the frozen recording-level v2 run."""
+"""Evaluate the offline confirmation rules against the frozen recording-level baseline."""
 import argparse
 from collections import defaultdict
 import csv
@@ -52,7 +52,7 @@ def check_cohort(rows):
         not d["matched"] or any(d["delta_" + key] != 0 for key in ("TP", "FP", "TN", "FN"))
         for d in changes
     ):
-        raise ValueError("Cohort or v2 counts changed. Check the frozen baseline before comparing.")
+        raise ValueError("Cohort or baseline counts changed. Check the frozen baseline before comparing.")
 
 
 def report(rows):

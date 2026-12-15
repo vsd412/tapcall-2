@@ -82,7 +82,7 @@ async function batch() {
     for (const m of metrics) {
       if (m.group === "subject" || m.threshold !== level()) continue;
       $("rows").append(line([m.group === "all" ? t("all") : action(m.value), m.sensors,
-        m.model === "neural" ? "v" + selected[0].version : t("rule"), m.excluded, m.TP, m.FN, m.FP, m.TN,
+        m.model === "neural" ? t("neural") : t("rule"), m.excluded, m.TP, m.FN, m.FP, m.TN,
         pct(m.recall), pct(m.precision), pct(m.specificity), pct(m.f1),
         m.median_latency_ms ?? "—", m.false_alarms_per_hour ?? "—"], "td"));
     }
@@ -103,7 +103,7 @@ async function load() {
   if (current !== serial) return;
   detail = row;
   const hits = ["neural","rule"].map(key => fmt(row[key].events[level()][0]?.[1]));
-  $("note").textContent = [row.id, t("trigger") + "  v" + row.version + " " + hits[0],
+  $("note").textContent = [row.id, t("trigger") + "  " + t("neural") + " " + hits[0],
     t("rule") + " " + hits[1], row.onset_ms == null ? "" :
     t(row.anchor === "impact" ? "impact" : "anchor") + " " + fmt(row.onset_ms)].filter(Boolean).join("   ·   ");
   $("state").textContent = t(result(row));
@@ -142,7 +142,7 @@ function seek(idx) {
   $("time").textContent = fmt(ms);
   $("axes").textContent = [x,y,z,Math.hypot(x,y,z)].map(v => v.toFixed(2)).join("  /  ");
   $("gyro").textContent = gyr ? t("gyroNote") + "  " + gyr.map(v => v.toFixed(2)).join(" / ") + " rad/s" : "";
-  $("nn").textContent = "v" + detail.version + "  " + (nn?.toFixed(3) ?? "—");
+  $("nn").textContent = t("neural") + "  " + (nn?.toFixed(3) ?? "—");
   $("rule").textContent = t("rule") + " " + (rule?.toFixed(3) ?? "—");
   const event = ["neural","rule"].some(k => detail[k].events[level()].some(e => e[0] === ms));
   const cooldown = detail.neural.events[level()].some(([at,callback]) =>

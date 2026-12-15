@@ -8,9 +8,9 @@
 
 Contacts, photos and SOS history stay on the phone.
 
-## Phone IMU demo · Motion Replay 1.5
+## Phone IMU demo · Motion Replay
 
-[Download the Mac kit](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay-Mac.zip) · [Download the 10-second video](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-v1.5.0/Motion-Replay.mp4) · [简体中文 / 繁體中文 / English](tools/phone_fall/demo/Guide.txt)
+[Download the Mac kit](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-demo/Motion-Replay-Mac.zip) · [Download the 10-second video](https://github.com/vsd412/tapcall-2/releases/download/motion-replay-demo/Motion-Replay.mp4) · [简体中文 / 繁體中文 / English](tools/phone_fall/demo/Guide.txt)
 
 [Presenter guide and Q&A · 中英答辩图解 (PDF)](docs/TapCall-Phone-Fall-Guide.pdf) · Follow clips **01 → 06 → 07** to explain an accepted fall, a filtered pickup and a missed backward fall. In clip 01 the first trigger is at 3.92 s. **P** jumps to the highest score at 4.66 s.
 
@@ -28,12 +28,12 @@ Contacts, photos and SOS history stay on the phone.
 
 ### How the phone decides
 
-At 50 Hz, the first window uses **samples 1–150**. After 20 ms it uses **2–151**. All 150 readings contribute to eight motion features. When a window passes the initial movement check, [v2](android/app/src/main/kotlin/com/tapcall/FallClassifier.kt) standardizes the features and runs **8 ReLU units → 1 sigmoid score**.
+At 50 Hz, the first window uses **samples 1–150**. After 20 ms it uses **2–151**. All 150 readings contribute to eight motion features. When a window passes the initial movement check, [the neural network](android/app/src/main/kotlin/com/tapcall/FallClassifier.kt) standardizes the features and runs **8 ReLU units → 1 sigmoid score**.
 
 - In **USB Live**, [Motion Live](tools/phone_fall/live/src/main/kotlin/org/motionstudy/live/LiveDetector.kt) makes the decision on Android. At or above the selected threshold, [review C](tools/phone_fall/Review.kt) checks for low gravity, rebound, handling and turns. The Mac displays the data, reconstructs the hidden activations and shows the phone's verdict. Offline replay uses precomputed results from the same classifier and review.
 - **TapCall's carried monitor** independently uses the [original Android alert logic](android/app/src/main/kotlin/com/tapcall/FallMonitorService.kt). It does not apply review C. The paired debug build shares the silent-test setting. A filtered demo event can still appear in TapCall's local silent log.
 
-| Public recordings at 0.80 | Raw v2 | Demo with review C |
+| Public recordings at 0.80 | Network alone | Demo with review C |
 | --- | ---: | ---: |
 | UMAFall daily activities with a false alarm | 38 / 538 | 16 / 538 |
 | IPqM daily activities with a false alarm | 13 / 496 | 1 / 496 |
@@ -162,7 +162,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 8. **Time & Weather** defaults to Hong Kong. Choose **Add utility** and then **Time & Weather** to add either panel or one combined panel. Weather panels refresh silently on the Home screen every 10 minutes. They show conditions, temperature and humidity. Only time and combined panels display the clock. Enable **Use phone location for weather** to share approximate coordinates with the weather service for local readings and check-in greetings.
    - Under **Local presets**, choose a time, weather or temperature category and edit one line per reply. The app shuffles phrases and avoids consecutive repeats when several are available. Each language has its own list.
    - **Voice Assistant** is the master switch. Turn it on for local voice calls, SOS confirmation, time, weather and everyday conversation. In **LLM AI Assistant**, enable external chat and select a saved profile. **Use the LLM for other spoken feedback** defaults to on and applies to time, weather and check-in greetings. These requests share the daily limit. Automatic weather refresh never contacts the LLM. Local presets take over if either switch is off or generation fails.
-9. **Fall Detection (Experimental):** Off by default. Supports **Carried Mode** (50 Hz pure-accelerometer background/lock-screen monitoring via an Android `health` foreground service — no gyroscope required) with a real-time toggle between the Colab-trained **Neural Network (v2)** (`8 → 8 → 1` MLP) and **Phone Threshold Only (No NN)** for direct on-device A/B comparison, **Shadow mode** (silent local logging without SOS), configurable sensitivity and 15/30/45s cancellation countdown, plus an early **Call Stand Vision** front-camera prototype. See [EXPERIMENTAL_FALL_DETECTION.md](EXPERIMENTAL_FALL_DETECTION.md) and [tools/fall_detection_colab.ipynb](tools/fall_detection_colab.ipynb).
+9. **Fall Detection (Experimental):** Off by default. Supports **Carried Mode** (50 Hz pure-accelerometer background/lock-screen monitoring via an Android `health` foreground service — no gyroscope required) with a real-time toggle between the Colab-trained **Neural Network** (`8 → 8 → 1` MLP) and **Phone Threshold Only (No NN)** for direct on-device A/B comparison, **Shadow mode** (silent local logging without SOS), configurable sensitivity and 15/30/45s cancellation countdown, plus an early **Call Stand Vision** front-camera prototype. See [EXPERIMENTAL_FALL_DETECTION.md](EXPERIMENTAL_FALL_DETECTION.md) and [tools/fall_detection_colab.ipynb](tools/fall_detection_colab.ipynb).
 
 ---
 
@@ -192,7 +192,7 @@ Protected by an **Elderly Lock** (enabled by default with a 2-second hold; short
 - **Lock-screen barriers (PIR wake & background fall-detection dialing):**
   - PIR wake and activity tracking are temporarily disabled. The Call Stand buttons remain available.
   - Carried-mode fall detection continues running in the background and with the screen locked or off, firing the alarm notification/countdown when a fall is detected. However, **Android lock-screen security blocks automatically placing a third-party video call (such as WhatsApp) while the device is locked / on a black screen** — the phone must be unlocked for the video call to go through.
-- **Fall detection is experimental (not clinically validated):** The carried `v2` neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
+- **Fall detection is experimental (not clinically validated):** The carried neural network was trained on public datasets (SisFall + UMAFall + synthetic phone drops) rather than prospective elderly clinical trials. False alarms (e.g., hard drops) or missed slow falls can still occur. Enable **Shadow mode** first to test safely without triggering SOS, or toggle **Phone Threshold Only (No NN)** to compare rule-based vs. neural-network behavior directly on your phone.
 - **Standby battery & OEM background restrictions (Carried fall detection):** On phones whose accelerometer is `non-wakeUp`, TapCall holds a scoped `PARTIAL_WAKE_LOCK` while fall monitoring is armed so 50 Hz sampling does not drop during sleep. Aggressive OEM battery savers may still restrict background monitoring unless battery optimization exemption and background autostart are enabled.
 - **Call Stand vision is experimental.** The normal edge AI camera sends rule events to the Call Stand microcontroller, which relays them to the phone over Bluetooth. Furniture, an incomplete view of the person and steep camera angles can hide falls. Use the [UART-disabled demo](firmware/k230/FOCUS.md) for rehearsals. The test script leaves the camera startup files unchanged. Standalone startup packaging is still pending. The prototype uses a writable 16 GB or 32 GB Class 10 card. Some 64 GB cards failed to initialize in earlier tests.
 - **Voice Assistant speech recognition & TTS voice quality depend on Android's system speech engines:** TapCall uses Android's built-in speech recognizer and offline system TTS to stay lightweight and avoid extra RAM usage on entry-level phones. As a result, speech-to-text accuracy varies by language pack/device service and built-in TTS voices sound synthetic compared to neural cloud/local voices. External LLM chat requires a user-provided API key or private LAN server; spoken text sent to an external endpoint is handled directly by that provider, not by the TapCall team.
@@ -232,7 +232,7 @@ tapcall-2/
 │   ├── settings_hub.dart    # Multi-layer Settings hub
 │   ├── permissions.dart     # Centralized Permissions management sub-page
 │   ├── sos_log_view.dart    # SOS history storage, retention pruning, and UI
-│   ├── fall_detection.dart  # Carried 50Hz MLP v2 / threshold-only classifier & vision prototype
+│   ├── fall_detection.dart  # Carried 50Hz MLP / threshold-only classifier & vision prototype
 │   ├── fall_monitor.dart    # Fall detection state, native bridge & 30-day history
 │   ├── fall_settings.dart   # Fall Detection (Experimental) settings, readiness & telemetry UI
 │   ├── fall_alert.dart      # Full-screen cancelable SOS countdown overlay
@@ -256,7 +256,7 @@ tapcall-2/
 │   ├── MainActivity.kt      # WhatsApp shortcut lookup, permissions, and method channels
 │   ├── CallServices.kt      # Optional Notification Access (incoming Answer/Reject) & Accessibility services (hang-up, video confirm & auto-return)
 │   ├── DeviceTools.kt       # Offline TTS engine, volume, wake, and permission checks
-│   ├── FallClassifier.kt    # Native 50Hz accel-only MLP v2 & threshold-only classifier
+│   ├── FallClassifier.kt    # Native 50Hz accel-only MLP & threshold-only classifier
 │   ├── FallMonitorService.kt# Native Android health foreground service for background/lock-screen IMU
 │   ├── FallSensors.kt       # Front-camera silhouette adapter for Stand Vision prototype
 │   ├── FallVoice.kt         # On-device voice cancellation recognizer ("I'm OK")

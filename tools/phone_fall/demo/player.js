@@ -104,7 +104,7 @@ function paint(i) {
     $(key+"Alert").textContent = hit ? t("yes") : done ? t("no") : "";
     $(key+"Alert").classList.toggle("hit", hit);
   }
-  const hitTime = triggered ? " · v2 " + t("at") + " " + time(hits[0]) : "";
+  const hitTime = triggered ? " · " + t("at") + " " + time(hits[0]) : "";
   $("detail").textContent = warm ? t("gathering") + " · " + (index+1) + " / 150" :
     (done ? t("peakScores") : t("current")) + hitTime;
   $("caption").textContent = done || triggered ? t(clip.name+"Tip") : t(warm ? "intro" : "live");

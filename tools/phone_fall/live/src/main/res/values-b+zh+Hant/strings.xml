@@ -3,7 +3,7 @@
     <string name="head">手機跌倒偵測</string>
     <string name="link">等待連接</string>
     <string name="hint">在 Mac 點選「USB 即時」。</string>
-    <string name="connected">USB 即時 · 50 Hz · v2</string>
+    <string name="connected">USB 即時 · 50 Hz</string>
     <string name="warm">取樣中</string>
     <string name="no">未觸發</string>
     <string name="yes">示範觸發</string>

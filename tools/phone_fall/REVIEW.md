@@ -1,10 +1,10 @@
 # 手机跌倒误报复核 / 手機跌倒誤報複核 / Reviewing phone fall alerts
 
-2026-12-14 · [v2 基线 / 基準 / Baseline](BASELINE.md) · [Kotlin](Review.kt) · [Mac 演示 / 示範 / Demo](demo/Guide.txt)
+2026-12-14 · [基线 / 基準 / Baseline](BASELINE.md) · [Kotlin](Review.kt) · [Mac 演示 / 示範 / Demo](demo/Guide.txt)
 
 ## 结果 / 結果 / Results
 
-**实验只在离线回放运行。** 原有 v2 权重、初筛、0.80 默认阈值和手机求助流程保持不变。以下各行按记录计分，箭头从 v2 指向实验复核。不同来源分开报告，动作子集已包含在各自的全组中。
+**实验只在离线回放运行。** 原有网络权重、初筛、0.80 默认阈值和手机求助流程保持不变。以下各行按记录计分，箭头从原模型指向实验复核。不同来源分开报告，动作子集已包含在各自的全组中。
 
 | 数据 / 資料 / Set | 检出 / 檢出 / TP | 漏报 / 漏報 / FN | 误报 / 誤報 / FP | 正确排除 / 正確排除 / TN | F1 |
 |---|---:|---:|---:|---:|---:|
@@ -16,9 +16,9 @@
 
 ### 如何解读
 
-- **代价**。在两组主时间轴上逐条比对，没有用新命中抵消旧漏报。UMAFall 有 9 段已检出的跌倒推迟，最多 542 ms。IPqM 有 2 段推迟，最多 1,320 ms。时间差按首次回调计算，不是触地延迟。UMAFall 改成均匀时钟会比同条件 v2 多漏 1 段。0.65 时 UMAFall 原时钟多漏 1 段，0.90 时 IPqM 多漏 1 段。
+- **代价**。在两组主时间轴上逐条比对，没有用新命中抵消旧漏报。UMAFall 有 9 段已检出的跌倒推迟，最多 542 ms。IPqM 有 2 段推迟，最多 1,320 ms。时间差按首次回调计算，不是触地延迟。UMAFall 改成均匀时钟会比同条件原模型多漏 1 段。0.65 时 UMAFall 原时钟多漏 1 段，0.90 时 IPqM 多漏 1 段。
 - **边界**。UMAFall 的通话误报仍有 23/46。IPqM 还留有一次坐下误报。合成慢滑、跪倒仍全部漏检，合成高噪声组仍有 17 次误报。合成掉落由同一生成器产生，不代表真实跌落。主数据是受试者模拟动作。不能从这些结果推断长者自然跌倒检出率。
-- **分组**。按每个来源的受试者编号能否被 3 整除固定分组，整除者为 held，其余为 dev。所有时钟与硬件变体跟随同一人或种子。选择初版规则时只分析 dev 的候选窗口。查看过第一版的分组结果后才设计第二版，因此 held 是复查组，不能称为第二版的独立盲测。UMAFall 与 v2 训练来源重叠。没有重新训练网络。
+- **分组**。按每个来源的受试者编号能否被 3 整除固定分组，整除者为 held，其余为 dev。所有时钟与硬件变体跟随同一人或种子。选择初版规则时只分析 dev 的候选窗口。查看过第一版的分组结果后才设计第二版，因此 held 是复查组，不能称为第二版的独立盲测。UMAFall 与原模型训练来源重叠。没有重新训练网络。
 - **复查组**。UMAFall 6 人、357 段的误报 24 → 18，命中 82/85 不变，其中通话误报 21 → 17。IPqM 5 人、266 段的误报 4 → 0，命中 107/110 不变。数量小，特别是日常误报集中在少数人和少数动作。
 
 ### 做了哪些实验
@@ -33,19 +33,19 @@
 
 ### 额外的连续日常记录
 
-固定第 2 版后另测 [UCI HAPT](https://doi.org/10.24432/C54G7M)。30 人、61 段腰部手机实验，无计划跌倒动作。取 RawData 原始三轴 g 值，按 50 Hz 构造时间轴，每段单独开始。按整段无跌倒假设计入未标注的空隙和首尾。完整窗口数除以 50 得到 22,273.66 秒有效观察时间。0.80 下 v2 和 review 均有 3 次触发，约 0.485 次/小时，纯阈值 1 次。两段触发窗口与从躺姿起身的标签有重叠，另一段处于未标注的末尾，不能确定具体动作。该协议没有取出手机通话的专门测试，不能估计居家误报率。没有用这组结果再调整规则。
+固定第 2 版后另测 [UCI HAPT](https://doi.org/10.24432/C54G7M)。30 人、61 段腰部手机实验，无计划跌倒动作。取 RawData 原始三轴 g 值，按 50 Hz 构造时间轴，每段单独开始。按整段无跌倒假设计入未标注的空隙和首尾。完整窗口数除以 50 得到 22,273.66 秒有效观察时间。0.80 下原模型和 review 均有 3 次触发，约 0.485 次/小时，纯阈值 1 次。两段触发窗口与从躺姿起身的标签有重叠，另一段处于未标注的末尾，不能确定具体动作。该协议没有取出手机通话的专门测试，不能估计居家误报率。没有用这组结果再调整规则。
 
 ## 繁體中文
 
-這是離線實驗，手機仍使用原始 v2。預設閾值 0.80 下，兩個主要資料集的檢出數不變，通話仍誤報 23/46。UMAFall 有 9 段、IPqM 有 2 段觸發較晚，最多晚 1.32 秒。更換時間軸或閾值可能增加漏報。先測的長軸方向規則在改變軸向後增加漏報，已放棄。示範採用第 2 版，檢查低重力、疑似彈跳與平滑拿取特徵，只使用當前 3 秒加速度。被攔下的視窗不進入冷卻。
+這是離線實驗，手機仍使用原始模型。預設閾值 0.80 下，兩個主要資料集的檢出數不變，通話仍誤報 23/46。UMAFall 有 9 段、IPqM 有 2 段觸發較晚，最多晚 1.32 秒。更換時間軸或閾值可能增加漏報。先測的長軸方向規則在改變軸向後增加漏報，已放棄。示範採用第 2 版，檢查低重力、疑似彈跳與平滑拿取特徵，只使用當前 3 秒加速度。被攔下的視窗不進入冷卻。
 
 受試者編號可被 3 整除者為複查組。設計第 2 版前已看過第 1 版結果，因此不能視為獨立盲測。UMAFall 與訓練來源重疊。規則固定後另測 UCI HAPT 腰部手機日常記錄，30 人共約 6.19 小時，兩版均觸發 3 次，兩次視窗含躺下後起身的標註，另一次位於未標註的結尾。這些資料無法證明長者居家使用效果。HAPT 僅供此處非商業研究，不納入示範套件。
 
 ## English
 
-This offline experiment leaves the phone on v2. The table compares recording-level counts at 0.80. No prior true positives were lost on the two primary clocks, but 9 UMAFall and 2 IPqM detections arrived later, up to 1.32 seconds. Other thresholds and the alternative UMAFall clock can introduce misses. Calls still trigger 23/46 times. The first rule relied on phone-axis alignment and lost detections under axis changes. The demo uses the second rule. It checks low g, rebound and smooth handling using only the current three seconds. Rejected windows do not consume cooldown.
+This offline experiment keeps the original model on the phone. The table compares recording-level counts at 0.80. No prior true positives were lost on the two primary clocks, but 9 UMAFall and 2 IPqM detections arrived later, up to 1.32 seconds. Other thresholds and the alternative UMAFall clock can introduce misses. Calls still trigger 23/46 times. The first rule relied on phone-axis alignment and lost detections under axis changes. The demo uses the second rule. It checks low g, rebound and smooth handling using only the current three seconds. Rejected windows do not consume cooldown.
 
-Within each source, subject numbers divisible by three formed the review group. First-round results had been seen before designing round two. This is an exploratory recheck, and UMAFall overlaps v2 training. After freezing the second rule, a separate 30-person waist-phone ADL check on UCI HAPT yielded three alerts for both versions in 6.19 monitored hours. Two windows overlapped lie-to-stand labels and one fell in an unlabelled tail. Counts assume no falls throughout the scripted sessions. The data cannot establish home alarm rates or detection of natural falls in older adults. HAPT was used only for noncommercial research and is excluded from the demo.
+Within each source, subject numbers divisible by three formed the review group. First-round results had been seen before designing round two. This is an exploratory recheck, and UMAFall overlaps the network’s training data. After freezing the second rule, a separate 30-person waist-phone ADL check on UCI HAPT yielded three alerts for both versions in 6.19 monitored hours. Two windows overlapped lie-to-stand labels and one fell in an unlabelled tail. Counts assume no falls throughout the scripted sessions. The data cannot establish home alarm rates or detection of natural falls in older adults. HAPT was used only for noncommercial research and is excluded from the demo.
 
 ## 复现 / 重現 / Reproduction
 

@@ -5,7 +5,7 @@ import kotlin.math.acos
 import kotlin.math.sqrt
 
 // Shared by offline evaluation and the isolated USB demo. Only the current
-// complete v2 window is used. Subsequent windows are independent.
+// complete motion window is used. Subsequent windows are independent.
 internal object Review {
     const val PASS = 0
     const val LOW_G = 1

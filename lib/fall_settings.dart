@@ -276,7 +276,7 @@ class _FallSettingsState extends State<FallSettings> {
                 FallDetector.values,
                 m.detector,
                 (v) => v == FallDetector.neural
-                    ? w.pick('Neural Network (v2)', '神經網路 (v2)', '神经网络 (v2)')
+                    ? w.pick('Neural Network', '神經網路', '神经网络')
                     : w.pick(
                         'Phone Threshold Only (No NN)',
                         '純手機閾值（無神經網路）',
@@ -360,7 +360,7 @@ class _FallSettingsState extends State<FallSettings> {
                     else if (r != null)
                       Text(
                         r.mode == FallMode.carried
-                            ? '${modeLabel(w, FallMode.carried)} · ${m.detector == FallDetector.neural ? w.pick("Neural Network (v2)", "神經網路 (v2)", "神经网络 (v2)") : w.pick("Threshold Only (No NN)", "純閾值（無神經網路）", "纯阈值（无神经网络）")}'
+                            ? '${modeLabel(w, FallMode.carried)} · ${m.detector == FallDetector.neural ? w.pick("Neural Network", "神經網路", "神经网络") : w.pick("Threshold Only (No NN)", "純閾值（無神經網路）", "纯阈值（无神经网络）")}'
                             : modeLabel(w, r.mode),
                       ),
                     if (r?.cameraId == null) ...[
