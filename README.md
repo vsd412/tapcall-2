@@ -2,6 +2,8 @@
 
 **TapCall** gives older adults one-tap video calling on an Android phone. The phone can also monitor motion using its accelerometer. An optional Bluetooth Call Stand adds physical buttons and an edge AI camera. Both fall detectors are experimental.
 
+**[Watch the TapCall film](https://vsd412.github.io/tapcall-2/film/)** · 繁體中文 0:00 · English 1:00 · [Download the 4K or 1080p video, offline player and editable project](https://github.com/vsd412/tapcall-2/releases/tag/tapcall-film-hant-en)
+
 > Open the [showcase and handoff guide](docs/index.html) for UI previews, experimental branches and the Call Stand hardware checklist.
 >
 > Download the [Android preview installer](https://github.com/vsd412/tapcall-2/blob/android-preview/TapCall-arm64.apk) from the `android-preview` branch.
