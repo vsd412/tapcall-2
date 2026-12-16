@@ -176,13 +176,17 @@ def live_window(pl, app, mode, seconds, recorder=None):
         else:
             state = '%s   %d/%d' % (mode, accepted, attempts)
         transport = 'UART OFF'
+        open_menu = False
         if recorder and hasattr(recorder, 'overlay'):
-            recorder.overlay(pl.osd_img, t)
+            open_menu = recorder.overlay(pl.osd_img, t) is True
             if recorder.uart:
                 transport = 'STAND'
         pl.osd_img.draw_string_advanced(6, 32, 17, transport + '   ' + state,
                                         color=(255, 255, 255, 255))
         pl.show_image()
+        if open_menu:
+            recorder.end_window()
+            return 'menu'
         if recorder:
             recorder.progress(t, image, count, result['status'], state)
         if not recorder or count % 5 == 0:

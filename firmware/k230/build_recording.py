@@ -5,6 +5,7 @@ from pathlib import Path
 
 from build_focus import live_window, source, write
 from event_video import EventVideo
+from stand_boot import open_camera_menu
 from video_review import Engine
 
 
@@ -31,7 +32,7 @@ def recording(home, target, pre=10, post=10, suspects=False, seconds=180, test_a
         code += '\n' + (root/'phone_video.py').read_text()
         init = 'PhoneVideo(TC_SESSION, TC_PRE, TC_SUSPECTS, TC_TRIAL)'
     if wireless or wireless_test:
-        for module in ('wifi_clip.py', 'wifi_video.py'):
+        for module in ('wifi_clip.py', 'button_pair.py', 'wifi_video.py'):
             code += '\n' + (root/module).read_text()
         init = 'StandVideo(PRE_SECONDS, SAVE_SUSPECTS, %r)' % wireless_test
         seconds = 40 if wireless_test else 0
@@ -63,6 +64,14 @@ finally:
     nn.shrink_memory_pool()
 print('Camera test finished', summary)
 """ % (init, mode, '28 if TC_TRIAL else %d' % seconds if phone else str(seconds))
+    if wireless:
+        code += "\n" + inspect.getsource(open_camera_menu)
+        code += """
+if summary == 'menu':
+    del recorder, app, pl
+    gc.collect()
+    open_camera_menu()
+"""
     if wireless or wireless_test:
         name = 'tapcall_wireless.py' if wireless else 'tapcall_wireless_test.py'
         if target.name != name:

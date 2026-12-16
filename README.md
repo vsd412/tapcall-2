@@ -113,6 +113,8 @@ flowchart TD
 
 The [temporal network](firmware/k230/temporal_pose.py) summarizes 1.2 seconds of one track. Its score alone cannot trigger SOS. The [wireless monitor](firmware/k230/PHONE_VIDEO.md) normally retains about 10 seconds before and 10 seconds after confirmation. Bluetooth carries the alert without waiting for the clip. A paired phone can retrieve the video over local Wi-Fi and submit an MMS after an uncancelled SOS if sharing is enabled. Sharing defaults to off. The camera keeps saved clips on the card even after cancellation.
 
+**Pair a camera with TapCall 2.2.3.** On the same trusted Wi-Fi, open **Settings → Fall Detection (Experimental) → SOS video and messaging → Pair camera**. Enter the IP shown on the camera. When both displays show the same label, hold KEY on the camera for two seconds and release. No code entry or computer is needed. A short KEY press during monitoring opens settings. Press RST to resume. [Camera setup, video sharing and troubleshooting](firmware/k230/PHONE_VIDEO.md)
+
 For a presentation, use local replay or the UART-off demo. The live monitor can trigger real calls and messages. Check silent test on the phone before any live rehearsal. The manual SMS and synthetic video MMS test can incur charges.
 
 ### Results on staged recordings

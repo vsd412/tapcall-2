@@ -85,6 +85,9 @@ object ClipWire {
 class CameraWifi(private val context: Context) {
     private val storage = File(context.filesDir, "camera-pair")
     @Volatile private var active: Socket? = null
+    private var enrollment: CameraEnrollment? = null
+    private var generation = 0L
+
     @Synchronized private fun saved() = runCatching {
         val lines = storage.readLines()
         ClipWire.address(lines[0])
@@ -95,17 +98,71 @@ class CameraWifi(private val context: Context) {
     fun address() = saved()?.first().orEmpty()
 
     @Synchronized fun forget() {
+        cancelEnrollment()
         cancel()
         check(!storage.exists() || storage.delete())
     }
 
-    fun pair(ip: String, code: String) {
-        val key = code.ifBlank { saved()?.get(1) ?: error("code") }
-        transfer(ip, key, 0) { false }
+    // Verify an existing pairing or move it to a new LAN address.
+    fun pair(ip: String) {
+        val previous = saved() ?: error("unpaired")
+        transfer(ip, previous[1], 0) { false }
         synchronized(this) {
-            val temp = File(context.filesDir, "camera-pair.tmp")
-            temp.writeText(ip + "\n" + key.replace(" ", ""))
-            check(temp.renameTo(storage))
+            check(saved() == previous)
+            if (ip != previous[0]) store(ip, previous[1])
+        }
+    }
+
+    private fun store(ip: String, key: String) {
+        val temp = File(context.filesDir, "camera-pair.tmp")
+        temp.writeText(ip + "\n" + key)
+        check(temp.renameTo(storage))
+    }
+
+    @Synchronized fun cancelEnrollment(label: String? = null) {
+        if (label != null && enrollment?.label != label) return
+        generation++
+        enrollment?.close()
+        enrollment = null
+    }
+
+    fun request(ip: String): String {
+        val address = ClipWire.address(ip)
+        val token = synchronized(this) {
+            check(saved() == null)
+            cancelEnrollment()
+            generation
+        }
+        val socket = wifiSocket()
+        try {
+            socket.connect(InetSocketAddress(address, 39463), 2000)
+            val attempt = CameraEnrollment.begin(ip, socket)
+            synchronized(this) {
+                check(token == generation && saved() == null)
+                enrollment = attempt
+            }
+            return attempt.label
+        } catch (e: Exception) {
+            socket.close()
+            throw e
+        }
+    }
+
+    fun finishEnrollment(label: String) {
+        val attempt = synchronized(this) {
+            checkNotNull(enrollment?.takeIf { it.label == label })
+        }
+        try {
+            val secret = attempt.receive()
+            transfer(attempt.ip, secret, 0) { false }
+            synchronized(this) {
+                check(enrollment === attempt && saved() == null)
+                store(attempt.ip, secret)
+            }
+        } finally {
+            synchronized(this) {
+                if (enrollment === attempt) cancelEnrollment()
+            }
         }
     }
 
@@ -117,14 +174,18 @@ class CameraWifi(private val context: Context) {
     }
 
     @Suppress("DEPRECATION")
-    private fun transfer(ip: String, code: String, score: Int, cancelled: () -> Boolean): ClipApproval.Attachment? {
-        val address = ClipWire.address(ip)
-        val secret = ClipWire.key(code)
+    private fun wifiSocket(): Socket {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val wifi = manager.allNetworks.firstOrNull {
             manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         } ?: error("wifi")
-        wifi.socketFactory.createSocket().use { socket ->
+        return wifi.socketFactory.createSocket()
+    }
+
+    private fun transfer(ip: String, code: String, score: Int, cancelled: () -> Boolean): ClipApproval.Attachment? {
+        val address = ClipWire.address(ip)
+        val secret = ClipWire.key(code)
+        wifiSocket().use { socket ->
             if (score != 0) active = socket
             try {
                 check(!cancelled())

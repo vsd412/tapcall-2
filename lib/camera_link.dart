@@ -54,13 +54,13 @@ class CameraLink extends ChangeNotifier {
   Future<String?> pairing(
     String action, {
     String ip = '',
-    String code = '',
+    String label = '',
   }) async {
-    if (_disposed) return null;
+    if (_disposed && action != 'Cancel') return null;
     try {
       return await _device.invokeMethod<String>('cameraLink$action', {
         'ip': ip,
-        'code': code,
+        if (label.isNotEmpty) 'label': label,
       });
     } catch (_) {
       return null;

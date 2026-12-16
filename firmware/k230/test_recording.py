@@ -222,6 +222,11 @@ class RecordingTests(unittest.TestCase):
                 self.assertIn('StandVideo(PRE_SECONDS, SAVE_SUSPECTS, %r)' % trial, bundle)
                 self.assertIn("live_window(pl, app, 'rescue', %d, recorder)" % (40 if trial else 0),bundle)
                 self.assertIn('recorder.shutdown()',bundle)
+                if trial:
+                    self.assertNotIn('import ybMain.main as ui', bundle)
+                else:
+                    self.assertLess(bundle.index('pl.destroy()'), bundle.index('import ybMain.main as ui'))
+                    self.assertIn("if summary == 'menu':", bundle)
                 self.assertNotIn('main.py',bundle)
                 with self.assertRaises(ValueError):
                     recording(root, root/'main.py', **args)

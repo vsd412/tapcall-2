@@ -3,13 +3,159 @@ import hmac
 from pathlib import Path
 import struct
 import sys
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
+from stand_boot import open_camera_menu
 from wifi_clip import ClipServer, clip_mac, same_tag
 
 
+class WifiStartupTests(unittest.TestCase):
+    def setUp(self):
+        self.network = MagicMock()
+        self.station = self.network.WLAN.return_value
+        self.clock = MagicMock()
+        self.saved = {'SSID': 'test', 'status': 1}
+        self.config = MagicMock()
+        self.config.get_section.return_value = self.saved
+        config_module = MagicMock()
+        config_module.Configuration.load_from_file.return_value = self.config
+        modules = patch.dict(sys.modules, {
+            'network': self.network,
+            'ybUtils': ModuleType('ybUtils'),
+            'ybUtils.Configuration': config_module,
+        })
+        modules.start()
+        self.addCleanup(modules.stop)
+        self.ns = dict(PhoneVideo=object, time=self.clock, ClipServer=MagicMock())
+        exec(Path(__file__).with_name('wifi_video.py').read_text(), self.ns)
+
+    def test_radio_silently_ignores_first_join_then_waits_for_dhcp(self):
+        self.station.active.return_value = False
+        self.station.isconnected.return_value = False
+        self.station.ifconfig.side_effect = [('0.0.0.0',), ('192.168.1.2',)]
+
+        def connect(*args):
+            if self.station.connect.call_count == 2:
+                self.station.isconnected.return_value = True
+
+        self.station.connect.side_effect = connect
+        self.assertEqual(self.ns['camera_wifi'](), (self.station, 'Wi-Fi starting'))
+        self.assertEqual(self.station.connect.call_count, 2)
+        self.station.active.assert_any_call(True)
+        self.station.config.assert_called_with(auto_reconnect=True)
+        self.clock.sleep_ms.assert_any_call(750)
+        self.assertEqual(self.station.ifconfig.call_count, 2)
+
+    def test_off_or_unconfigured_never_joins(self):
+        self.saved['status'] = 0
+        self.assertEqual(self.ns['camera_wifi'](), (None, 'Wi-Fi off'))
+        self.saved.clear()
+        self.assertEqual(self.ns['camera_wifi'](), (None, 'Wi-Fi setup needed'))
+        self.network.WLAN.assert_not_called()
+
+    def test_absent_network_returns_to_detection_without_runtime_joins(self):
+        self.station.isconnected.return_value = False
+        self.assertEqual(self.ns['camera_wifi'](), (self.station, 'Wi-Fi offline'))
+        self.assertEqual(self.station.connect.call_count, 2)
+        camera = object.__new__(self.ns['StandVideo'])
+        camera.button_pair = camera.menu_key = None
+        camera.station, camera.key = self.station, bytes(16)
+        camera.server = camera.bound_ip = None
+        self.station.reset_mock()
+        camera.check_link()
+        self.assertIsNone(camera.server)
+        self.station.isconnected.return_value = True
+        self.station.ifconfig.return_value = ('192.168.1.2',)
+        factory = self.ns['ClipServer']
+        initial, changed = MagicMock(), MagicMock()
+        factory.side_effect = [OSError(), initial, changed]
+        camera.check_link()
+        self.assertIn('Video unavailable', camera.status)
+        camera.check_link()
+        camera.check_link()
+        self.assertIs(camera.server, initial)
+        self.station.ifconfig.return_value = ('192.168.1.3',)
+        camera.check_link()
+        self.assertEqual(camera.status, '192.168.1.3')
+        initial.close.assert_called_once()
+        self.station.isconnected.return_value = False
+        camera.check_link()
+        changed.close.assert_called_once()
+        self.assertIsNone(camera.server)
+        self.station.connect.assert_not_called()
+
+    def test_menu_keeps_switch_and_connection_and_restores_hooks(self):
+        vendor = ModuleType('ybMain')
+        ui = vendor.main = ModuleType('ybMain.main')
+        ui.config = self.config
+        ui.ybnet = SimpleNamespace(sta=self.station)
+        manager = ui.AppManager = lambda *args: SimpleNamespace(logic_wifi_status=0)
+        init = ui.wlan_init = MagicMock()
+
+        def start():
+            instance = ui.AppManager(ui.config, None, None, None)
+            self.assertEqual(instance.logic_wifi_status, self.saved['status'])
+            ui.wlan_init()
+
+        ui.start = start
+        with patch.dict(sys.modules, {'ybMain': vendor, 'ybMain.main': ui}):
+            for enabled, online in ((1, True), (0, False), (1, False)):
+                self.saved['status'] = enabled
+                self.station.isconnected.return_value = online
+                open_camera_menu()
+                self.assertIs(ui.AppManager, manager)
+                self.assertIs(ui.wlan_init, init)
+        self.station.connect.assert_called_once_with('test', '')
+        self.station.disconnect.assert_not_called()
+        init.assert_not_called()
+        self.config.save_to_file.assert_not_called()
+
+
 class PairTests(unittest.TestCase):
+    def test_menu_waits_for_key_release_recording_and_transfer(self):
+        clock = MagicMock()
+        namespace = dict(PhoneVideo=object, time=clock)
+        exec(Path(__file__).with_name('wifi_video.py').read_text(), namespace)
+        adapter = namespace['StandVideo']
+        camera = object.__new__(adapter)
+        camera.button_pair = None
+        camera.release_key = False
+        camera.menu_key = MagicMock()
+        camera.menu_key.is_pressed.side_effect = [False, True, False, True, True, False, False, False]
+        camera.menu_requested = False
+        camera.server = None
+        camera.video = MagicMock(kind=None)
+        camera.key = None
+        screen = MagicMock()
+        self.assertFalse(camera.overlay(screen, 0))
+        self.assertFalse(camera.overlay(screen, 1))  # Switch bounce.
+        self.assertFalse(camera.menu_requested)
+        self.assertFalse(camera.overlay(screen, 2))  # Still pressed.
+        self.assertTrue(camera.menu_requested)
+        camera.video.kind = 'fall'
+        self.assertFalse(camera.overlay(screen, 3))
+        camera.video.kind = None
+        camera.server = MagicMock(claim=object())
+        self.assertFalse(camera.overlay(screen, 4))
+        camera.server.claim = None
+        self.assertTrue(camera.overlay(screen, 5))
+        self.assertEqual(clock.sleep_ms.call_count, 2)
+
+    def test_missing_or_failing_menu_key_keeps_monitoring(self):
+        namespace = dict(PhoneVideo=object)
+        exec(Path(__file__).with_name('wifi_video.py').read_text(), namespace)
+        adapter = namespace['StandVideo']
+        camera = object.__new__(adapter)
+        camera.button_pair = None
+        camera.release_key = False
+        camera.menu_key = MagicMock()
+        camera.menu_key.is_pressed.side_effect = OSError('key unavailable')
+        self.assertEqual(camera.menu_state(), ('', False))
+        self.assertIsNone(camera.menu_key)
+        self.assertEqual(camera.menu_state(), ('', False))
+
     def test_mac_and_comparison(self):
         key = bytes(range(16))
         data = bytes(range(256))

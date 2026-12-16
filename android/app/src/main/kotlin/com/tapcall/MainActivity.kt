@@ -141,6 +141,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onPause() {
+        if (cameraController.isInitialized()) cameraController.value.wifi.cancelEnrollment()
         activeLaunch?.onPause()
         voiceInput.finish(null)
         fallVoice.end()
@@ -181,13 +182,17 @@ class MainActivity : FlutterActivity() {
                 val link = cameraController.value
                 when (call.method) {
                     "cameraLinkWifi" -> link.wireless(call.arguments as Map<*, *>)
+                    "cameraLinkRequest", "cameraLinkFinish", "cameraLinkCancel",
                     "cameraLinkPair", "cameraLinkAddress", "cameraLinkForget" -> {
                         val ip = call.argument<String>("ip").orEmpty()
-                        val code = call.argument<String>("code").orEmpty()
+                        val label = call.argument<String>("label").orEmpty()
                         Thread {
                             val result = runCatching {
                                 when (call.method) {
-                                    "cameraLinkPair" -> link.wifi.pair(ip, code)
+                                    "cameraLinkRequest" -> return@runCatching link.wifi.request(ip)
+                                    "cameraLinkFinish" -> link.wifi.finishEnrollment(label)
+                                    "cameraLinkCancel" -> link.wifi.cancelEnrollment(label)
+                                    "cameraLinkPair" -> link.wifi.pair(ip)
                                     "cameraLinkForget" -> link.wifi.forget()
                                 }
                                 link.wifi.address()

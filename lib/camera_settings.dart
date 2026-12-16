@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'camera_link.dart';
@@ -33,44 +35,75 @@ class _CameraSettingsState extends State<CameraSettings> {
     final w = Words(context), link = widget.link;
     if (busy || link.active) return;
     setState(() => busy = true);
-    var ip = address, code = '';
+    var ip = address;
+    final first = edit && address.isEmpty;
     try {
       if (edit) {
+        final form = GlobalKey<FormState>();
         final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
             title: Text(
-              w.pick('Pair Wi-Fi camera', '配對 Wi-Fi 相機', '配对 Wi-Fi 相机'),
+              first
+                  ? w.pick('Pair camera', '配對相機', '配对相机')
+                  : w.pick('Update camera IP', '更新相機 IP', '更新相机 IP'),
             ),
             content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    w.pick(
-                      'Enter the address on the camera display. Leave the code blank to reuse this pairing.',
-                      '輸入相機畫面上的位址。沿用原配對時可留空配對碼。',
-                      '输入相机屏幕上的地址。沿用原配对时可留空配对码。',
+              child: Form(
+                key: form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      first
+                          ? w.pick(
+                              'Use the same Wi-Fi. Enter the IP on the camera, then confirm with its KEY button.',
+                              '連上同一個 Wi-Fi，輸入相機畫面上的 IP，再按相機的 KEY 確認。',
+                              '连上同一个 Wi-Fi，输入相机画面上的 IP，再按相机的 KEY 确认。',
+                            )
+                          : w.pick(
+                              'Enter the new IP for this camera. To switch cameras, forget this one first.',
+                              '輸入這台相機的新 IP。若要換相機，請先解除配對。',
+                              '输入这台相机的新 IP。若要换相机，请先解除配对。',
+                            ),
                     ),
-                  ),
-                  TextFormField(
-                    initialValue: ip,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      initialValue: ip,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'IP',
+                        hintText: '192.168.1.14',
+                      ),
+                      validator: (v) {
+                        final parts = (v ?? '').split('.');
+                        if (parts.length == 4 &&
+                            parts.every(
+                              (s) =>
+                                  s.isNotEmpty &&
+                                  s.length <= 3 &&
+                                  int.tryParse(s).toString() == s &&
+                                  int.parse(s) <= 255,
+                            )) {
+                          return null;
+                        }
+                        return w.pick(
+                          'Check the camera IP.',
+                          '請檢查相機 IP。',
+                          '请检查相机 IP。',
+                        );
+                      },
+                      onChanged: (v) => ip = v.trim(),
                     ),
-                    decoration: const InputDecoration(labelText: 'IP'),
-                    onChanged: (v) => ip = v.trim(),
-                  ),
-                  TextField(
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: w.pick('Pairing code', '配對碼', '配对码'),
-                    ),
-                    onChanged: (v) => code = v.trim(),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             actions: [
@@ -79,28 +112,53 @@ class _CameraSettingsState extends State<CameraSettings> {
                 child: Text(w.pick('Cancel', '取消', '取消')),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: Text(w.pick('Verify', '驗證', '验证')),
+                onPressed: () {
+                  if (form.currentState!.validate()) Navigator.pop(c, true);
+                },
+                child: Text(
+                  first
+                      ? w.pick('Continue', '繼續', '继续')
+                      : w.pick('Verify', '驗證', '验证'),
+                ),
               ),
             ],
           ),
         );
         if (ok != true || !mounted || link.active) return;
       }
-      if (forget || code.isNotEmpty) await link.disarm();
-      final result = await link.pairing(
-        forget ? 'Forget' : 'Pair',
-        ip: ip,
-        code: code,
-      );
+      if (forget || first) await link.disarm();
+      if (!mounted) return;
+      setState(() => feedback = w.pick('Connecting…', '連線中…', '连接中…'));
+      String? result;
+      if (first) {
+        final label = await link.pairing('Request', ip: ip);
+        if (label != null && label.isNotEmpty) {
+          if (!mounted || link.active) {
+            await link.pairing('Cancel', label: label);
+            return;
+          }
+          result = await showDialog<String>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => _ConfirmCamera(link: link, label: label),
+          );
+          if (result == null) {
+            await link.pairing('Cancel', label: label);
+            result = await link.pairing('Address');
+            if (result == '') result = null;
+          }
+        }
+      } else {
+        result = await link.pairing(forget ? 'Forget' : 'Pair', ip: ip);
+      }
       if (mounted) {
         setState(() {
           address = result ?? address;
           feedback = result == null
               ? w.pick(
-                  'Check the address, code, camera script and Wi-Fi.',
-                  '請檢查位址、配對碼、相機程式和 Wi-Fi。',
-                  '请检查地址、配对码、相机脚本和 Wi-Fi。',
+                  'Not verified. Check Wi-Fi and the IP, then retry while the camera is monitoring.',
+                  '未能驗證。請檢查 Wi-Fi 和 IP，等相機進入偵測畫面再試。',
+                  '未能验证。请检查 Wi-Fi 和 IP，等相机进入检测画面再试。',
                 )
               : forget
               ? ''
@@ -366,9 +424,9 @@ class _CameraSettingsState extends State<CameraSettings> {
               ),
               Text(
                 w.pick(
-                  'Run the wireless camera script before checking Wi-Fi. A missing video never delays a stand alert.',
-                  '測試 Wi-Fi 前，請先在相機上執行無線程式。底座警報無需等候影片。',
-                  '测试 Wi-Fi 前，请先在相机上运行无线脚本。底座警报无需等待视频。',
+                  'Keep the camera on its monitoring screen. Pairing does not send a video.',
+                  '請讓相機停留在偵測畫面。配對不會傳送影片。',
+                  '请让相机停留在检测画面。配对不会发送视频。',
                 ),
               ),
               if (address.isNotEmpty)
@@ -466,6 +524,72 @@ class _CameraSettingsState extends State<CameraSettings> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ConfirmCamera extends StatefulWidget {
+  final CameraLink link;
+  final String label;
+
+  const _ConfirmCamera({required this.link, required this.label});
+
+  @override
+  State<_ConfirmCamera> createState() => _ConfirmCameraState();
+}
+
+class _ConfirmCameraState extends State<_ConfirmCamera> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_wait());
+  }
+
+  Future<void> _wait() async {
+    final result = await widget.link.pairing('Finish', label: widget.label);
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isActive) {
+      Navigator.of(context).removeRoute(route, result);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = Words(context);
+    return AlertDialog(
+      title: Text(w.pick('Confirm on camera', '在相機上確認', '在相机上确认')),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              child: Text(
+                widget.label,
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 2,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              w.pick(
+                'If the labels match, hold KEY on the camera for 2 seconds, then release. You have 45 seconds.',
+                '兩邊顯示的標記相同時，長按相機 KEY 鍵 2 秒再放開。請在 45 秒內完成。',
+                '两边显示的标记相同时，长按相机 KEY 键 2 秒再松开。请在 45 秒内完成。',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(w.pick('Cancel', '取消', '取消')),
+        ),
+      ],
     );
   }
 }
