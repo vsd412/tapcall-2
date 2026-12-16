@@ -139,11 +139,21 @@ See the [evaluation notes](firmware/k230/VIDEO_REVIEW.md#next-experiments) and
 
 ## Family messaging demo and remote rollout
 
-Use **Settings → Family & caregiver mode** on both phones. Keep the senior home on one and switch the other to the caregiver dashboard. Create a 10-minute invitation on the senior phone, enter it on the caregiver phone and compare the six digits before approving. Test with fictional messages. Read-aloud uses local speech. Only **I got it** confirms receipt.
+### Two phones on the same Wi-Fi
 
-**For a short demonstration**, keep the free plan and run the [local test setup](cloud/README.md) on a computer. Keep both test apps in the foreground. The two-phone USB test covered pairing, ordered delivery, speech completion, restart recovery, offline confirmations and reconnection. The overdue check used an accelerated timer. System push and remote delivery have not been verified.
+Install the [ARM64 preview](https://github.com/vsd412/tapcall-2/raw/refs/heads/android-preview/TapCall-arm64.apk) on both phones. Connect them to the same private Wi-Fi or let one phone join the other’s hotspot. Keep both apps open. Direct messaging works without a computer, internet, USB debugging or Firebase.
 
-**For a cable-free rehearsal**, connect the computer and both phones to the same trusted Wi-Fi. Pair each phone with the computer using [wireless debugging](https://developer.android.com/tools/adb#wireless), then use the wireless device IDs for the same port forwarding steps. Shared Wi-Fi alone does not connect the apps. Keep the computer awake and the emulators running. Rehearse before the event and keep USB cables available. Never expose the emulator ports to the venue network.
+1. Hold the settings icon for two seconds on each phone. Open **Family & caregiver mode** and check that **Local Wi-Fi** appears.
+2. Keep the first phone in senior mode. Tap **Create invitation**. Only share the 12 digits with your caregiver. They expire in ten minutes.
+3. On the other phone, choose **Use this phone as caregiver** and confirm the switch. Enter the 12 digits and tap **Request pairing**.
+4. Compare the six digits on both screens. If they match, approve on the senior phone. Otherwise cancel. Return to the senior home screen and send a test message from the caregiver phone.
+5. The caregiver sees separate receipts for delivery, display, completed speech and **I got it**. Only the last step confirms the message. Use **Unpair** on either phone to finish.
+
+This is a foreground demo. The phones keep the pairing and messages in memory. If the connection ends or either app restarts, create a new invitation. Local mode has no cloud history, background push or overdue reminders. Use fictional text, never urgent requests. Both phones need private IPv4 addresses with the same first two octets and direct TCP access on port 39463. If guest Wi-Fi isolates devices, try a phone hotspot.
+
+### Optional cloud tests
+
+The separate [USB test setup](cloud/README.md) runs the Firebase emulators on a computer for testing cloud-specific behavior. Configured builds offer **Use cloud service** when unpaired.
 
 **For future use across networks**, register the Android app as `com.tapcall`, enable anonymous authentication and keep the default database private. The client and functions target Hong Kong (`asia-east2`). After approving usage-based billing and setting budget alerts, deploy the [access rules and functions](cloud/README.md), enable push delivery and rebuild without the test flag. Verify pairing, revocation, offline recovery, locked-screen delivery and overdue alerts on separate networks. The cloud service stores message text, receipts, pairing records, device identifiers and notification language. Review retention, deletion, access controls and abuse limits before using personal data. Local SOS remains independent of this service.
 

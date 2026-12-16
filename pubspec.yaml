@@ -1,7 +1,7 @@
 name: tapcall_two
 description: Accessible calling shortcuts for Android.
 publish_to: none
-version: 2.2.1+5
+version: 2.2.2+7
 environment:
   sdk: '>=3.9.0 <4.0.0'
 dependencies:
@@ -19,6 +19,7 @@ dependencies:
   firebase_messaging: ^17.1.0
   cloud_firestore: ^7.2.0
   cloud_functions: ^7.1.0
+  cryptography: ^2.9.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -103,6 +103,22 @@ void main() {
     expect(events, ['shown', 'sos']);
   });
 
+  testWidgets('protected senior can invite locally without changing roles', (
+    t,
+  ) async {
+    await t.pumpWidget(
+      const MaterialApp(home: Scaffold(body: FamilyPanel(protected: true))),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Local Wi-Fi'), findsOneWidget);
+    expect(find.text('Connect to family service'), findsNothing);
+    expect(find.text('Create invitation'), findsOneWidget);
+    await t.tap(find.text('Use this phone as caregiver'));
+    await t.pumpAndSettle();
+    expect(find.text('Switch'), findsNothing);
+    expect(caregiverMode, isFalse);
+  });
+
   testWidgets('caregiver role replaces senior home and persists', (t) async {
     await t.pumpWidget(TapCall(book: ContactBook(), provider: WhatsApp()));
     await t.pumpAndSettle();
@@ -124,6 +140,9 @@ void main() {
     await t.pumpAndSettle();
     expect(caregiverMode, isTrue);
     expect(find.byType(CaregiverDashboard), findsOneWidget);
+    expect(find.text('12-digit invitation'), findsOneWidget);
+    expect(find.text('Request pairing'), findsOneWidget);
+    expect(find.text('Create invitation'), findsNothing);
     expect(find.byType(Home), findsNothing);
     await t.tap(find.text('Switch to senior mode'));
     await t.pumpAndSettle();

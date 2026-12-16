@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -7,8 +8,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import 'family_wifi.dart';
 import 'preferences.dart';
 
 const familyTest = kDebugMode && bool.fromEnvironment('TAPCALL_FAMILY_TEST');
@@ -27,6 +30,18 @@ class FamilyMessage {
 }
 
 class FamilySession extends ChangeNotifier {
+  FamilySession({
+    bool Function()? caregiver,
+    this.wifiAddress = familyWifiAddress,
+  }) : _caregiver = caregiver ?? (() => caregiverMode);
+
+  final bool Function() _caregiver;
+  final Future<InternetAddress> Function() wifiAddress;
+  bool local = !familyTest;
+  bool cloudAvailable = familyTest;
+  FamilyWifi? _wifi;
+  WifiProblem? wifiProblem;
+  int _lastId = 0;
   Map<String, dynamic> link = {};
   List<FamilyMessage> messages = [];
   bool ready = false, busy = false, cached = false, pushReady = false;
@@ -36,7 +51,7 @@ class FamilySession extends ChangeNotifier {
       link['expires'] is int &&
       DateTime.now().millisecondsSinceEpoch >= link['expires'];
   bool get connected =>
-      pair != null && link['role'] == (caregiverMode ? 'caregiver' : 'senior');
+      pair != null && link['role'] == (_caregiver() ? 'caregiver' : 'senior');
   FamilyMessage? get next {
     for (final m in messages) {
       if (!m.has('confirmed')) return m;
@@ -81,13 +96,66 @@ class FamilySession extends ChangeNotifier {
   }
 
   Future<void> restore(String language) async {
-    if (preferences.value?.getBool('family.enabled') == true) {
+    if (!familyTest) {
+      try {
+        cloudAvailable =
+            await const MethodChannel(
+              'tapcall/device',
+            ).invokeMethod<bool>('familyCloudConfigured') ==
+            true;
+      } on PlatformException {
+        cloudAvailable = false;
+      } on MissingPluginException {
+        cloudAvailable = false;
+      }
+    }
+    if (cloudAvailable &&
+        !busy &&
+        link.isEmpty &&
+        preferences.value?.getBool('family.enabled') == true) {
+      local = false;
       await start(language, requestPermission: false);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  bool get canSwitch =>
+      !busy &&
+      link.isEmpty &&
+      (local ||
+          preferences.value?.getBool('family.enabled') != true ||
+          (ready && !cached));
+
+  Future<void> switchTransport() async {
+    if (!canSwitch || familyTest || !cloudAvailable) return;
+    busy = true;
+    notifyListeners();
+    try {
+      if (!local) {
+        await _device?.cancel();
+        await _feed?.cancel();
+        await _tokens?.cancel();
+        _device = null;
+        _feed = null;
+        _tokens = null;
+        _expiry?.cancel();
+        await savePreference('family.enabled', false, notify: false);
+      }
+      local = !local;
+      ready = failed = unavailable = cached = pushReady = false;
+      wifiProblem = null;
+      messages = [];
+    } catch (error) {
+      _error(error);
+    } finally {
+      busy = false;
+      notifyListeners();
     }
   }
 
   Future<void> start(String language, {bool requestPermission = true}) async {
-    if (busy) return;
+    if (busy || local) return;
     _language = language;
     busy = true;
     failed = unavailable = false;
@@ -218,7 +286,9 @@ class FamilySession extends ChangeNotifier {
   }
 
   Future<void> action(String name, {String? code}) async {
-    if (busy || !ready) return;
+    if (busy) return;
+    if (local) return _localAction(name, code);
+    if (!ready) return;
     busy = true;
     failed = false;
     notifyListeners();
@@ -256,7 +326,7 @@ class FamilySession extends ChangeNotifier {
                   pending: doc.metadata.hasPendingWrites,
                 ),
             ];
-            if (!caregiverMode) {
+            if (!_caregiver()) {
               for (final m in messages) {
                 if (!m.has('received')) receipt(m, 'received');
               }
@@ -272,11 +342,22 @@ class FamilySession extends ChangeNotifier {
         );
   }
 
+  bool get queueFull =>
+      local && messages.length >= 100 && !messages.first.has('confirmed');
+
   void send(String body) {
     if (!connected ||
-        !caregiverMode ||
+        queueFull ||
+        !_caregiver() ||
         body.trim().isEmpty ||
         body.length > 500) {
+      return;
+    }
+    if (local) {
+      final id = (++_lastId).toString();
+      _addLocal(id, body.trim());
+      _wifi!.send({'type': 'message', 'id': id, 'body': body.trim()});
+      notifyListeners();
       return;
     }
     failed = false;
@@ -292,9 +373,15 @@ class FamilySession extends ChangeNotifier {
   // Treat a present but unresolved field as recorded to avoid duplicate taps.
   void receipt(FamilyMessage m, String key) {
     if (!connected ||
-        caregiverMode ||
+        _caregiver() ||
         m.has(key) ||
         !messages.any((item) => item.id == m.id && !item.has(key))) {
+      return;
+    }
+    if (local) {
+      _markLocal(m.id, key);
+      _wifi!.send({'type': 'receipt', 'id': m.id, 'key': key});
+      notifyListeners();
       return;
     }
     final id = '${m.id}/$key';
@@ -306,5 +393,108 @@ class FamilySession extends ChangeNotifier {
           .catchError(_error)
           .whenComplete(() => _writes.remove(id)),
     );
+  }
+
+  void _endLocal([WifiProblem? problem]) {
+    _wifi?.close();
+    _wifi = null;
+    _lastId = 0;
+    link = {};
+    messages = [];
+    wifiProblem = problem;
+    notifyListeners();
+  }
+
+  Future<void> _localAction(String name, String? code) async {
+    if (name == 'cancel') return _endLocal();
+    if (name == 'approve' && !_caregiver() && link['pin'] != null) {
+      _wifi!.send({'type': 'approved'});
+      _pairedLocal();
+      return;
+    }
+    if (link.isNotEmpty || name != (_caregiver() ? 'claim' : 'invite')) return;
+    busy = true;
+    wifiProblem = null;
+    notifyListeners();
+    final wifi = _wifi = FamilyWifi(
+      address: wifiAddress,
+      onPin: (pin) {
+        link = {'pin': pin};
+        notifyListeners();
+      },
+      onPacket: _localPacket,
+      onFailure: _endLocal,
+    );
+    try {
+      if (_caregiver()) {
+        await wifi.join(code ?? '');
+      } else {
+        link = {'code': await wifi.invite()};
+      }
+    } catch (e) {
+      _endLocal(
+        e is WifiProblem
+            ? e
+            : _caregiver()
+            ? WifiProblem.invitation
+            : WifiProblem.network,
+      );
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  void _pairedLocal() {
+    _wifi!.approved();
+    link = {'role': _caregiver() ? 'caregiver' : 'senior', 'pair': 'wifi'};
+    notifyListeners();
+  }
+
+  void _localPacket(Map<String, dynamic> packet) {
+    final type = packet['type'];
+    if (_caregiver() && link['pin'] != null && type == 'approved') {
+      _pairedLocal();
+      return;
+    }
+    if (!connected) throw const FormatException();
+    final id = packet['id'] as String;
+    if (!_caregiver() && type == 'message') {
+      final body = packet['body'] as String;
+      if (queueFull ||
+          body.trim().isEmpty ||
+          body.length > 500 ||
+          id != '${_lastId + 1}') {
+        throw const FormatException();
+      }
+      _lastId++;
+      _addLocal(id, body);
+      receipt(messages.last, 'received');
+    } else if (_caregiver() && type == 'receipt') {
+      _markLocal(id, packet['key'] as String);
+      notifyListeners();
+    } else {
+      throw const FormatException();
+    }
+  }
+
+  void _addLocal(String id, String body) {
+    messages.add(FamilyMessage(id, {'body': body, 'sent': Timestamp.now()}));
+    // Only retain recent history. Never evict an unconfirmed message.
+    if (messages.length > 100 && messages.first.has('confirmed')) {
+      messages.removeAt(0);
+    }
+  }
+
+  void _markLocal(String id, String key) {
+    if (!const {'received', 'shown', 'played', 'confirmed'}.contains(key)) {
+      throw const FormatException();
+    }
+    final index = messages.indexWhere((item) => item.id == id);
+    if (index == -1 || messages[index].has(key)) return;
+    messages[index] = FamilyMessage(id, {
+      ...messages[index].fields,
+      key: Timestamp.now(),
+    });
   }
 }

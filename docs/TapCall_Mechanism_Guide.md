@@ -559,11 +559,11 @@ The same app can show the senior home on one phone and a caregiver view on anoth
 
 ### 6.1 Pair two phones
 
-The senior phone creates a single-use, 12-digit invitation valid for ten minutes. The caregiver enters the code. Both people compare a six-digit verification number and the senior confirms the match. Each phone supports one paired family member at a time.
+In the preview, connect both phones to the same private Wi-Fi or phone hotspot and open **Family & caregiver mode → Local Wi-Fi**. The senior phone creates a single-use, 12-digit invitation valid for ten minutes. The caregiver enters the code. Both people compare a six-digit verification number and the senior confirms the match. Each phone supports one paired family member at a time.
 
 ### 6.2 What a receipt means
 
-Messages can contain up to 500 characters. The senior home shows pending messages in order, with large text and a button for local speech. The user can acknowledge a message without listening. A fall alert can take priority, and an unconfirmed message can return after the app restarts.
+Messages can contain up to 500 characters. The senior home shows pending messages in order, with large text and a button for local speech. The user can acknowledge a message without listening. A fall alert can take priority, and in cloud mode an unconfirmed message can return after the app restarts.
 
 | Receipt | Evidence available to the caregiver |
 | --- | --- |
@@ -572,13 +572,15 @@ Messages can contain up to 500 characters. The senior home shows pending message
 | Read aloud | Local text-to-speech finished playback. |
 | Acknowledged | The senior tapped the confirmation button. |
 
-Only the last action acknowledges the message. None of these receipts establishes comprehension or safety. Offline operations synchronize after reconnection and the service records receipt times. In the service design, messages still unconfirmed after 30 minutes become eligible for a reminder at a subsequent five-minute check.
+Only the last action acknowledges the message. None of these receipts establishes comprehension or safety. In cloud mode, offline operations synchronize after reconnection and the service records receipt times. In the service design, messages still unconfirmed after 30 minutes become eligible for a reminder at a subsequent five-minute check.
 
 ### 6.3 Deployment and privacy limits
 
-**Local demonstration.** The verified two-phone setup uses a local service emulator on a computer and forwarded connections. Both phones need access to that service. A shortened timeout was used to exercise reminder logic. Cross-network delivery, real push and reliable background notification behavior remain unverified.
+**Local Wi-Fi.** Keep both apps open and return the senior phone to its home screen to display messages. The phones exchange messages and receipts directly over an encrypted connection. The invitation identifies a device on the same private IPv4 network. Session data clears on disconnection, unpairing or app restart. Local mode has no push or overdue alerts.
 
-**Shared data.** The service stores message text, receipts, pairing records, device identifiers, language and push information. The messages lack end-to-end encryption. Unpairing revokes future access but can leave cached copies and service history. Family playback uses local speech without an LLM request.
+**Cloud tests.** The separate USB test app uses a service emulator on a computer and forwarded connections. A shortened timeout was used to exercise reminder logic. Cross-network delivery, real push and reliable background notification behavior remain unverified.
+
+**Cloud data.** The service stores message text, receipts, pairing records, device identifiers, language and push information. The messages lack end-to-end encryption. Unpairing revokes future access but can leave cached copies and service history. Family playback uses local speech without an LLM request.
 
 **Separate delivery paths.** Check-in and skip alerts use the configured SMS recipients. A camera clip can go to the authorized SOS number via MMS. Neither path uses the family message queue.
 

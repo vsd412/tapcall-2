@@ -207,6 +207,8 @@ class MainActivity : FlutterActivity() {
                 return@setMethodCallHandler
             }
             when (call.method) {
+                "familyCloudConfigured" -> reply.success(
+                    resources.getIdentifier("google_app_id", "string", packageName) != 0)
                 "messageTestStatus" -> reply.success(MessageTest.status(applicationContext))
                 "messageTestSend" -> reply.success(resumed && MessageTest.start(applicationContext,
                     call.argument<String>("number").orEmpty(), call.argument<String>("locale").orEmpty()))

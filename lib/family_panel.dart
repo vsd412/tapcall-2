@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'family_session.dart';
+import 'family_wifi.dart';
 import 'preferences.dart';
 import 'ui_sheets.dart';
 import 'words.dart';
@@ -17,7 +19,18 @@ class _FamilyPanelState extends State<FamilyPanel> {
   final code = TextEditingController(), draft = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    family.addListener(_clearDraftOnDisconnect);
+  }
+
+  void _clearDraftOnDisconnect() {
+    if (!family.connected && draft.text.isNotEmpty) draft.clear();
+  }
+
+  @override
   void dispose() {
+    family.removeListener(_clearDraftOnDisconnect);
     code.dispose();
     draft.dispose();
     super.dispose();
@@ -60,8 +73,9 @@ class _FamilyPanelState extends State<FamilyPanel> {
           w.pick('Switch', '切換', '切换'),
         ) &&
         mounted &&
-        family.link.isEmpty &&
+        family.canSwitch &&
         !widget.protected) {
+      family.wifiProblem = null;
       await savePreference('family.caregiver', target);
     }
   }
@@ -125,6 +139,30 @@ class _FamilyPanelState extends State<FamilyPanel> {
     builder: (context, _) {
       final w = Words(context);
       final care = caregiverMode;
+      final local = family.local;
+      final problem = switch (family.wifiProblem) {
+        WifiProblem.network => w.pick(
+          'Connect to Wi-Fi or turn on a hotspot, then try again.',
+          '請連接 Wi-Fi 或開啟熱點，然後重試。',
+          '请连接 Wi-Fi 或开启热点，然后重试。',
+        ),
+        WifiProblem.invitation => w.pick(
+          'Check the code and Wi-Fi. If this network blocks other devices, try a phone hotspot.',
+          '請檢查邀請碼和 Wi-Fi。若網絡禁止裝置互連，請改用手機熱點。',
+          '请检查邀请码和 Wi-Fi。若网络禁止设备互连，请改用手机热点。',
+        ),
+        WifiProblem.expired => w.pick(
+          'Invitation expired. Create a new code.',
+          '邀請已過期，請產生新邀請碼。',
+          '邀请已过期，请生成新邀请码。',
+        ),
+        WifiProblem.disconnected => w.pick(
+          'Wi-Fi session ended. Pair again to exchange messages.',
+          'Wi-Fi 連線已結束，請重新配對以收發留言。',
+          'Wi-Fi 连接已结束，请重新配对以收发留言。',
+        ),
+        null => null,
+      };
       final link = family.link;
       final language = w.pick('en', 'zh-Hant', 'zh-Hans');
       final colors = Theme.of(context).colorScheme;
@@ -138,13 +176,32 @@ class _FamilyPanelState extends State<FamilyPanel> {
               : w.pick('Senior mode', '長者模式', '长者模式'),
           style: Theme.of(context).textTheme.headlineSmall,
         ),
+        if (local)
+          Row(
+            children: [
+              Icon(Icons.wifi, color: colors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  w.pick('Local Wi-Fi', '本地 Wi-Fi', '本地 Wi-Fi'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
         if (link.isEmpty) ...[
           Text(
-            w.pick(
-              'Pair two phones over the internet. Only messages and their receipts are shared.',
-              '兩部手機可透過互聯網配對。只分享留言及回執。',
-              '两部手机可通过互联网配对。只分享留言和回执。',
-            ),
+            local
+                ? w.pick(
+                    'Use the same Wi-Fi or phone hotspot. Keep both apps open. Messages clear when the session ends.',
+                    '兩部手機請連接同一 Wi-Fi 或手機熱點，並保持應用程式開啟。連線結束後會清除留言。',
+                    '两部手机请连接同一 Wi-Fi 或手机热点，并保持应用开启。连接结束后会清除留言。',
+                  )
+                : w.pick(
+                    'Pair two phones over the internet. Only messages and their receipts are shared.',
+                    '兩部手機可透過互聯網配對。只分享留言及回執。',
+                    '两部手机可通过互联网配对。只分享留言和回执。',
+                  ),
           ),
           if (widget.protected)
             Text(
@@ -156,11 +213,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
             ),
           OutlinedButton.icon(
             icon: const Icon(Icons.swap_horiz),
-            onPressed:
-                widget.protected ||
-                    family.busy ||
-                    (preferences.value?.getBool('family.enabled') == true &&
-                        (!family.ready || family.cached))
+            onPressed: widget.protected || !family.canSwitch
                 ? null
                 : changeRole,
             label: Text(
@@ -182,6 +235,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
               'USB 测试 · 推送通知已关闭',
             ),
           ),
+        if (local && problem != null)
+          Text(problem, style: TextStyle(color: colors.error)),
         if (family.unavailable)
           Text(
             w.pick(
@@ -209,9 +264,10 @@ class _FamilyPanelState extends State<FamilyPanel> {
           ),
         if (family.busy)
           const LinearProgressIndicator()
-        else if (!family.ready ||
-            family.failed ||
-            (!familyTest && !family.pushReady))
+        else if (!local &&
+            (!family.ready ||
+                family.failed ||
+                (!familyTest && !family.pushReady)))
           OutlinedButton(
             onPressed: () => family.start(language),
             child: Text(
@@ -224,7 +280,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
                   : w.pick('Connect to family service', '連接家人服務', '连接家人服务'),
             ),
           ),
-        if (family.ready && !family.busy && link.isEmpty)
+        if ((local || family.ready) && !family.busy && link.isEmpty)
           if (!care)
             FilledButton(
               onPressed: () => family.action('invite'),
@@ -234,16 +290,32 @@ class _FamilyPanelState extends State<FamilyPanel> {
             TextField(
               controller: code,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               maxLength: 12,
               decoration: InputDecoration(
                 labelText: w.pick('12-digit invitation', '12 位邀請碼', '12 位邀请码'),
               ),
             ),
             FilledButton(
-              onPressed: () => family.action('claim', code: code.text.trim()),
+              onPressed: () async {
+                await family.action('claim', code: code.text.trim());
+                if (mounted && family.link.isNotEmpty) code.clear();
+              },
               child: Text(w.pick('Request pairing', '申請配對', '申请配对')),
             ),
           ],
+        if (!familyTest && family.cloudAvailable && family.canSwitch)
+          TextButton(
+            onPressed: () {
+              code.clear();
+              family.switchTransport();
+            },
+            child: Text(
+              local
+                  ? w.pick('Use cloud service', '使用雲端服務', '使用云服务')
+                  : w.pick('Use local Wi-Fi', '使用本地 Wi-Fi', '使用本地 Wi-Fi'),
+            ),
+          ),
         if (link.isNotEmpty) ...[
           if (family.expired)
             Text(
@@ -261,6 +333,20 @@ class _FamilyPanelState extends State<FamilyPanel> {
                 Text(w.pick('Paired', '已配對', '已配对')),
               ],
             ),
+            if (local)
+              Text(
+                care
+                    ? w.pick(
+                        'Keep both apps open. Messages clear when disconnected.',
+                        '請保持兩部手機的應用程式開啟。中斷連線後會清除留言。',
+                        '请保持两部手机的应用开启。断开连接后会清除留言。',
+                      )
+                    : w.pick(
+                        'Return to the senior home screen to see messages. Keep TapCall open.',
+                        '請返回長者主畫面查看留言，並保持 TapCall 開啟。',
+                        '请返回长者主屏查看留言，并保持 TapCall 开启。',
+                      ),
+              ),
             if (care) ...[
               TextField(
                 controller: draft,
@@ -271,25 +357,37 @@ class _FamilyPanelState extends State<FamilyPanel> {
                   labelText: w.pick('Write a message', '寫留言', '写留言'),
                 ),
               ),
+              if (family.queueFull)
+                Text(
+                  w.pick(
+                    'Wait for the senior to confirm earlier messages.',
+                    '請等待長者確認之前的留言。',
+                    '请等待长者确认之前的留言。',
+                  ),
+                ),
               FilledButton.icon(
                 icon: const Icon(Icons.send_outlined),
-                onPressed: () {
-                  if (draft.text.trim().isEmpty || draft.text.length > 500) {
-                    return;
-                  }
-                  family.send(draft.text);
-                  draft.clear();
-                  FocusScope.of(context).unfocus();
-                },
+                onPressed: family.queueFull
+                    ? null
+                    : () {
+                        if (draft.text.trim().isEmpty ||
+                            draft.text.length > 500) {
+                          return;
+                        }
+                        family.send(draft.text);
+                        draft.clear();
+                        FocusScope.of(context).unfocus();
+                      },
                 label: Text(w.pick('Send message', '傳送留言', '发送留言')),
               ),
-              Text(
-                w.pick(
-                  'You will be reminded after 30 minutes without confirmation.',
-                  '若 30 分鐘後仍未確認，將提醒您。',
-                  '若 30 分钟后仍未确认，将提醒您。',
+              if (!local)
+                Text(
+                  w.pick(
+                    'You will be reminded after 30 minutes without confirmation.',
+                    '若 30 分鐘後仍未確認，將提醒您。',
+                    '若 30 分钟后仍未确认，将提醒您。',
+                  ),
                 ),
-              ),
             ],
           ] else if (link['code'] != null) ...[
             Text(
@@ -300,7 +398,14 @@ class _FamilyPanelState extends State<FamilyPanel> {
               ),
             ),
             SelectableText(
-              link['code'],
+              local
+                  ? (link['code'] as String)
+                        .replaceAllMapped(
+                          RegExp(r'.{4}'),
+                          (match) => '${match[0]} ',
+                        )
+                        .trim()
+                  : link['code'],
               style: Theme.of(context).textTheme.headlineMedium,
             ),
           ] else if (link['pin'] != null) ...[
