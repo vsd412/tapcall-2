@@ -1,34 +1,40 @@
-# TapCall for Android · ARM64 preview
+# TapCall 2.2.2 · Android ARM64
 
-**[Download TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/raw/refs/heads/android-preview/TapCall-arm64.apk)** · [SHA-256](TapCall-arm64.apk.sha256) · [Source at 101975e](https://github.com/vsd412/tapcall-2/tree/101975e23308781b3d43951f34a791a1a448276b)
+**[Download TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/raw/refs/heads/android-preview/TapCall-arm64.apk)** · [SHA-256](TapCall-arm64.apk.sha256) · [Source at 1b3d049](https://github.com/vsd412/tapcall-2/tree/1b3d0491e3631b0e316478191538ff6b5fba4de6)
 
-This preview includes family and caregiver roles, the voice assistant, medication reminders, daily check-ins and experimental phone and camera fall detection.
+Install this update on **both** phones. It uses the same package and signing key as build 2006. If you still use the older `com.tapcall.two` preview, keep it installed until you have copied what you need. That app has separate data and permissions.
 
-## Install on a phone
+## Pair over local Wi-Fi
 
-1. Download the APK on a 64-bit ARM Android phone and open it with the Android package installer.
-2. Keep the older preview installed if you still need its data. The Android package changed from `com.tapcall.two` to `com.tapcall`. Both icons say **TapCall**. The new installation starts with its own contacts, settings and permissions.
-3. Hold the settings icon for two seconds, then open **Family & caregiver mode**. Keep the senior phone in senior mode. On a separate phone, select **Use this phone as caregiver** and confirm the switch.
+1. Join the same private Wi-Fi or connect one phone to the other’s hotspot. No internet, computer, USB or cloud setup is required.
+2. Hold the settings icon for two seconds on each phone and open **Family & caregiver mode**. Check that both show **Local Wi-Fi**.
+3. On the senior phone, tap **Create invitation**. The 12 digits are valid for ten minutes. Leave the senior phone in senior mode, even if its role switch is disabled.
+4. On the other phone, choose **Use this phone as caregiver** and confirm. Enter the 12 digits and tap **Request pairing**.
+5. Compare the six digits on both phones. If they match, tap **Digits match, pair now** on the senior phone. Otherwise cancel.
+6. Return to the senior home screen. Send a test message from the caregiver phone. The senior can tap **Read aloud** and **I got it**. The caregiver sees each receipt separately.
 
-## 在手機上安裝
+Keep both apps open. Unpairing, losing the connection or restarting the app clears the local session and messages. Use a new code to reconnect. Guest networks can block direct communication. Try a phone hotspot if pairing fails.
 
-1. 在 ARM64 Android 手機上[下載 APK](https://github.com/vsd412/tapcall-2/raw/refs/heads/android-preview/TapCall-arm64.apk)，開啟下載的檔案，按「安裝」，再按「開啟」。
-2. 舊版和新版都叫 TapCall，可以同時保留。聯絡人、設定和權限不會自動轉移，請保留仍在使用的舊版。
-3. 長者手機維持原有模式。要查看照護者主頁，請在另一部手機長按右上角的設定圖示兩秒，再選「家人與照護者模式 → 此手機用作照護者端」。
+## 本地 Wi-Fi 配對
 
-## Family messaging
+兩部手機都要安裝此版本。可直接更新 2006 版。舊版 `com.tapcall.two` 的資料及權限獨立，請先保留仍在使用的舊版。
 
-You can switch roles and explore the caregiver dashboard. This public build has no Firebase project configured. Pairing, sending messages, delivery receipts and push notifications require a separate [family service setup and client build](https://github.com/vsd412/tapcall-2/blob/101975e23308781b3d43951f34a791a1a448276b/cloud/README.md). The guide also covers the two-phone USB demo with a local emulator.
+1. 兩部手機連接同一個私人 Wi-Fi，或讓其中一部連接另一部的手機熱點。毋須上網、電腦、USB 或雲端設定。
+2. 分別長按設定圖示兩秒，開啟「家人與照護者模式」，確認兩邊均顯示「本地 Wi-Fi」。
+3. 長者手機按「產生邀請碼」。12 位數字有效期為 10 分鐘。長者端無須切換角色。
+4. 另一部手機按「此手機用作照護者端」並確認切換，輸入 12 位邀請碼，再按「申請配對」。
+5. 核對兩邊的 6 位數字。相同才在長者手機按「號碼相同，確認配對」，否則請取消。
+6. 長者手機返回主畫面，照護者手機傳送測試留言。長者可按「朗讀留言」及「我收到了」，照護者可查看各項回執。
 
-公開預覽版可切換角色及查看照護者主頁。兩部手機配對、留言、回執和推送通知需要另行設定家人服務並編譯用戶端。
+請保持兩部手機的應用程式開啟。解除配對、斷線或重啟應用程式後會清除本地配對及留言，請重新產生邀請碼。若訪客網絡阻止裝置互連，請改用手機熱點。
 
-## Build details
+## Preview limits
 
-- TapCall 2.2.1 · Android version code 2006 · `arm64-v8a` · Android 7.0 or later
-- Flutter 3.50.1, release mode, signed with the project's local test key for preview use
-- Built from a clean copy of the linked source without local service configuration
+Use fictional messages for demos. Local mode supports private IPv4 networks with matching first two address octets and direct TCP port 39463 access. The app keeps the pairing and messages in memory. Cloud delivery, push, offline sync and overdue alerts require a [separate service configuration](https://github.com/vsd412/tapcall-2/blob/1b3d0491e3631b0e316478191538ff6b5fba4de6/cloud/README.md). Do not rely on family messaging for urgent help.
+
+Android 7.0 or later · arm64-v8a · version code 2007 · Flutter 3.50.1 release build signed with the project's local test key. Built without a Firebase project.
 
 ```sh
 flutter pub get --enforce-lockfile
-flutter build apk --release --split-per-abi --target-platform android-arm64 --build-number 6 --no-pub
+flutter build apk --release --split-per-abi --target-platform android-arm64 --no-pub
 ```
