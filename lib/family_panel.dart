@@ -448,7 +448,9 @@ class _FamilyPanelState extends State<FamilyPanel> {
                   for (final item in controls)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: item,
+                      // Keep text fields and codes separate from the role switch
+                      // in Android's accessibility tree.
+                      child: Semantics(container: true, child: item),
                     ),
                 ],
               )
