@@ -1,10 +1,18 @@
-# TapCall 2.2.2 · Android ARM64
+# TapCall 2.2.3 · Android ARM64
 
-**[Download TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/raw/refs/heads/android-preview/TapCall-arm64.apk)** · [SHA-256](TapCall-arm64.apk.sha256) · [Source at 1b3d049](https://github.com/vsd412/tapcall-2/tree/1b3d0491e3631b0e316478191538ff6b5fba4de6)
+**[Download TapCall-arm64.apk](https://github.com/vsd412/tapcall-2/raw/refs/heads/android-preview/TapCall-arm64.apk)** · [SHA-256](TapCall-arm64.apk.sha256) · [Source at d02922d](https://github.com/vsd412/tapcall-2/tree/d02922d03736bda371e7adc3fd29886efc2607fc)
 
-Install this update on **both** phones. It uses the same package and signing key as build 2006. If you still use the older `com.tapcall.two` preview, keep it installed until you have copied what you need. That app has separate data and permissions.
+Install this update on **both** phones. It uses the same package and signing key as build 2007. If you still use the older `com.tapcall.two` preview, keep it installed until you have copied what you need. That app has separate data and permissions.
 
-## Pair over local Wi-Fi
+## Pair a K230 camera
+
+Use the [matching camera programs](https://github.com/vsd412/tapcall-2/releases/download/exhibition-kit-2026-12-17/TapCall-K230-2.2.3.zip). On the same trusted Wi-Fi, open **Settings → Fall Detection (Experimental) → SOS video and messaging → Pair camera**. Enter the camera IP. When both labels match, hold KEY on the camera for two seconds and release. Existing pairings can reuse the saved key. Sharing video after SOS requires separate authorization.
+
+手机和相机连接同一可信 Wi-Fi。在「摔倒检测（实验）→ 求助视频与消息 → 配对相机」输入 IP。看到两边标识一致后，长按相机 KEY 两秒，再松开。无需输入配对码。
+
+手機和相機連接同一可信 Wi-Fi。在「跌倒偵測（實驗）→ 求救影片與訊息 → 配對相機」輸入 IP。標記相同時長按相機 KEY 兩秒再放開。毋須輸入配對碼。
+
+## Pair two phones over local Wi-Fi
 
 1. Join the same private Wi-Fi or connect one phone to the other’s hotspot. No internet, computer, USB or cloud setup is required.
 2. Hold the settings icon for two seconds on each phone and open **Family & caregiver mode**. Check that both show **Local Wi-Fi**.
@@ -17,7 +25,7 @@ Keep both apps open. Unpairing, losing the connection or restarting the app clea
 
 ## 本地 Wi-Fi 配對
 
-兩部手機都要安裝此版本。可直接更新 2006 版。舊版 `com.tapcall.two` 的資料及權限獨立，請先保留仍在使用的舊版。
+兩部手機都要安裝此版本。可直接更新 2007 版。舊版 `com.tapcall.two` 的資料及權限獨立，請先保留仍在使用的舊版。
 
 1. 兩部手機連接同一個私人 Wi-Fi，或讓其中一部連接另一部的手機熱點。毋須上網、電腦、USB 或雲端設定。
 2. 分別長按設定圖示兩秒，開啟「家人與照護者模式」，確認兩邊均顯示「本地 Wi-Fi」。
@@ -30,9 +38,9 @@ Keep both apps open. Unpairing, losing the connection or restarting the app clea
 
 ## Preview limits
 
-Use fictional messages for demos. Local mode supports private IPv4 networks with matching first two address octets and direct TCP port 39463 access. The app keeps the pairing and messages in memory. Cloud delivery, push, offline sync and overdue alerts require a [separate service configuration](https://github.com/vsd412/tapcall-2/blob/1b3d0491e3631b0e316478191538ff6b5fba4de6/cloud/README.md). Do not rely on family messaging for urgent help.
+Use fictional messages for demos. Local mode supports private IPv4 networks with matching first two address octets and direct TCP port 39463 access. The app keeps the pairing and messages in memory. Cloud delivery, push, offline sync and overdue alerts require a [separate service configuration](https://github.com/vsd412/tapcall-2/blob/d02922d03736bda371e7adc3fd29886efc2607fc/cloud/README.md). Do not rely on family messaging for urgent help.
 
-Android 7.0 or later · arm64-v8a · version code 2007 · Flutter 3.50.1 release build signed with the project's local test key. Built without a Firebase project.
+Android 7.0 or later · arm64-v8a · version code 2008 · Flutter 3.50.1 release build signed with the project's local test key. Built without a Firebase project.
 
 ```sh
 flutter pub get --enforce-lockfile
